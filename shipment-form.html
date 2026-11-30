@@ -895,7 +895,6 @@ body.dr-open{overflow:hidden}
   .page.compact #sec-lines .line .row > .span2{grid-column:auto}
 }
 
-}
 @media (max-width:980px){
   .viewseg{display:none}
   .cband.two,.cband.three{grid-template-columns:minmax(0,1fr)}
@@ -2020,6 +2019,15 @@ const sameBox = () => MIXED;
 const U = v => String(v??"").trim().toUpperCase();
 const blankLot = () => ({packages:"", batch:"", prodDate:"", expiry:"", rmRef:"", rmId:null, refType:"rm"});
 const blankItem = () => ({product:"", product_id:null, species:"", species_id:null, form:"", gtin:"", packages:"", unit:"cartons", gross:"", net:"", packMat:"", packWt:"", master_order_id:null, lots:[blankLot()]});
+/* optional cards that start switched off; a card that already holds data stays on */
+const OFF_BY_DEFAULT = {
+  courier: x => x.courier.company || x.courier.tracking || x.courier.dispatch || x.courier.received,
+  dest:    x => x.dest.date,
+  pay:     x => x.pay.term,
+  proc:    x => x.proc.same || x.proc.processor || x.proc.country || x.proc.setpoint,
+  fin:     x => x.fin.lcNo || x.fin.lcIssue || x.fin.lcDue
+};
+const defaultOff = x => Object.fromEntries(Object.entries(OFF_BY_DEFAULT).filter(([,has])=>!has(x)).map(([k])=>[k,true]));
 const lotSum = it => it.lots.reduce((a,l)=>a+num(l.packages),0);
 const nul = v => { const t = v==null ? "" : String(v).trim(); return t==="" ? null : t; };
 const numOrNull = v => { const t = String(v??"").replace(/,/g,"").trim(); if(t==="") return null; const n = Number(t); return isFinite(n) ? n : null; };
@@ -2041,7 +2049,6 @@ function buildDefault(){
     _off:{}
   };
 }
-
 /* ---------- reference lists ---------- */
 const pick = (o, ks) => { for(const k of ks){ const v = o && o[k]; if(v!=null && String(v).trim()) return String(v).trim(); } return ""; };
 async function grab(build){ try{ return await fetchAll(build); }catch(e){ console.warn("Lookup:", errText(e)); return []; } }
@@ -2513,7 +2520,8 @@ async function loadShipment(id){
     opt(SB.from("shipment_vessels").select("*").eq("shipment_id", id).order("line_no")),
     opt(SB.from("shipment_items").select("*").eq("shipment_id", id).order("line_no")),
     opt(SB.from("shipment_batches").select("*").eq("shipment_id", id).order("line_no"))]);
-  RAW = s; S = fromRows(s, legs||[], vsl||[], items||[], lots||[]);
+  const keepOff = S && S.id===id && S._off ? S._off : null;   /* after a save, cards stay as the user set them */
+  RAW = s; S = fromRows(s, legs||[], vsl||[], items||[], lots||[]); S._off = keepOff || defaultOff(S);
   MASTER = null; ALLOC = null;
   if(s.master_order_id){
     try{
@@ -3214,7 +3222,8 @@ function applyExtracted(d){
       it.lots = codes.length ? codes.map(c=>({...blankLot(), batch:c, prodDate:pr.processing_date||"", expiry:pr.expiry_date||""})) : [{...blankLot(), packages:str(p.number_of_packages||"")}];
       return it; });
   }
-  recalcDue(); renderAll(); setHead(); toast("Filled from the documents. Check the fields before you save.");
+  if(pr.processor_name || pr.processing_country) S._off.proc = false;
+  recalcDue(); mount(); setHead(); toast("Filled from the documents. Check the fields before you save.");
 }
 
 /* ---------- start ---------- */
@@ -3229,7 +3238,7 @@ function applyExtracted(d){
       const ok = await loadShipment(id);
       if(!ok){ S = buildDefault(); popup({ok:false, title:"Shipment not found", msg:"It may have been deleted, or you don’t have access to it.", primary:"Back to shipments", onPrimary:()=>location.href="shipment-list.html"}); }
       else guessDueRule();
-    } else { S = buildDefault(); recalcDue(); }
+    } else { S = buildDefault(); S._off = defaultOff(S); recalcDue(); }
     syncDueLabel();
     setHead(); mount(); setView(store.get("ship-view","list")); refreshNotes(); paintStage();
     if(RAW?.deleted_at) popup({ok:false, title:"This shipment is in the trash", msg:"You can still look at it. Restore it from the Trash page to use it again.", primary:"Go to Trash", onPrimary:()=>location.href="shipment-trash.html", secondary:"Stay here"});
