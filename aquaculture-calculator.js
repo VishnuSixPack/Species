@@ -6,7 +6,7 @@ const Calc = (() => {
   };
 
   const defaultSD = () => ({
-    juvenile: { psEF: 3.026, psFuel: 0.85 },
+    juvenile: { psEF: 3.206, psFuel: 0.85 },
     towing: { intensity: 1.0, truckEF: 0.0000542 },
     feed: {
       efGen: 0.70, refrigKwh: 0.203, efGrid: 0.50, efWater: 0.541,
@@ -600,7 +600,7 @@ STAGES.push({
         CALC('yield', 'Yield', 'tow.yield', { unit: 'MT' }),
         { t: 'mnum', id: 'distNM', label: 'Distance to cage', unit: 'NM', ph: 'Enter value', tip: 'Nautical miles. Informational only. It does not change the result.' },
         SEL('fuel', 'Fuel type', FUELS, { def: 'Marine Diesel Oil' }),
-        NUM('fuelL', 'Fuel consumption', 'towing.fuelL', { unit: 'Litre', tip: 'Added on top of the transfer emission at 0.85 × 3.026 kg CO₂e per litre.' })
+        NUM('fuelL', 'Fuel consumption', 'towing.fuelL', { unit: 'Litre', tip: 'Added on top of the transfer emission at 0.85 × 3.206 kg CO₂e per litre.' })
       ]
     }]];
   },
@@ -784,7 +784,7 @@ STAGES.push({
     title: 'Section III', fields: [
       SCOPE(),
       SEL('fuel', 'Fuel type', ['None', 'Diesel', 'Marine Diesel Oil'], { def: 'None' }),
-      NUM('fuelL', 'Fuel consumption', 'agg.fuelL', { unit: 'Litre', tip: 'Handling equipment fuel, at 0.85 × 3.026 kg CO₂e per litre.' }),
+      NUM('fuelL', 'Fuel consumption', 'agg.fuelL', { unit: 'Litre', tip: 'Handling equipment fuel, at 0.85 × 3.206 kg CO₂e per litre.' }),
       T('mode', 'Transport Mode', { def: '--' }),
       NUM('dist', 'Distance travelled', 'agg.distKm', { unit: 'km' }),
       { t: 'mnum', id: 'coolKwh', label: 'Refrigeration energy', unit: 'kWh', ph: 'Enter value', tip: 'Informational only. Refrigeration emission is calculated from the weight and refrigerant above.' },
