@@ -7,9 +7,9 @@ const Calc = (() => {
 
   const defaultSD = () => ({
     juvenile: { psEF: 3.206, psFuel: 0.85 },
-    towing: { intensity: 1.0, truckEF: 0.0000542 },
+    towing: { truckEF: 0.0000542 },
     feed: {
-      efGen: 0.70, refrigKwh: 0.203, efGrid: 0.50, efWater: 0.541,
+      efGen: 0.70, refrigKwh: 0.203, efGrid: 0.50, efWater: 0.541, transEF: 0.00001,
       pellet: [
         { name: 'Fishmeal', pct: 30, ef: 1.34 },
         { name: 'Fish oil', pct: 15, ef: 1.67 },
@@ -25,7 +25,8 @@ const Calc = (() => {
     trans: {
       sashimi: { kwh: 0.11, efElec: 0.50, coolKwh: 0.449, efCool: 0.50, waterL: 5, efWater: 0.14, fuelL: 0.52, efDiesel: 2.64 },
       canned: { kwh: 0.11, efElec: 0.50, coolKwh: 0.449, efCool: 0.50, waterL: 5, efWater: 0.14, fuelL: 0.52, efDiesel: 2.64 },
-      pellet: { kwh: 0.11, efElec: 0.50, coolKwh: 0.449, efCool: 0.50, waterL: 5, efWater: 0.14, fuelL: 0.52, efDiesel: 2.64 }
+      // Pellet processing (per kg of feed): electricity 0.14 kWh, refrigeration 0.30 kWh, both at 0.50. No water or fuel in the sheet.
+      pellet: { kwh: 0.14, efElec: 0.50, coolKwh: 0.30, efCool: 0.50, waterL: 0, efWater: 0.14, fuelL: 0, efDiesel: 2.64 }
     },
     storage: { kwhPerKg: 0.12, efElec: 0.499 },
     dispatch: { reef: 0.01681, dry: 0.0129, reefShare: 0.9, dryShare: 0.1, air: 0.68 }
@@ -37,17 +38,17 @@ const Calc = (() => {
     juvenile: { mode: 'ranching', weight: { v: 900, u: 'mt' }, fuelL: 368 },
     towing: {
       mode: 'tow', weight: { v: 100 / 3 / 0.95, u: 'mt' }, mortality: 5,
-      fuelL: 0, distKm: 0
+      fuelL: 1000, distKm: 0
     },
     feed: {
       bait: { elecKwh: 0, coolKwh: 0, waterL: 0, fuelL: 368, distKm: 0 },
-      pellet: { elecKwh: 0, coolKwh: 0, waterL: 0, fuelL: 368, distKm: 75 }
+      pellet: { elecKwh: 0, coolKwh: 0, waterL: 0, fuelL: 0, distKm: 75 }
     },
     farming: {
       bait: { fuelTPerMT: 0.18 },
       pellet: { fuelTPerMT: 0.18 }
     },
-    harvest: { growth: 3, fuelLPerMT: 0.012, qty: null },
+    harvest: { growth: 3, fuelLPerMT: 0.012, qty: { v: 100, u: 'mt' } },
     landing: { weight: null, distKm: 60, elecKwh: 0 },
     agg: { weight: null, refrigerant: 'R-404A', fuelL: 0, distKm: 0 },
     trans: [
@@ -70,12 +71,12 @@ const Calc = (() => {
 
     // Biomass chain
     const wKg = kg(S.towing.weight);
-    const yieldKg = wKg * (1 - num(S.towing.mortality) / 100);
-    const harvestCalcKg = yieldKg * num(S.harvest.growth);
-    const harvestKg = S.harvest.qty ? kg(S.harvest.qty) : harvestCalcKg;   // Total Harvest quantity can be overwritten
+    // Yield = Total Harvest quantity / Growth Multiplier (both from Harvesting)
+    const harvestKg = kg(S.harvest.qty);
+    const yieldKg = num(S.harvest.growth) ? harvestKg / num(S.harvest.growth) : 0;
     const gainKg = harvestKg - yieldKg;
     const feedMT = { bait: gainKg * S.fcr.bait / 1000, pellet: gainKg * S.fcr.pellet / 1000 };
-    Object.assign(out, { towWeightKg: wKg, yieldKg, harvestKg, harvestCalcKg, gainKg, feedMT });
+    Object.assign(out, { towWeightKg: wKg, yieldKg, harvestKg, gainKg, feedMT });
     const t = S.feedType;
 
     // 1 Juvenile sourcing
@@ -94,32 +95,37 @@ const Calc = (() => {
     {
       const T = S.towing;
       // Well boat and Truck screens are not designed yet, so they add no emission. The weight and yield still flow downstream.
+      // TTL CO2e = Weight or Quantity (MT) x Fuel consumption x No. of cages
       const live = T.mode === 'tow';
-      const base = live ? wKg * SD.towing.intensity : 0;
-      const fuel = live ? num(T.fuelL) * dieselL : 0;
-      const total = base + fuel;
+      const total = live ? (wKg / 1000) * num(T.fuelL) * num(T.cages) : 0;
       out.stages.towing = {
         total, basis: wKg, perKg: wKg ? total / wKg : 0,
-        parts: [{ label: 'Towing', value: base }, { label: 'Fuel', value: fuel }]
+        parts: [{ label: 'Fuel', value: total }]
       };
     }
 
     // 3 Feed sourcing: TTL CO2e = feed production line + feed MT x fuel (L per MT) x PS emission factor x PS fuel conversion
     {
       const F = S.feed[t], fcr = S.fcr[t], fMT = feedMT[t], fKg = fMT * 1000;
-      let prod, label;
+      let refrig;
       if (t === 'pellet') {
-        const cf = SD.feed.pellet.reduce((a, c) => a + c.pct / 100 * c.ef, 0);
-        prod = cf * fcr * gainKg; label = 'Pellet raw materials';
+        // Pellet: Refrigeration energy = CF of Refrigeration (Source Data, Transformation > Pellet processing) x feed quantity (MT) x 1000
+        refrig = num(S.fcr.pellet) * SD.trans.pellet.coolKwh * SD.trans.pellet.efCool * fMT * 1000;
       } else {
-        // Refrigeration energy = CF for Refrigeration (kg CO2e per kg feed) x feed quantity (MT) x 1000
-        prod = SD.feed.refrigKwh * SD.feed.efGen * fMT * 1000; label = 'Refrigeration energy';
+        // Bait: Refrigeration energy = CF for Refrigeration x feed quantity (MT) x 1000, where CF = FCR x 0.70 x 0.203
+        refrig = fcr * SD.feed.efGen * SD.feed.refrigKwh * fMT * 1000;
       }
       const fuel = fMT * num(F.fuelL) * dieselL;
-      const total = prod + fuel;
+      // Transport = feed weight (kg) x distance (km) x transport emission factor (Source Data, Feed sourcing)
+      const transport = fKg * num(F.distKm) * SD.feed.transEF;
+      // Electricity consumption = feed quantity (MT) x CF of Electricity (Source Data, Transformation > Pellet processing) x 1000
+      const cfElec = num(S.fcr.pellet) * SD.trans.pellet.kwh * SD.trans.pellet.efElec;
+      const elec = fMT * cfElec * 1000;
+      const total = refrig + fuel + elec + transport;
       out.stages.feed = {
         total, basis: fKg, perKg: fKg ? total / fKg : 0,
-        parts: [{ label, value: prod }, { label: 'Fuel', value: fuel }]
+        refrig, elec, fuel, transport,
+        parts: [{ label: 'Refrigeration energy', value: refrig }, { label: 'Fuel', value: fuel }, { label: 'Electricity', value: elec }, { label: 'Transport', value: transport }]
       };
     }
 
@@ -128,7 +134,9 @@ const Calc = (() => {
       const A = S.farming[t], P = SD.farming;
       const elec = P.kwhPerKg * P.efElec * gainKg;
       const misc = P.fuelLPerKg * P.efDiesel * gainKg;
-      const transport = feedMT[t] * num(A.fuelTPerMT) * P.co2PerTFuel;
+      // Bait fish: the Excel total hardcodes 3.2 (not the 3.206 in Source Data). TEMPORARY, pending confirmation.
+      const fuelCO2PerT = t === 'bait' ? 3200 : P.co2PerTFuel;
+      const transport = feedMT[t] * num(A.fuelTPerMT) * fuelCO2PerT;
       const total = elec + misc + transport;
       out.stages.farming = {
         total, basis: gainKg, perKg: gainKg ? total / gainKg : 0, elec, misc, transport,
@@ -184,7 +192,8 @@ const Calc = (() => {
       const events = S.trans.map((e, i) => {
         const raw = e.weight ? kg(e.weight) : (i === 0 ? aggKg : 0);
         const P = SD.trans[e.product];
-        const elec = P.kwh * P.efElec, cool = P.coolKwh * P.efCool, water = P.waterL * P.efWater, fuel = P.fuelL * P.efDiesel;
+        const fq = e.product === 'pellet' ? num(S.fcr.pellet) : 1;   // Pellet: quantity of feed needed per kg
+        const elec = fq * P.kwh * P.efElec, cool = fq * P.coolKwh * P.efCool, water = P.waterL * P.efWater, fuel = P.fuelL * P.efDiesel;
         const perKgRaw = elec + cool + water + fuel;
         return { raw, yieldKg: raw * num(e.yieldPct) / 100, perKgRaw, total: perKgRaw * raw, elec: elec * raw, cool: cool * raw, water: water * raw, fuel: fuel * raw };
       });
@@ -283,7 +292,6 @@ function setP(p, v) {
 
 /* linked quantities (kg) pulled from upstream stages */
 const LINK = {
-  harvest: () => R.harvestCalcKg,
   landing: () => R.harvestKg,
   agg: () => R.stages.landing.weightKg,
   trans: () => (UI.ev.trans === 0 ? R.stages.agg.weightKg : 0),
@@ -563,7 +571,7 @@ STAGES.push({
 STAGES.push({
   id: 'towing', tab: 'Towing to cage', title: 'To Cage',
   desc: 'Tracks the emissions generated during the final transfer.',
-  modeKey: 'towing', modes: [['tow', 'Tug boat'], ['wellboat', 'Well boat'], ['truck', 'Truck']],
+  modeKey: 'towing', modes: [['tow', 'Tug boat'], ['wellboat', 'Well boat', 'off'], ['truck', 'Truck', 'off']],
   cols: () => {
     const m = S.towing.mode;
     if (m !== 'tow') return [[{ title: '', fields: [{ t: 'note', span: 1, html: `<strong>The ${m === 'truck' ? 'Truck' : 'Well boat'} layout is not designed yet.</strong><br>Its fields will appear here once that screen is shared. Tug boat is fully calculated.` }] }]];
@@ -589,18 +597,18 @@ STAGES.push({
       title: 'Vessel and cage', fields: [
         T('vesselId', 'Vessel or Hatchery ID', { def: 'ICCAT Reg.123456' }),
         T('cage', 'Cage No', { def: '#AFR20S' }),
-        NUM('cages', 'No. of cages', 'towing.cages', { step: 1 }),
+        NUM('cages', 'No. of cages', 'towing.cages', { step: 1, min: 1, tip: 'Total CO₂e (kg) = Weight or Quantity (MT) × Fuel consumption × No. of cages.' }),
         { t: 'mnum', id: 'cvol', label: 'Cage volume', unit: 'm³', ph: 'Enter value', tip: 'Informational only. It does not change the result.' }
       ]
     }], [{
       title: 'Calculation', fields: [
         SCOPE(),
         { t: 'qty', id: 'w', label: 'Weight or Quantity', p: 'towing.weight', tip: 'The unit of measure is set in the dropdown next to the value.' },
-        NUM('mort', 'Mortality during transfer', 'towing.mortality', { unit: '%', tip: 'Yield = weight × (1 − mortality).' }),
-        CALC('yield', 'Yield', 'tow.yield', { unit: 'MT' }),
+        NUM('mort', 'Mortality during transfer', 'towing.mortality', { unit: '%', tip: 'Informational only. Yield now comes from the Harvesting stage (Total Harvest quantity ÷ Growth Multiplier).' }),
+        CALC('yield', 'Yield', 'tow.yield', { unit: 'MT', tip: 'Total Harvest quantity ÷ Growth Multiplier ÷ 1000, both from the Harvesting stage. The unit of measure is MT.' }),
         { t: 'mnum', id: 'distNM', label: 'Distance to cage', unit: 'NM', ph: 'Enter value', tip: 'Nautical miles. Informational only. It does not change the result.' },
         SEL('fuel', 'Fuel type', FUELS, { def: 'Marine Diesel Oil' }),
-        NUM('fuelL', 'Fuel consumption', 'towing.fuelL', { unit: 'Litre', tip: 'Added on top of the transfer emission at 0.85 × 3.206 kg CO₂e per litre.' })
+        NUM('fuelL', 'Fuel consumption', 'towing.fuelL', { unit: 'Litre', tip: 'Live towing (capture → farm)\nRange: 0.5 – 1.5 kg CO₂e/kg = 500–1500 kg CO₂e/MT\n\nIt’s a fuel intensive process since the vessel slowly tows the fish safely towards the cage in offshore at a speed of 2 knots, which may take several days.\nSource: https://www.frontiersin.org/journals/aquaculture/articles/10.3389/faquc.2024.1422372/full' })
       ]
     }]];
   },
@@ -634,7 +642,7 @@ STAGES.push({
         T('prot', 'Source of Protein', { def: '', ph: 'Enter value' }),
         CALC('qty', 'Quantity of feed required by net biomass', 'feed.mt', { unit: 'MT', tip: 'Net biomass gain × FCR. Net biomass gain = harvest quantity − towing yield. The unit of measure is MT.' }),
         NUM('fcr', 'Feed conversion ratio', 'fcr.{ft}', { step: 0.1, unit: 'KG', tip: FCR_TIP }),
-        CALC('prod', b ? 'Refrigeration energy' : 'Pellet raw-material emission', 'feed.prod', { unit: 'kg CO₂e', tip: b ? 'CF for Refrigeration (Source Data) × Quantity of feed required by net biomass (MT) × 1000.' : 'Composition-weighted CF × FCR × net biomass gain.' })
+        CALC('prod', 'Refrigeration energy', 'feed.prod', { unit: 'kg CO₂e', tip: b ? 'CF for Refrigeration (Source Data, = FCR × 0.70 × 0.203) × Quantity of feed required by net biomass (MT) × 1000.' : 'CF of Refrigeration (Source Data, Transformation, Pellet processing) × Quantity of feed required by net biomass (MT) × 1000.' })
       ]
     }, {
       title: 'Storage', fields: [
@@ -644,13 +652,13 @@ STAGES.push({
     }], [{
       title: 'Energy and water', fields: [
         SCOPE(),
-        { t: 'mnum', id: 'elec', label: 'Electricity consumption', unit: 'kWh', ph: 'Enter value', tip: INFO_ONLY },
+        CALC('elec', 'Electricity consumption', 'feed.elec', { unit: 'kg CO₂e', tip: 'Quantity of feed required by net biomass (MT) × CF of Electricity × 1000. CF of Electricity comes from Source Data, Transformation, Pellet processing.' }),
         SEL('refrigerant', 'Refrigerant type', Object.keys(Calc.GWP), { ph: 'Select an option' }),
         { t: 'mnum', id: 'water', label: 'Water usage', unit: 'L', ph: 'Enter value', tip: INFO_ONLY }
       ]
     }, {
       title: 'Transport', fields: [
-        { t: 'mnum', id: 'dist', label: 'Distance', unit: 'km', ph: 'Enter value', tip: INFO_ONLY },
+        NUM('dist', 'Distance', 'feed.{ft}.distKm', { unit: 'km', tip: 'Transport emission = feed weight (kg) × Distance × transport emission factor (Source Data, Feed sourcing).' }),
         SEL('fuel', 'Fuel type', FUELS, { def: 'Marine Diesel Oil' }),
         NUM('fuelL', 'Fuel consumption', 'feed.{ft}.fuelL', { unit: 'L', tip: 'L per MT of feed. 368 L per MT if the catch is made in the Pacific Ocean, 489 L per MT is the global average. Source: ScienceDirect, article S0308597X21000580 (sciencedirect.com/science/article/abs/pii/S0308597X21000580). Emission = Quantity of feed (MT) × Fuel consumption × PS emission factor × PS fuel conversion.' })
       ]
@@ -722,7 +730,7 @@ STAGES.push({
       { t: 'range', id: 'dates', label: 'Harvesting date(s)' },
       SEL('hmethod', 'Harvest method', HARVEST_METHODS, { ph: 'Select an option' }),
       NUM('growth', 'Growth Multiplier', 'harvest.growth', { step: 0.1, tip: 'Average growth of juvenile fish on harvesting in the average maturity period: 3× for Bluefin after 6 months, 25× for Salmon after 18 months, 20× for Prawns after 4 months. The ~3× Bluefin figure is a practical ranching assumption based on reported stocking and harvest weights in Mediterranean and Australian tuna fattening: about 8–20 kg juveniles stocked and 30–50 kg harvested (for example 10 kg → 30 kg). Sources: ScienceDirect (Bluefin tuna overview) and PBS Empty Oceans (Bluefin tuna aquaculture).' }),
-      { t: 'qty', id: 'qty', label: 'Total Harvest quantity', p: 'harvest.qty', link: 'harvest', linkLabel: 'Growth Multiplier', tip: 'Towing yield × Growth Multiplier. Type the actual harvest quantity to overwrite it.' },
+      { t: 'qty', id: 'qty', label: 'Total Harvest quantity', p: 'harvest.qty', tip: 'The unit of measure is set in the dropdown next to the value. Towing to cage takes its Yield from this: Yield = Total Harvest quantity ÷ Growth Multiplier.' },
       { t: 'mnum', id: 'mortr', label: 'Mortality rate', unit: '%', ph: 'Enter value', tip: 'Informational only. It does not change the result.' },
       { t: 'mnum', id: 'avgw', label: 'Average fish weight', unit: 'kg', ph: 'Enter value', tip: 'Informational only. It does not change the result.' }
     ]
@@ -956,7 +964,8 @@ out('farm.elec', () => fmt(R.stages.farming.elec));
 out('farm.misc', () => fmt(R.stages.farming.misc));
 out('feed.typeName', () => (S.feedType === 'bait' ? 'Bait Fish' : 'Pellet'));
 out('feed.mt', () => fmt(R.feedMT[S.feedType], 4));
-out('feed.prod', () => fmt(R.stages.feed.parts[0].value));
+out('feed.prod', () => fmt(R.stages.feed.refrig));
+out('feed.elec', () => fmt(R.stages.feed.elec));
 out('harv.qty', () => fmt(R.harvestKg));
 out('harv.misc', () => fmt(R.stages.harvest.misc));
 out('harv.refrig', () => fmt(R.stages.harvest.refrig));
@@ -1083,7 +1092,7 @@ function updateRail() {
 function updateBadge() { const el = $('#badge'); if (el) el.textContent = fmt(R.headline); }
 
 function segHTML(items, cur, attr) {
-  return `<div class="seg" role="group" data-key="${attr}"><i class="thumb" aria-hidden="true"></i>${items.map(([v, l]) => `<button type="button" class="${v === cur ? 'on' : ''}" aria-pressed="${v === cur}" data-mode="${attr}:${v}">${esc(l)}</button>`).join('')}</div>`;
+  return `<div class="seg" role="group" data-key="${attr}"><i class="thumb" aria-hidden="true"></i>${items.map(([v, l, off]) => `<button type="button" class="${v === cur ? 'on' : ''}" aria-pressed="${v === cur}" data-mode="${attr}:${v}" ${off ? 'disabled title="Not available"' : ''}>${esc(l)}</button>`).join('')}</div>`;
 }
 
 function renderStage() {
@@ -1201,18 +1210,20 @@ const gwp = () => Calc.GWP[S.agg.refrigerant] || 0;
 function transCards(p) {
   const b = 'trans.' + p + '.';
   const q = (n) => sdn(b + n);
+  const pel = p === 'pellet', fq = () => (pel ? sdn('@fcr.pellet') : 1), kgU = pel ? 'kWh/kg feed' : 'kWh/kg';
   return [
-    { head: 'Electricity', rows: [I('Electricity usage', b + 'kwh', 'kWh/kg'), I('Emission factor of electricity', b + 'efElec', 'kg CO₂e/kWh'), C('CF of Electricity', () => q('kwh') * q('efElec'), 'kg CO₂e/kg')] },
-    { head: 'Refrigeration', rows: [I('Refrigeration energy', b + 'coolKwh', 'kWh/kg'), I('Emission factor', b + 'efCool', 'kg CO₂e/kWh'), C('CF of Refrigeration', () => q('coolKwh') * q('efCool'), 'kg CO₂e/kg')] },
+    ...(pel ? [{ head: 'Feed', wide: 1, rows: [I('Quantity of feed needed', '@fcr.pellet', 'kg per kg fish')] }] : []),
+    { head: 'Electricity', rows: [I('Electricity usage', b + 'kwh', kgU), I('Emission factor of electricity', b + 'efElec', 'kg CO₂e/kWh'), C('CF of Electricity', () => fq() * q('kwh') * q('efElec'), 'kg CO₂e/kg')] },
+    { head: 'Refrigeration', rows: [I('Refrigeration energy', b + 'coolKwh', kgU), I('Emission factor', b + 'efCool', 'kg CO₂e/kWh'), C('CF of Refrigeration', () => fq() * q('coolKwh') * q('efCool'), 'kg CO₂e/kg')] },
     { head: 'Water', rows: [I('Water usage', b + 'waterL', 'L/kg'), I('Emission factor of water', b + 'efWater', 'kg CO₂e/L'), C('CF of Water', () => q('waterL') * q('efWater'), 'kg CO₂e/kg')] },
     { head: 'Fuel', rows: [I('Fuel usage', b + 'fuelL', 'L/kg'), I('Diesel EF', b + 'efDiesel', 'kg CO₂e/L'), C('CF of Fuel', () => q('fuelL') * q('efDiesel'), 'kg CO₂e/kg')] },
-    { head: 'Total', wide: 1, rows: [C('Total Transformation', () => q('kwh') * q('efElec') + q('coolKwh') * q('efCool') + q('waterL') * q('efWater') + q('fuelL') * q('efDiesel'), 'kg CO₂e per kg raw', { strong: 1 })] }
+    { head: 'Total', wide: 1, rows: [C('Total Transformation', () => fq() * (q('kwh') * q('efElec') + q('coolKwh') * q('efCool')) + q('waterL') * q('efWater') + q('fuelL') * q('efDiesel'), 'kg CO₂e per kg raw', { strong: 1 })] }
   ];
 }
 
 const SDV = {
   juvenile: () => ({ cards: [{ head: 'Fishing Factor', rows: [I('PS emission factor', 'juvenile.psEF', 'kg CO₂e'), I('PS fuel conversion', 'juvenile.psFuel', 'L per L'), C('Diesel factor used', () => sdn('juvenile.psEF') * sdn('juvenile.psFuel'), 'kg CO₂e/L', { strong: 1 })] }] }),
-  towing: () => ({ cards: [{ head: 'Transfer to cage', rows: [I('Towing / well boat intensity', 'towing.intensity', 'kg CO₂e per kg'), I('Truck factor', 'towing.truckEF', 'kg CO₂e/kg·km')] }], note: 'Intensity is a placeholder carried from the design (1.00). Replace it with the measured value when available.' }),
+  towing: () => ({ cards: [{ head: 'Transfer to cage', rows: [I('Truck factor', 'towing.truckEF', 'kg CO₂e/kg·km')] }], note: 'Used by Aggregation transport. Towing to cage itself uses Fuel consumption on the stage (1000 by default).' }),
   feed: (sub) => {
     if (sub === 'pellet') {
       return {
@@ -1222,7 +1233,7 @@ const SDV = {
           rows: [C('Total CF of Feed', () => SD.feed.pellet.reduce((a, c, i) => a + sdn(`feed.pellet.${i}.pct`) / 100 * sdn(`feed.pellet.${i}.ef`), 0), 'kg CO₂e/kg', { strong: 1 }),
             I('Feed conversion ratio', '@fcr.pellet', 'kg per kg fish'),
             C('CF of feed for 1 kg tuna', () => SD.feed.pellet.reduce((a, c, i) => a + sdn(`feed.pellet.${i}.pct`) / 100 * sdn(`feed.pellet.${i}.ef`), 0) * S.fcr.pellet, 'kg CO₂e', { strong: 1 })]
-        }]
+        }, { head: 'Transport', rows: [I('Transport emission factor', 'feed.transEF', 'kg CO₂e/kg·km')] }]
       };
     }
     return {
@@ -1230,8 +1241,8 @@ const SDV = {
         head: 'Feed Input · Freezing of Bait fish', rows: [
           I('FCR', '@fcr.bait', 'kg per kg fish'), I('EF of diesel generator', 'feed.efGen', 'kg CO₂e/kWh'),
           I('Refrigeration energy', 'feed.refrigKwh', 'kWh/kg'),
-          C('CF for Refrigeration', () => sdn('feed.refrigKwh') * sdn('feed.efGen'), 'kg CO₂e per kg feed', { strong: 1 })]
-      }]
+          C('CF for Refrigeration', () => sdn('@fcr.bait') * sdn('feed.efGen') * sdn('feed.refrigKwh'), 'kg CO₂e per kg feed', { strong: 1 })]
+      }, { head: 'Transport', rows: [I('Transport emission factor', 'feed.transEF', 'kg CO₂e/kg·km')] }]
     };
   },
   farming: () => ({

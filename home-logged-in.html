@@ -313,8 +313,154 @@
     .nav-dropdown-item:has(> .nav-dropdown-sub:hover){background:#f6f7f9;color:var(--accent)}
     select{font-weight:300!important}
   </style>
+
+<style id="introCss">
+  /* ── login intro ── */
+  html.intro-on, html.intro-on body{overflow:hidden}
+  .intro{position:fixed;inset:0;z-index:5000;background:#eceef2;display:none;transition:opacity .7s cubic-bezier(.16,1,.3,1),visibility 0s linear .7s}
+  html.intro-on .intro{display:block}
+  .intro.out{opacity:0;visibility:hidden}
+  .intro::before{content:"";position:absolute;width:62vw;height:62vw;right:-18vw;top:-24vw;border-radius:50%;background:radial-gradient(circle,rgba(47,111,237,.16),rgba(47,111,237,0) 65%);animation:introDrift 9s ease-in-out infinite alternate}
+  @keyframes introDrift{to{transform:translate(-6vw,8vh) scale(1.08)}}
+  .intro-c{position:absolute;left:clamp(28px,6vw,96px);bottom:clamp(28px,8vh,96px);display:flex;align-items:center;gap:clamp(20px,3vw,44px)}
+  .intro-ring{position:relative;width:clamp(150px,16vw,220px);height:clamp(150px,16vw,220px);flex:none}
+  .intro-ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+  .intro-ring circle{fill:none;stroke-width:1.1;vector-effect:non-scaling-stroke}
+  .intro-ring .tr{stroke:#d3d7de}
+  .intro-ring .bar{stroke:#2f6fed;stroke-width:2;stroke-linecap:round;stroke-dasharray:301.6;stroke-dashoffset:301.6;transition:stroke-dashoffset .35s linear}
+  .intro-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:Poppins,sans-serif;font-weight:300;font-size:clamp(40px,4.6vw,64px);letter-spacing:-.03em;color:#14161a;font-variant-numeric:tabular-nums}
+  .intro-num small{font-size:.42em;margin-left:2px;color:#6b7380;align-self:flex-start;margin-top:.9em}
+  .intro-odo{display:inline-block;overflow:hidden;height:1.15em;line-height:1.15em}
+  .intro-odo span{display:block;transition:transform .45s cubic-bezier(.16,1,.3,1)}
+  .intro-t{font-family:Consolas,"SFMono-Regular",Menlo,monospace;font-size:13px;line-height:1.7;color:#6b7380;max-width:280px}
+  .intro-t b{display:block;font-family:'Bitsumis',Poppins,sans-serif;font-weight:400;font-size:22px;letter-spacing:.04em;text-transform:uppercase;color:#14161a;margin-bottom:6px}
+  .intro-t b span{color:#2f6fed}
+  .intro-step{display:block;min-height:1.7em;transition:opacity .25s}
+  /* reveal of the page after the intro */
+  html.intro-reveal .greeting .gch{display:inline-block;overflow:hidden;vertical-align:bottom}
+  html.intro-reveal .greeting .gch i{display:inline-block;font-style:normal;transform:translateY(105%);animation:introUp .9s cubic-bezier(.16,1,.3,1) forwards}
+  html.intro-reveal .greeting-sub,html.intro-reveal .greeting-fact{opacity:0;animation:introFade .8s cubic-bezier(.16,1,.3,1) .5s forwards}
+  html.intro-reveal .tiles > .tile{opacity:0;transform:translateY(18px);animation:introRise .9s cubic-bezier(.16,1,.3,1) forwards}
+  html.intro-reveal .topbar,html.intro-reveal .sidebar-col{opacity:0;animation:introFade .8s cubic-bezier(.16,1,.3,1) .15s forwards}
+  @keyframes introUp{to{transform:none}}
+  @keyframes introFade{to{opacity:1}}
+  @keyframes introRise{to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion:reduce){ .intro{display:none!important} html.intro-on,html.intro-on body{overflow:auto} }
+</style>
 </head>
 <body>
+<!-- smartuna-intro -->
+<div class="intro" id="intro" aria-hidden="true">
+  <div class="intro-c">
+    <div class="intro-ring"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="48"/><circle class="bar" id="introBar" cx="50" cy="50" r="48"/></svg><div class="intro-num" id="introNum">0<small>%</small></div></div>
+    <div class="intro-t"><b>Smar<span>Tuna</span></b><span class="intro-step" id="introStep">Signing you in</span></div>
+  </div>
+</div>
+<script>
+/* Login intro: shown once per sign-in (or with ?intro=1). The percentage follows the
+   page's real requests: every Supabase / data call that finishes moves it on. */
+(function(){
+  var force = /[?&]intro=1/.test(location.search);
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var key = null;
+  try{
+    var raw = localStorage.getItem('sb-enbdaajcromxmhgcverp-auth-token');
+    var tok = raw ? JSON.parse(raw) : null, u = tok && (tok.user || (tok.currentSession && tok.currentSession.user));
+    if(u) key = 'smt_intro_' + u.id + '_' + (u.last_sign_in_at || '');
+  }catch(e){}
+  if(reduce || (!force && (!key || localStorage.getItem(key)))) return;   /* already seen for this sign-in */
+  try{ if(key) localStorage.setItem(key, '1'); }catch(e){}
+  document.documentElement.classList.add('intro-on');
+
+  var C = 301.6, started = 0, done = 0, shown = 0, target = 6, finished = false, t0 = Date.now();
+  var steps = ['Signing you in','Loading your profile','Counting your shipments','Checking notices','Reading the weather','Almost there'];
+  var of = window.fetch;
+  if(of) window.fetch = function(){ started++; bump(); return of.apply(this, arguments).finally(function(){ done++; bump(); }); };
+  function bump(){
+    var r = started ? done/started : 0;
+    target = Math.max(target, Math.min(92, 8 + 84*r*Math.min(1, started/6)));
+    var st = document.getElementById('introStep');
+    if(st) st.textContent = steps[Math.min(steps.length-1, Math.floor(done/2))];
+  }
+  function draw(){
+    if(finished) return;
+    shown += (target - shown) * .12;
+    var n = document.getElementById('introNum'), b = document.getElementById('introBar');
+    if(n) n.innerHTML = Math.round(shown) + '<small>%</small>';
+    if(b) b.style.strokeDashoffset = C * (1 - shown/100);
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+  /* finish when the page has loaded and no request has been running for a moment (at least 1.4 s, at most 7 s) */
+  var quietSince = 0;
+  var watch = setInterval(function(){
+    var busy = started > done, el = Date.now() - t0;
+    if(busy || document.readyState !== 'complete'){ quietSince = 0; } else if(!quietSince){ quietSince = Date.now(); }
+    if((quietSince && Date.now() - quietSince > 400 && el > 1400) || el > 7000){ clearInterval(watch); finish(); }
+  }, 100);
+  function finish(){
+    target = 100;
+    var go = function(){
+      if(shown < 99.4){ shown += (100 - shown) * .2; render(); return requestAnimationFrame(go); }
+      shown = 100; render(); finished = true; setTimeout(countdown, 250);
+    };
+    go();
+  }
+  function render(){
+    var n = document.getElementById('introNum'), b = document.getElementById('introBar');
+    n.innerHTML = Math.round(shown) + '<small>%</small>'; b.style.strokeDashoffset = C * (1 - shown/100);
+  }
+  /* 05 → 01: the last digit rolls up like a counter */
+  function countdown(){
+    var n = document.getElementById('introNum'), v = 5;
+    document.getElementById('introStep').textContent = 'Ready';
+    n.innerHTML = '<span class="intro-odo"><span>0</span></span><span class="intro-odo"><span id="introD">5</span></span>';
+    var tick = function(){
+      if(v <= 1){ setTimeout(reveal, 180); return; }
+      var d = document.getElementById('introD');
+      d.style.transform = 'translateY(-100%)';
+      setTimeout(function(){
+        v--; d.style.transition = 'none'; d.textContent = v; d.style.transform = 'translateY(100%)';
+        document.getElementById('introBar').style.strokeDashoffset = C * (1 - v/5);   /* the ring winds back with the count */
+        requestAnimationFrame(function(){ requestAnimationFrame(function(){ d.style.transition = ''; d.style.transform = ''; setTimeout(tick, 230); }); });
+      }, 260);
+    };
+    setTimeout(tick, 200);
+  }
+  function reveal(){
+    var h = document.getElementById('greetingName');
+    if(h){   /* split the greeting into letters, keeping the coloured first name */
+      var k = 0, wrap = function(node){
+        Array.prototype.slice.call(node.childNodes).forEach(function(c){
+          if(c.nodeType === 3){
+            var frag = document.createDocumentFragment();
+            c.textContent.split('').forEach(function(ch){
+              var o = document.createElement('span'); o.className = 'gch';
+              var i = document.createElement('i'); i.textContent = ch === ' ' ? ' ' : ch; i.style.animationDelay = (.25 + (k++)*.035) + 's';
+              o.appendChild(i); frag.appendChild(o);
+            });
+            c.parentNode.replaceChild(frag, c);
+          } else if(c.nodeType === 1) wrap(c);
+        });
+      };
+      wrap(h);
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('.tiles > .tile'), function(t, i){ t.style.animationDelay = (.45 + i*.07) + 's'; });
+    var html = document.documentElement;
+    html.classList.add('intro-reveal');
+    document.getElementById('intro').classList.add('out');
+    setTimeout(function(){
+      html.classList.remove('intro-on');
+      window.dispatchEvent(new Event('resize'));   /* charts re-measure after the overlay goes */
+    }, 700);
+    setTimeout(function(){ html.classList.remove('intro-reveal'); }, 3200);
+  }
+})();
+</script>
+<!-- /smartuna-intro -->
+
+
+
 
   <!-- TOP BAR -->
   <div class="topbar">
