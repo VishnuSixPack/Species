@@ -19,8 +19,8 @@ const Calc = (() => {
       ]
     },
     farming: { kwhPerKg: 0.50, efElec: 0.51, fuelLPerKg: 0.10, efDiesel: 2.64, co2PerTFuel: 3206 },
-    harvest: { dieselEF: 3.20, fuelLPerKg: 0.05, efDiesel: 2.64, kwhPerKg: 0.03, efElec: 0.51, refrigPerKg: 0.010 },
-    landing: { ef: 0.0000542, efElec: 0.4999 },
+    harvest: { dieselEF: 3.206, fuelLPerKg: 0.05, efDiesel: 2.64, kwhPerKg: 0.03, efElec: 0.51, refrigPerKg: 0.10 },
+    landing: { ef: 0.0000542 },
     agg: { kwhPerKg: 0.12, efElec: 0.4999, lPerKg: 1.0, efWater: 0.541, leakPerKg: 0.00007 },
     trans: {
       sashimi: { kwh: 0.11, efElec: 0.50, coolKwh: 0.449, efCool: 0.50, waterL: 5, efWater: 0.14, fuelL: 0.52, efDiesel: 2.64 },
@@ -49,7 +49,7 @@ const Calc = (() => {
       pellet: { fuelTPerMT: 0.18 }
     },
     harvest: { growth: 3, fuelLPerMT: 0.012, qty: { v: 100, u: 'mt' } },
-    landing: { weight: null, distKm: 60, elecKwh: 0 },
+    landing: { weight: null, distKm: 60 },
     agg: { weight: null, refrigerant: 'R-404A', fuelL: 0, distKm: 0 },
     trans: [
       { product: 'sashimi', weight: null, yieldPct: 100 },
@@ -134,8 +134,8 @@ const Calc = (() => {
       const A = S.farming[t], P = SD.farming;
       const elec = P.kwhPerKg * P.efElec * gainKg;
       const misc = P.fuelLPerKg * P.efDiesel * gainKg;
-      // Bait fish: the Excel total hardcodes 3.2 (not the 3.206 in Source Data). TEMPORARY, pending confirmation.
-      const fuelCO2PerT = t === 'bait' ? 3200 : P.co2PerTFuel;
+      // Bait and Pellet: the Excel total hardcodes 3.2 (not the 3.206 in Source Data). TEMPORARY, pending confirmation.
+      const fuelCO2PerT = 3200;
       const transport = feedMT[t] * num(A.fuelTPerMT) * fuelCO2PerT;
       const total = elec + misc + transport;
       out.stages.farming = {
@@ -161,12 +161,12 @@ const Calc = (() => {
     // 6 Landing
     const landKg = S.landing.weight ? kg(S.landing.weight) : harvestKg;
     {
+      // Emissions = Weight or quantity x Distance x Emission factor (truck transport, Source Data)
       const em = landKg * num(S.landing.distKm) * SD.landing.ef;
-      const elec = num(S.landing.elecKwh) * SD.landing.efElec;
-      const total = em + elec;
+      const total = em;
       out.stages.landing = {
         total, basis: landKg, perKg: landKg ? total / landKg : 0, weightKg: landKg,
-        parts: [{ label: 'Truck transport', value: em }, { label: 'Electricity', value: elec }]
+        parts: [{ label: 'Truck transport', value: em }]
       };
     }
 
@@ -753,17 +753,17 @@ STAGES.push({
   }], [{
     title: 'Section II', fields: [
       T('coc', 'Chain of Custody Certification', { def: '--' }),
-      { t: 'qty', id: 'w', label: 'Weight or quantity', p: 'landing.weight', link: 'landing', linkLabel: 'Harvest', req: 1 },
-      NUM('dist', 'Distance to facility', 'landing.distKm', { unit: 'km', req: 1, tip: 'Distance in kilometres from the farm to the receiving facility.' }),
+      { t: 'qty', id: 'w', label: 'Weight or quantity', p: 'landing.weight', link: 'landing', linkLabel: 'Harvesting', req: 1, tip: 'Total Harvest quantity from Harvesting. Type a value to overwrite it, or reset to link it again.' },
+      NUM('dist', 'Distance to facility', 'landing.distKm', { unit: 'km', req: 1, tip: 'Distance in kilometres from the farm to the receiving facility. Emissions = Weight or quantity × Distance × Emission factor.' }),
       T('mode', 'Transport Mode', { def: 'Truck' })
     ]
   }], [{
     title: 'Section III', fields: [
       SCOPE(),
-      NUM('elec', 'Electricity consumption', 'landing.elecKwh', { unit: 'kWh', tip: 'Optional, at 0.4999 kg CO₂e per kWh.' }),
+      { t: 'mnum', id: 'elec', label: 'Electricity consumption', unit: 'kWh', ph: 'Enter value', tip: INFO_ONLY },
       SEL('fuel', 'Fuel type', ['Diesel', 'Marine Diesel Oil'], { def: 'Diesel' }),
-      { t: 'mnum', id: 'fuelL', label: 'Fuel consumption', unit: 'Litre', ph: 'Enter value', tip: 'Informational only. Emissions use the refrigerated truck factor below.' },
-      CALC('ef', 'Emission factor', 'land.ef', { unit: 'kg CO₂e / kg·km', tip: 'Refrigerated truck factor. Emissions = weight × distance × 0.0000542. Source: Climatiq refrigerated truck dataset.' })
+      { t: 'mnum', id: 'fuelL', label: 'Fuel consumption', unit: 'Litre', ph: 'Enter value', tip: INFO_ONLY },
+      CALC('ef', 'Emission factor', 'land.ef', { unit: 'kg CO₂e / kg·km', tip: 'Truck transport factor from Source Data (Landing). Emissions = Weight or quantity × Distance × Emission factor. Source: Climatiq refrigerated truck dataset.' })
     ]
   }]],
   more: () => EVLOC('shipin')
@@ -1262,7 +1262,7 @@ const SDV = {
       { head: 'Total', rows: [C('Total emission in Harvesting', () => sdn('harvest.fuelLPerKg') * sdn('harvest.efDiesel') + sdn('harvest.kwhPerKg') * sdn('harvest.efElec') + sdn('harvest.refrigPerKg'), 'kg CO₂e/kg', { strong: 1 })] }
     ]
   }),
-  landing: () => ({ cards: [{ head: 'Truck transport', rows: [I('Emission factor', 'landing.ef', 'kg CO₂e/kg·km'), I('Electricity emission factor', 'landing.efElec', 'kg CO₂e/kWh')] }] }),
+  landing: () => ({ cards: [{ head: 'Truck transport', rows: [I('Emission factor', 'landing.ef', 'kg CO₂e/kg·km')] }] }),
   agg: () => ({
     cards: [
       { head: 'CF of Electricity', rows: [I('Electricity usage / kg', 'agg.kwhPerKg', 'kWh/kg'), I('EF of Electricity', 'agg.efElec', 'kg CO₂e/kWh'), C('TTL CO₂e for 1 kg', () => sdn('agg.kwhPerKg') * sdn('agg.efElec'), 'kg CO₂e')] },
