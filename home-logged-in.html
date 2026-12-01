@@ -316,6 +316,8 @@
 
 
 
+
+
 <style id="introCss">
   /* ── login intro ── */
   html.intro-on, html.intro-on body{overflow:hidden}
@@ -347,12 +349,33 @@
   @keyframes introUp{to{transform:none}}
   @keyframes introFade{to{opacity:1}}
   @keyframes introRise{to{opacity:1;transform:none}}
+  /* greeting stage: blurred blue background, big greeting that flies to its place */
+  .intro .ib{position:absolute;border-radius:50%;filter:blur(70px);opacity:0;transition:opacity .9s cubic-bezier(.16,1,.3,1);will-change:transform}
+  .intro .ib1{width:46vw;height:46vw;background:#2f6fed;left:50vw;top:-10vw;animation:ib1 14s ease-in-out infinite alternate}
+  .intro .ib2{width:38vw;height:38vw;background:#8fb3ff;left:-6vw;top:34vh;animation:ib2 17s ease-in-out infinite alternate}
+  .intro .ib3{width:30vw;height:30vw;background:#c9dbff;left:32vw;top:58vh;animation:ib3 12s ease-in-out infinite alternate}
+  @keyframes ib1{to{transform:translate(-12vw,18vh) scale(1.15)}} @keyframes ib2{to{transform:translate(14vw,-14vh) scale(.9)}} @keyframes ib3{to{transform:translate(10vw,-20vh) scale(1.2)}}
+  .intro.hello{background:#e9effc}
+  .intro.hello .ib{opacity:.75}
+  .intro.hello::before{opacity:0}
+  .intro-c{transition:opacity .45s,transform .6s cubic-bezier(.16,1,.3,1)}
+  .intro.hello .intro-c{opacity:0;transform:translateY(16px)}
+  html.intro-hello-done .intro{display:block}
+  .intro-hello{position:fixed;z-index:5001;margin:0;transform-origin:0 0;pointer-events:auto;cursor:pointer;white-space:nowrap}
+  .intro-hello .greeting-sub{opacity:0;transform:translateY(6px);transition:opacity .6s,transform .6s cubic-bezier(.16,1,.3,1)}
+  .intro-hello.in .greeting-sub{opacity:1;transform:none}
+  .intro-hello .gch{display:inline-block;overflow:hidden;vertical-align:bottom}
+  .intro-hello .gch i{display:inline-block;font-style:normal;transform:translateY(105%);animation:introUp .9s cubic-bezier(.16,1,.3,1) forwards}
+  .intro-hello.fly{transition:transform 1s cubic-bezier(.65,0,.2,1)}
+  html.intro-hello-done .greeting-sub,html.intro-hello-done .greeting-fact{animation:none;opacity:1}
+  html.intro-hello-done .greeting-fact{opacity:0;animation:introFade .8s cubic-bezier(.16,1,.3,1) .7s forwards}
   @media (prefers-reduced-motion:reduce){ .intro{display:none!important} html.intro-on,html.intro-on body{overflow:auto} }
 </style>
 </head>
 <body>
 <!-- smartuna-intro -->
 <div class="intro" id="intro" aria-hidden="true">
+  <div class="ib ib1"></div><div class="ib ib2"></div><div class="ib ib3"></div>
   <div class="intro-c">
     <div class="intro-ring"><svg viewBox="0 0 100 100"><circle class="tr" cx="50" cy="50" r="48"/><circle class="bar" id="introBar" cx="50" cy="50" r="48"/></svg><div class="intro-num" id="introNum">0<small>%</small></div></div>
     <div class="intro-t"><b>Smar<span>Tuna</span></b><span class="intro-step" id="introStep">Signing you in</span></div>
@@ -433,37 +456,84 @@
     };
     setTimeout(tick, 200);
   }
-  function reveal(){
-    var h = document.getElementById('greetingName');
-    if(h){   /* split the greeting into letters, keeping the coloured first name */
-      var k = 0, wrap = function(node){
-        Array.prototype.slice.call(node.childNodes).forEach(function(c){
-          if(c.nodeType === 3){
-            var frag = document.createDocumentFragment();
-            c.textContent.split('').forEach(function(ch){
-              var o = document.createElement('span'); o.className = 'gch';
-              var i = document.createElement('i'); i.textContent = ch === ' ' ? ' ' : ch; i.style.animationDelay = (.25 + (k++)*.035) + 's';
-              o.appendChild(i); frag.appendChild(o);
-            });
-            c.parentNode.replaceChild(frag, c);
-          } else if(c.nodeType === 1) wrap(c);
-        });
-      };
-      wrap(h);
-    }
-    Array.prototype.forEach.call(document.querySelectorAll('.tiles > .tile'), function(t, i){ t.style.animationDelay = (.45 + i*.07) + 's'; });
-    var html = document.documentElement;
+  /* After the countdown: the blurred blue background, a large "Good evening, Sarah Kim",
+     then the greeting shrinks and flies to its place on the dashboard. Click or Esc skips. */
+  var skipped = false;
+  function skip(){ if(skipped) return; skipped = true; finishAll(); }
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && document.documentElement.classList.contains('intro-on')) skip(); });
+  document.addEventListener('click', function(e){ if(e.target.closest && e.target.closest('#intro,.intro-hello')) skip(); });
+  var clone = null;
+  function finishAll(){
+    var html = document.documentElement, intro = document.getElementById('intro'), g = document.querySelector('.greeting');
+    Array.prototype.forEach.call(document.querySelectorAll('.tiles > .tile'), function(t, i){ t.style.animationDelay = (.1 + i*.07) + 's'; });
     html.classList.add('intro-reveal');
-    document.getElementById('intro').classList.add('out');
+    intro.classList.add('out');
+    if(clone){ clone.remove(); clone = null; }
+    if(g) g.style.visibility = '';
+    setTimeout(function(){ html.classList.remove('intro-on'); window.dispatchEvent(new Event('resize')); }, 700);
+    setTimeout(function(){ html.classList.remove('intro-reveal'); }, 2600);
+  }
+  function reveal(){
+    if(skipped) return;
+    var html = document.documentElement, intro = document.getElementById('intro');
+    var g = document.querySelector('.greeting'), sub = document.getElementById('greetingTime'), name = document.getElementById('greetingName');
+    var named = name && name.textContent.trim() && !/^loading/i.test(name.textContent.trim());
+    if(!g || !named){ finishAll(); return; }   /* no name yet: go straight to the dashboard */
+    /* the page under the overlay is laid out, so the greeting's place is known */
+    window.scrollTo(0, 0);
+    var r = name.getBoundingClientRect(), rs = sub.getBoundingClientRect();
+    g.style.visibility = 'hidden';
+    /* a copy of the greeting, exactly the size of the real one, scaled up in the middle */
+    clone = document.createElement('div'); clone.className = 'intro-hello'; clone.setAttribute('aria-hidden', 'true');
+    clone.style.left = rs.left + 'px'; clone.style.top = rs.top + 'px';
+    clone.innerHTML = '<p class="greeting-sub">' + sub.innerHTML + '</p><h1 class="greeting-name">' + name.innerHTML + '</h1>';
+    document.body.appendChild(clone);
+    var cw = clone.offsetWidth, ch = clone.offsetHeight;
+    var k = Math.min(3.2, (innerWidth * .72) / cw);
+    var dx = (innerWidth - cw * k) / 2 - rs.left, dy = (innerHeight - ch * k) / 2 - rs.top;
+    clone.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + k + ')';
+    /* letters slide up one after another */
+    var n = 0;
+    Array.prototype.forEach.call(clone.querySelectorAll('.greeting-name, .greeting-name *'), function(el){
+      Array.prototype.slice.call(el.childNodes).forEach(function(c){
+        if(c.nodeType !== 3) return;
+        var frag = document.createDocumentFragment();
+        c.textContent.split('').forEach(function(chr){
+          var o = document.createElement('span'); o.className = 'gch';
+          var i = document.createElement('i'); i.textContent = chr === ' ' ? ' ' : chr; i.style.animationDelay = (.15 + (n++)*.04) + 's';
+          o.appendChild(i); frag.appendChild(o);
+        });
+        c.parentNode.replaceChild(frag, c);
+      });
+    });
+    intro.classList.add('hello');
+    requestAnimationFrame(function(){ clone.classList.add('in'); });
+    var hold = 900 + n * 40;
     setTimeout(function(){
-      html.classList.remove('intro-on');
-      window.dispatchEvent(new Event('resize'));   /* charts re-measure after the overlay goes */
-    }, 700);
-    setTimeout(function(){ html.classList.remove('intro-reveal'); }, 3200);
+      if(skipped) return;
+      /* fly to its place while the dashboard appears behind it */
+      clone.classList.add('fly');
+      clone.style.transform = 'none';
+      Array.prototype.forEach.call(document.querySelectorAll('.tiles > .tile'), function(t, i){ t.style.animationDelay = (.35 + i*.07) + 's'; });
+      html.classList.add('intro-reveal', 'intro-hello-done');
+      intro.classList.add('out');
+      setTimeout(function(){
+        if(skipped) return;
+        g.style.visibility = ''; if(clone){ clone.remove(); clone = null; }
+        html.classList.remove('intro-on');
+        skipped = true;
+        window.dispatchEvent(new Event('resize'));
+      }, 1000);
+      setTimeout(function(){ html.classList.remove('intro-reveal', 'intro-hello-done'); }, 2800);
+    }, hold);
   }
 })();
 </script>
 <!-- /smartuna-intro -->
+
+
+
+
 
 
 
