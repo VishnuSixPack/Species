@@ -26,42 +26,87 @@ function withTimeout(promise, ms, label) {
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 document.addEventListener('DOMContentLoaded', function () {
 
-  // Note: the hero video/caption slideshow is handled by the inline
-  // script at the bottom of login.html, not here — see that file.
-
   let signingIn = false;
+  const box = document.getElementById('login-box');
 
   // ── TOGGLE PASSWORD ──
   window.togglePassword = function () {
     const input = document.getElementById('login-password');
-    input.type = input.type === 'password' ? 'text' : 'password';
+    const eye = document.getElementById('login-eye');
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    eye.classList.toggle('on', show);
+    eye.setAttribute('aria-pressed', String(show));
+    eye.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
   };
 
   // ── FORGOT PASSWORD MODAL ──
   window.showForgotModal = function () {
-    document.getElementById('forgot-overlay').classList.add('open');
+    const o = document.getElementById('forgot-overlay');
+    o.classList.add('open'); o.setAttribute('aria-hidden', 'false');
+    setTimeout(() => o.querySelector('.btn-close-forgot').focus(), 50);
   };
-
   window.hideForgotModal = function () {
-    document.getElementById('forgot-overlay').classList.remove('open');
+    const o = document.getElementById('forgot-overlay');
+    o.classList.remove('open'); o.setAttribute('aria-hidden', 'true');
   };
-
   document.getElementById('forgot-overlay').addEventListener('click', function (e) {
     if (e.target === this) hideForgotModal();
   });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && document.getElementById('forgot-overlay').classList.contains('open')) hideForgotModal();
+  });
+
+  // ── SOCIAL (not connected yet) ──
+  let toastT;
+  window.socialSoon = function (name) {
+    let t = document.querySelector('.lg-toast');
+    if (!t) { t = document.createElement('div'); t.className = 'lg-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.textContent = name + ' sign-in isn’t available yet. Use your email and password.';
+    t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2800);
+  };
 
   // ── HELPERS ──
-  function showError(el, message) {
+  function showError(el, message, fields) {
     el.textContent = message;
     el.style.display = 'block';
+    document.querySelectorAll('.login-field').forEach(f => f.classList.remove('bad'));
+    (fields || []).forEach(id => document.getElementById(id)?.closest('.login-field')?.classList.add('bad'));
+    if (!REDUCED) { box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake'); }
   }
+  function busy(btn, on) {
+    btn.disabled = on;
+    btn.classList.toggle('busy', on);
+    btn.setAttribute('aria-label', on ? 'Signing in' : 'Sign in');
+    box.classList.toggle('busy', on);
+  }
+  function resetButton(btn) { btn.classList.remove('ok'); busy(btn, false); }
+  ['login-email', 'login-password'].forEach(id => document.getElementById(id).addEventListener('input', function () {
+    this.closest('.login-field').classList.remove('bad');
+  }));
 
-  function resetButton(btn) {
-    btn.disabled = false;
-    btn.textContent = 'Sign In';
+  // ── INTRO: the ring fills here while signing in finishes, then the home page carries on from the same point ──
+  const C = 301.6;
+  function introTo(pct, step) {
+    const bar = document.getElementById('introBar'), num = document.getElementById('introNum');
+    bar.style.strokeDashoffset = C * (1 - pct / 100);
+    num.innerHTML = Math.round(pct) + '<small>%</small>';
+    if (step) document.getElementById('introStep').textContent = step;
+  }
+  async function introCount(from, to, ms, step) {
+    if (step) document.getElementById('introStep').textContent = step;
+    const t0 = performance.now();
+    while (true) {
+      const k = Math.min(1, (performance.now() - t0) / ms);
+      introTo(from + (to - from) * (1 - Math.pow(1 - k, 3)));
+      if (k >= 1) return;
+      await new Promise(r => requestAnimationFrame(r));
+    }
   }
 
   // ── HANDLE LOGIN ──
@@ -76,13 +121,13 @@ document.addEventListener('DOMContentLoaded', function () {
     errorEl.style.display = 'none';
 
     if (!email || !password) {
-      showError(errorEl, 'Please enter your email and password.');
+      showError(errorEl, 'Please enter your email and password.', [!email && 'login-email', !password && 'login-password'].filter(Boolean));
+      (email ? document.getElementById('login-password') : document.getElementById('login-email')).focus();
       return;
     }
 
     signingIn = true;
-    btn.disabled = true;
-    btn.textContent = 'Signing in...';
+    busy(btn, true);
 
     // ── 1. Authenticate ──
     let data, error;
@@ -94,33 +139,30 @@ document.addEventListener('DOMContentLoaded', function () {
       ));
     } catch (err) {
       console.error('[login] sign-in did not respond:', err);
-      showError(errorEl, 'The server is not responding. Please check your connection and try again in a moment.');
       resetButton(btn);
+      showError(errorEl, 'The server is not responding. Please check your connection and try again in a moment.');
       signingIn = false;
       return;
     }
 
     if (error) {
       console.warn('[login] sign-in rejected:', error.message);
-      showError(errorEl, 'Invalid email or password. Please try again.');
       resetButton(btn);
+      showError(errorEl, 'Invalid email or password. Please try again.', ['login-email', 'login-password']);
+      document.getElementById('login-password').select();
       signingIn = false;
       return;
     }
 
     if (!data || !data.user) {
-      showError(errorEl, 'Sign in did not complete. Please try again.');
       resetButton(btn);
+      showError(errorEl, 'Sign in did not complete. Please try again.');
       signingIn = false;
       return;
     }
 
     // ── 2. Suspension check ──
-    // select('*') rather than naming columns: the previous version fetched
-    // `status, role` and then tested `is_suspended`, a column it never
-    // asked for, so the check was always undefined and suspended accounts
-    // signed in normally. Selecting * means this keeps working whichever
-    // column your schema actually uses.
+    // select('*') so this works whichever column the schema uses (is_suspended or status).
     let profile = null;
     try {
       const res = await withTimeout(
@@ -131,8 +173,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (res.error) console.warn('[login] profile lookup failed:', res.error.message);
       profile = res.data;
     } catch (err) {
-      // Fail open, as the original did. A slow profile read should not lock
-      // a legitimate user out — but it is logged so it does not stay silent.
+      // Fail open: a slow profile read should not lock a legitimate user out.
       console.warn('[login] profile lookup did not respond:', err.message);
     }
 
@@ -143,17 +184,25 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (suspended) {
       await dbClient.auth.signOut();
-      showError(errorEl, 'Your account has been suspended. Please contact your administrator.');
       resetButton(btn);
+      showError(errorEl, 'Your account has been suspended. Please contact your administrator.');
       signingIn = false;
       return;
     }
 
-    // ── 3. Housekeeping, then in ──
-    // Audit logging and last-login are bookkeeping. Neither should be able
-    // to stand between a valid user and the app, so failures are swallowed
-    // and the redirect happens either way.
-    btn.textContent = 'Signing in...';
+    // ── 3. Signed in: tick on the button, then the intro starts here ──
+    document.querySelectorAll('.login-field').forEach(f => f.classList.remove('bad'));
+    btn.classList.add('ok');
+    btn.setAttribute('aria-label', 'Signed in');
+    const intro = document.getElementById('intro');
+    if (!REDUCED) {
+      await wait(450);
+      intro.classList.add('show');
+      await wait(250);
+    }
+    const counting = REDUCED ? Promise.resolve() : introCount(0, 18, 700, 'Signing you in');
+
+    // Audit logging and last-login are bookkeeping; they must never keep a valid user out.
     try {
       await withTimeout(
         Promise.all([
@@ -170,17 +219,20 @@ document.addEventListener('DOMContentLoaded', function () {
     } catch (err) {
       console.warn('[login] post-login housekeeping skipped:', err.message);
     }
+    await counting;
+    if (!REDUCED) await introCount(18, 24, 300, 'Opening your dashboard');
 
+    // the home page picks the intro up at this percentage, on the same screen
+    try { sessionStorage.setItem('smt_intro_from', '24'); } catch (e) {}
     window.location.href = 'home-logged-in.html';
   };
 
-  // Enter submits, but not while a sign-in is already running and not
-  // while the forgot-password modal is open.
+  // The form handles Enter in the fields (submit). Keep Enter from re-submitting
+  // while a sign-in runs or while the forgot-password modal is open.
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter') return;
-    if (signingIn) return;
-    if (document.getElementById('forgot-overlay').classList.contains('open')) return;
-    handleLogin();
-  });
+    const modal = document.getElementById('forgot-overlay').classList.contains('open');
+    if (signingIn || (modal && !e.target.closest('.forgot-box'))) e.preventDefault();
+  }, true);
 
 });
