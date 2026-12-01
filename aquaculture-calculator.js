@@ -485,6 +485,9 @@ const SPECIES = 'Thunnus thynnus';
 const FEED_MODES = [['bait', 'Bait Fish'], ['pellet', 'Pellet']];
 
 const STAGES = [];
+const SCOPE_OPTS = ['Scope I', 'Scope II', 'Scope III', 'Mixed'];
+/* GHG scope of the stage. Informational: it never changes the result. Same options and defaults as the Wild Capture calculator. */
+const SCOPE = (def = 'Scope III') => SEL('scope', 'Select the scope level', SCOPE_OPTS, { def, req: 1, tip: 'Greenhouse gas protocol scope this stage is reported under. Informational only. It does not change the result.' });
 const FARM_METHODS = ['Sea cage', 'Net pen', 'Pond', 'Raceway', 'Recirculating (RAS)', 'Longline', 'Other'];
 const HARVEST_METHODS = ['Brailing', 'Net lift', 'Pumping', 'Crowding and seine', 'Harpoon / spear', 'Other'];
 const STORAGE_TYPES = ['Frozen', 'Chilled', 'Ambient', 'Other'];
@@ -546,6 +549,7 @@ STAGES.push({
       ]
     }, {
       title: 'Calculation', fields: [
+        SCOPE(),
         { t: 'qty', id: 'w', label: 'Weight or quantity', p: 'juvenile.weight', tip: 'Total emission = fuel emission × weight in MT.' },
         SEL('fuel', 'Fuel type', FUELS, { def: 'Marine Diesel Oil' }),
         NUM('fuelL', 'Fuel consumption', 'juvenile.fuelL', { unit: 'Litre', tip: 'Litres × 0.85 × 3.026 kg CO₂e. Both constants are editable in Source Data.' }),
@@ -590,6 +594,7 @@ STAGES.push({
       ]
     }], [{
       title: 'Calculation', fields: [
+        SCOPE(),
         { t: 'qty', id: 'w', label: 'Weight or Quantity', p: 'towing.weight', tip: 'The unit of measure is set in the dropdown next to the value.' },
         NUM('mort', 'Mortality during transfer', 'towing.mortality', { unit: '%', tip: 'Yield = weight × (1 − mortality).' }),
         CALC('yield', 'Yield', 'tow.yield', { unit: 'MT' }),
@@ -638,6 +643,7 @@ STAGES.push({
       ]
     }], [{
       title: 'Energy and water', fields: [
+        SCOPE(),
         NUM('elec', 'Electricity consumption', 'feed.{ft}.elecKwh', { unit: 'kWh', tip: 'Extra energy, at the grid factor in Source Data.' }),
         NUM('cool', 'Refrigeration energy', 'feed.{ft}.coolKwh', { unit: 'kWh', tip: 'Extra energy. Bait freezing is already included from Source Data.' }),
         SEL('refrigerant', 'Refrigerant type', Object.keys(Calc.GWP), { ph: 'Select an option' }),
@@ -675,6 +681,7 @@ STAGES.push({
     ]
   }], [{
     title: 'Energy', fields: [
+      SCOPE(),
       CALC('qfed', 'Quantity fed', 'farm.gain', { unit: 'kg', tip: 'Net biomass gain: harvest quantity minus towing yield.' }),
       NUM('fcr', 'FCR', 'fcr.{ft}', { step: 0.1, tip: 'Shared with the Feed sourcing stage.' }),
       CALC('fcons', 'Feed consumed by net biomass', 'farm.feedMT', { unit: 'MT' }),
@@ -703,6 +710,7 @@ STAGES.push({
     ]
   }], [{
     title: 'Energy', fields: [
+      SCOPE(),
       SEL('fuel', 'Fuel Type', FUELS, { def: 'Marine Diesel Oil' }),
       NUM('fuelLMT', 'Fuel consumption', 'harvest.fuelLPerMT', { unit: 'L/MT', tip: 'Litres per MT harvested × MT × 3.20 kg CO₂e per litre.' }),
       CALC('misc', 'Misc fuel usage emission', 'harv.misc', { unit: 'kg CO₂e', tip: '0.05 L/kg × 2.64 kg CO₂e/L × harvest quantity. Cage lifting and platform machinery.' }),
@@ -744,6 +752,7 @@ STAGES.push({
     ]
   }], [{
     title: 'Section III', fields: [
+      SCOPE(),
       NUM('elec', 'Electricity consumption', 'landing.elecKwh', { unit: 'kWh', tip: 'Optional, at 0.4999 kg CO₂e per kWh.' }),
       SEL('fuel', 'Fuel type', ['Diesel', 'Marine Diesel Oil'], { def: 'Diesel' }),
       { t: 'mnum', id: 'fuelL', label: 'Fuel consumption', unit: 'Litre', ph: 'Enter value', tip: 'Informational only. Emissions use the refrigerated truck factor below.' },
@@ -774,6 +783,7 @@ STAGES.push({
     ]
   }], [{
     title: 'Section III', fields: [
+      SCOPE(),
       SEL('fuel', 'Fuel type', ['None', 'Diesel', 'Marine Diesel Oil'], { def: 'None' }),
       NUM('fuelL', 'Fuel consumption', 'agg.fuelL', { unit: 'Litre', tip: 'Handling equipment fuel, at 0.85 × 3.026 kg CO₂e per litre.' }),
       T('mode', 'Transport Mode', { def: '--' }),
@@ -805,6 +815,7 @@ STAGES.push({
     ]
   }], [{
     title: 'Emissions', fields: [
+      SCOPE('Mixed'),
       CALC('elec', 'Electricity', 'trans.elec', { unit: 'kg CO₂e', tip: '0.11 kWh/kg × 0.50 kg CO₂e/kWh × raw weight.' }),
       CALC('cool', 'Refrigeration', 'trans.cool', { unit: 'kg CO₂e', tip: '0.449 kWh/kg × 0.50 kg CO₂e/kWh × raw weight.' }),
       CALC('water', 'Water', 'trans.water', { unit: 'kg CO₂e', tip: '5 L/kg × 0.14 kg CO₂e/L × raw weight.' }),
@@ -855,6 +866,7 @@ STAGES.push({
     ]
   }], [{
     title: 'Quantity', fields: [
+      SCOPE(),
       { t: 'qty', id: 'w', label: 'Weight or Quantity', p: 'storage.{ev:storage}.weight', link: 'storage', linkLabel: 'Transformation yield' },
       CALC('elec', 'Electricity emission', 'stor.elec', { unit: 'kg CO₂e', tip: 'Weight × 0.12 kWh/kg × 0.499 kg CO₂e/kWh.' })
     ]
@@ -888,7 +900,7 @@ STAGES.push({
     const sea = S.dispatch.mode === 'sea';
     return [[{
       title: 'Shipment', fields: [
-        T('scope', 'Scope level', { def: 'Scope III', dis: true }),
+        SCOPE(),
         T('tx', 'Transaction No. (s)', { def: 'STC-EU-123' }),
         T(sea ? 'vessel' : 'carrier', sea ? 'Vessel Name' : 'Air Carrier Name', { def: sea ? 'CMA CGM CYRANO' : 'AIR CARGO' }),
         ...(sea ? [T('imo', 'Unique Vessel ID (IMO)', { def: '1021087' })] : []),
