@@ -3999,36 +3999,66 @@ function renderTabContent(){
    home-logged-in.html's DOMContentLoaded block does. */
 function topNav(){
   return `
+  <!-- TOP BAR (same as home-logged-in.html) -->
   <div class="topbar">
-    <a href="index.html" class="sc-brand">
-      <img src="sc-blue-logo.png" alt="SmarTuna Concept" class="sc-brand-logo" onerror="this.style.display='none';">
-      <span class="sc-brand-text"><span class="sc-blue">SMARTUNA</span><span class="sc-black">CONCEPT</span></span>
+    <a href="home-logged-in.html" class="topbar-brand">
+      <img src="sc-blue-logo.png" alt="SmarTuna"/>
+      <span class="sc-wm"><span class="sc-wm-top">Smar<span>Tuna</span></span><span class="sc-wm-sub">concept</span></span>
     </a>
     <div class="topbar-nav">
       <div class="nav-pill">
         <a href="home-logged-in.html" class="nav-item"><img src="home.png" alt=""/>Home</a>
         <div class="nav-item-wrap">
-          <a href="organisation.html" class="nav-item active"><img src="my-studio.png" alt=""/>My Studio</a>
+          <a href="modules.html#my-studio" class="nav-item active"><img src="my-studio.png" alt=""/>My Studio</a>
           <div class="nav-dropdown">
             <a href="product-list.html" class="nav-dropdown-item">Product</a>
+            <a href="evidence-list.html" class="nav-dropdown-item">Evidence</a>
+            <a href="raw-material-list.html" class="nav-dropdown-item">Raw Materials</a>
+            <a href="shipment-list.html" class="nav-dropdown-item">Shipments</a>
             <a href="organisation.html" class="nav-dropdown-item">Your Company</a>
-            <a href="#" class="nav-dropdown-item active">Environmental Impact Calculator</a>
+            <a href="carbon-calculator-home.html" class="nav-dropdown-item active">Carbon Calculator</a>
+            <a href="modules.html#my-studio" class="nav-dropdown-item" style="border-top:1px solid #e8eaf0;margin-top:4px;color:#1a6fdb;">See all My Studio</a>
           </div>
         </div>
         <div class="nav-item-wrap">
-          <a href="Species.html" class="nav-item"><img src="atlas.png" alt=""/>Atlas</a>
+          <a href="modules.html#atlas" class="nav-item"><img src="atlas.png" alt=""/>Atlas</a>
           <div class="nav-dropdown">
             <a href="Species.html" class="nav-dropdown-item">Species</a>
             <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
             <a href="port-list.html" class="nav-dropdown-item">Ports</a>
             <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
             <a href="country.html" class="nav-dropdown-item">Country</a>
+            <div class="nav-dropdown-item" style="position:relative;">
+              Others <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+              <div class="nav-dropdown-sub">
+                <a href="#" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('fishery.html','MSC Fishery Module')">MSC Fisheries</a>
+                <a href="#" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('asc-farms.html','ASC Farm Standard Module','ASC_ecolabel.png','ASC')">ASC Farms</a>
+              </div>
+            </div>
+            <a href="modules.html#atlas" class="nav-dropdown-item" style="border-top:1px solid #e8eaf0;margin-top:4px;color:#1a6fdb;">See all Atlas</a>
           </div>
         </div>
-        <a href="#" class="nav-item"><img src="features.png" alt=""/>Features</a>
-        <a href="#" class="nav-item"><img src="messages.png" alt=""/>Messages</a>
-        <a href="#" class="nav-item"><img src="report.png" alt=""/>Reports</a>
-        <a href="report.html" class="nav-item"><img src="support.png" alt=""/>Support</a>
+        <div class="nav-item-wrap">
+          <a href="modules.html#features" class="nav-item">Features</a>
+          <div class="nav-dropdown">
+            <a href="smartuna-ai.html" class="nav-dropdown-item">SmarTuna A.I <span class="tag-new">New</span></a>
+            <a href="smartuna-assistant.html" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('smartuna-assistant.html','SmarTuna Assistant');">SmarTuna Assistant <span class="tag-beta">Beta</span></a>
+            <div class="nav-dropdown-item" style="position:relative;">
+              Compliance <span style="font-size:11px;color:#6b7280;">&rsaquo;</span>
+              <div class="nav-dropdown-sub">
+                <a href="eu-catch-support.html" class="nav-dropdown-item">EU CATCH Form</a>
+                <a href="simp-support.html" class="nav-dropdown-item">NOAA SIMP <span class="tag-new">New</span></a>
+                <a href="fsma-support.html" class="nav-dropdown-item">FSMA Act 204 <span class="tag-new">New</span></a>
+              </div>
+            </div>
+            <a href="load-planner-home.html" class="nav-dropdown-item">Load Planner</a>
+            <a href="modules.html#features" class="nav-dropdown-item" style="border-top:1px solid #e8eaf0;margin-top:4px;color:#1a6fdb;">See all Features</a>
+          </div>
+        </div>
+        <a href="modules.html#messages" class="nav-item"><img src="messages.png" alt=""/>Messages</a>
+        <a href="modules.html#reports" class="nav-item"><img src="report.png" alt=""/>Reports</a>
+        <a href="modules.html#support" class="nav-item"><img src="support.png" alt=""/>Support</a>
+        <a href="developer.html" class="nav-item" id="devNav" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="8 6 2 12 8 18"/><polyline points="16 6 22 12 16 18"/></svg>Developer</a>
       </div>
     </div>
     <div class="topbar-right">
@@ -4037,28 +4067,58 @@ function topNav(){
         Search here...
       </div>
       <div class="notif-btn"><img src="notification.png" alt=""/><div class="notif-dot"></div></div>
-      <div style="position:relative;flex-shrink:0;">
-        <button class="avatar-btn" id="avatarBtn" onclick="toggleAvatarMenu()"><span id="avatarInitials">VI</span></button>
-        <div class="avatar-menu" id="avatarMenu">
-          <div class="avatar-menu-name" id="avatarGreeting">Hello!</div>
+      <div class="avatar-wrap">
+        <div class="avatar-btn" id="navAvatar" onclick="toggleNavDropdown()" role="button" tabindex="0" aria-label="Account menu"></div>
+        <div class="avatar-menu" id="navDropdown">
+          <div class="avatar-menu-name" id="navFirstName">Hello!</div>
+          <span id="navEmail" hidden></span>
           <a href="profile.html"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>Profile</a>
           <button onclick="handleLogout()">Logout</button>
         </div>
       </div>
     </div>
-  </div>`;
+  </div>
+`;
 }
 
-/* Same functions home-logged-in.html defines globally — kept identical
-   so this file behaves the same way once it's sitting in your repo. */
-function toggleAvatarMenu(){ document.getElementById('avatarMenu')?.classList.toggle('open'); }
+/* Nav user: real Supabase session + profile, repainted after every render()
+   because render() rebuilds the topbar with innerHTML. */
+let navUser = null;
+async function loadNavUser(){
+  if(!dbClient) return;
+  try{
+    const { data:{ session } } = await dbClient.auth.getSession();
+    if(!session) return;
+    const { data:p } = await dbClient.from('profiles').select('first_name,last_name,avatar_color,photo_url').eq('id', session.user.id).maybeSingle();
+    const email = session.user.email || '';
+    const first = p?.first_name || email.split('@')[0];
+    navUser = { email, first, photo:p?.photo_url || null, color:p?.avatar_color || '#2f6fed',
+      initials:(first.charAt(0) + (p?.last_name ? p.last_name.charAt(0) : '')).toUpperCase() };
+    paintNavUser();
+  }catch(err){ console.warn('[nav] profile load failed', err); }
+}
+function paintNavUser(){
+  try{ if(localStorage.getItem('smartuna_dev_unlocked')==='1'){ const d=document.getElementById('devNav'); if(d) d.hidden=false; } }catch(e){}
+  if(!navUser) return;
+  const av = document.getElementById('navAvatar');
+  if(av){
+    if(navUser.photo){ av.innerHTML = `<img src="${navUser.photo}" alt="">`; av.style.background = 'transparent'; }
+    else { av.textContent = navUser.initials; av.style.background = navUser.color; }
+  }
+  const g = document.getElementById('navFirstName'); if(g) g.textContent = `Hello, ${navUser.first}`;
+  const e = document.getElementById('navEmail'); if(e) e.textContent = navUser.email;
+}
+function toggleNavDropdown(){ document.getElementById('navDropdown')?.classList.toggle('open'); }
+window.toggleNavDropdown = toggleNavDropdown;
 document.addEventListener('click', e=>{
-  if(!e.target.closest('.avatar-btn')) document.getElementById('avatarMenu')?.classList.remove('open');
+  if(!e.target.closest('.avatar-wrap')) document.getElementById('navDropdown')?.classList.remove('open');
 });
 async function handleLogout(){
-  // TODO(supabase): await dbClient.auth.signOut(); window.location.href='index.html';
-  window.location.href = 'index.html';
+  try{ if(dbClient) await dbClient.auth.signOut(); }catch(e){}
+  window.location.href = 'login.html';
 }
+window.handleLogout = handleLogout;
+if(typeof window.launchModule !== 'function'){ window.launchModule = function(url){ window.location.href = url; }; }
 
 function overviewListTotal(calc){
   return (calc.scope1_per_kg||0) + (calc.scope2_per_kg||0) + (calc.scope3_per_kg||0);
@@ -4798,7 +4858,6 @@ function render(){
   else app.innerHTML = renderCalculator();
 
   updateKdeCounts();
-  mountPillNav(document.querySelector('.nav-pill'), 'topnav');
   mountPillNav(document.querySelector('.tab-strip-inner'), 'ctetabs');
   document.querySelectorAll('.seg-toggle').forEach(el=>{
     mountPillNav(el, 'seg-'+(el.dataset.pillKey||'default'));
@@ -4808,6 +4867,7 @@ function render(){
   });
 
   if(state.page==='modal') startQuoteRotation(); else stopQuoteRotation();
+  paintNavUser();
 
   if(state.page==='calculator' && state.activeTab==='harvesting') recalcHarvesting();
   if(state.page==='calculator' && state.activeTab==='onVesselProcessing'){
@@ -5136,6 +5196,31 @@ async function initFromURL(){
     return;
   }
 
+  // Deep links from the carbon landing page
+  const view = params.get('view');
+  const calcId = params.get('calc');
+  if(calcId){
+    state.overviewDetailId = calcId;
+    state.page = 'overviewDetail';
+    if(calcId !== 'demo'){
+      state.overviewDetailLoading = true;
+      render();
+      overviewDetailCache = await loadCalculationDetail(calcId);
+      state.overviewDetailLoading = false;
+    }
+    render();
+    return;
+  }
+  if(view === 'list'){
+    state.page = 'overviewList';
+    state.overviewListLoading = true;
+    render();
+    await loadCalculationsList();
+    state.overviewListLoading = false;
+    render();
+    return;
+  }
+
   // No ?shipment= param — existing demo/product/destination/dri prefill,
   // completely unchanged from before.
   const product = params.get('product');
@@ -5150,5 +5235,6 @@ async function initFromURL(){
   }
 }
 
+loadNavUser();
 initFromURL();
 render();
