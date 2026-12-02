@@ -28,7 +28,7 @@ const Calc = (() => {
       // Pellet processing (per kg of feed): electricity 0.14 kWh, refrigeration 0.30 kWh, both at 0.50. No water or fuel in the sheet.
       pellet: { kwh: 0.14, efElec: 0.50, coolKwh: 0.30, efCool: 0.50, waterL: 0, efWater: 0.14, fuelL: 0, efDiesel: 2.64 }
     },
-    storage: { kwhPerKg: 0.12, efElec: 0.499 },
+    storage: { kwhPerKg: 0.12, efElec: 0.490 },
     dispatch: { reef: 0.01681, dry: 0.0129, reefShare: 0.9, dryShare: 0.1, air: 0.68, teu: 4578, gw20: 30.4, gw40: 34 }
   });
 
