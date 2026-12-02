@@ -29,7 +29,7 @@ const Calc = (() => {
       pellet: { kwh: 0.14, efElec: 0.50, coolKwh: 0.30, efCool: 0.50, waterL: 0, efWater: 0.14, fuelL: 0, efDiesel: 2.64 }
     },
     storage: { kwhPerKg: 0.12, efElec: 0.499 },
-    dispatch: { reef: 0.01681, dry: 0.0129, reefShare: 0.9, dryShare: 0.1, air: 0.68 }
+    dispatch: { reef: 0.01681, dry: 0.0129, reefShare: 0.9, dryShare: 0.1, air: 0.68, teu: 4578, gw20: 30.4, gw40: 34 }
   });
 
   const defaultState = () => ({
@@ -52,12 +52,12 @@ const Calc = (() => {
     landing: { weight: null, distKm: 60 },
     agg: { weight: null, refrigerant: 'R-404A', fuelL: 0, distKm: 0 },
     trans: [
-      { product: 'sashimi', weight: null, yieldPct: 100 },
-      { product: 'sashimi', weight: { v: 0, u: 'kg' }, yieldPct: 100 }
+      { product: 'sashimi', weight: null, yieldPct: 40 },
+      { product: 'sashimi', weight: { v: 0, u: 'kg' }, yieldPct: 40 }
     ],
     storage: [{ weight: null }],
     dispatch: {
-      mode: 'sea', weight: null, distKm: 17350, teu: 1, dryMT: 30.4, reeferMT: 34,
+      mode: 'sea', weight: null, distKm: 9143,
       aircraftMT: 250, airKm: 7000
     }
   });
@@ -195,7 +195,9 @@ const Calc = (() => {
         const fq = e.product === 'pellet' ? num(S.fcr.pellet) : 1;   // Pellet: quantity of feed needed per kg
         const elec = fq * P.kwh * P.efElec, cool = fq * P.coolKwh * P.efCool, water = P.waterL * P.efWater, fuel = P.fuelL * P.efDiesel;
         const perKgRaw = elec + cool + water + fuel;
-        return { raw, yieldKg: raw * num(e.yieldPct) / 100, perKgRaw, total: perKgRaw * raw, elec: elec * raw, cool: cool * raw, water: water * raw, fuel: fuel * raw };
+        // Yield = Weight or quantity x (yield % / 100). Each line = CF (Source Data) x Yield.
+        const y = raw * num(e.yieldPct) / 100;
+        return { raw, yieldKg: y, perKgRaw, total: perKgRaw * y, elec: elec * y, cool: cool * y, water: water * y, fuel: fuel * y };
       });
       const total = events.reduce((a, e) => a + e.total, 0);
       const basis = events.reduce((a, e) => a + e.raw, 0);
@@ -223,12 +225,14 @@ const Calc = (() => {
     {
       const D = S.dispatch, P = SD.dispatch;
       const yKg = D.weight ? kg(D.weight) : out.stages.storage.weightKg;
-      const sea = num(D.teu) * num(D.reeferMT) * P.reefShare * P.reef * num(D.distKm)
-        + num(D.teu) * num(D.dryMT) * P.dryShare * P.dry * num(D.distKm);
+      // Weight or Quantity = TEU x 90% x Twenty ft FCL GW;  Weight or Quantity (Ref) = TEU x 10% x Forty ft FCL GW   (MT)
+      const wReef = num(P.teu) * P.reefShare * num(P.gw20), wDry = num(P.teu) * P.dryShare * num(P.gw40);
+      // TTL = Weight x Distance x Reefer container factor + Weight (Ref) x Distance x Dry container factor
+      const sea = wReef * num(D.distKm) * P.reef + wDry * num(D.distKm) * P.dry;
       const air = num(D.aircraftMT) * num(D.airKm) * P.air;
       const total = D.mode === 'air' ? air : sea;
       out.stages.dispatch = {
-        total, basis: yKg, perKg: yKg ? total / yKg : 0, sea, air, weightKg: yKg,
+        total, basis: yKg, perKg: yKg ? total / yKg : 0, sea, air, wReef, wDry, weightKg: yKg,
         parts: [{ label: D.mode === 'air' ? 'Air freight' : 'Sea freight', value: total }]
       };
     }
@@ -815,18 +819,18 @@ STAGES.push({
     ]
   }], [{
     title: 'Quantity', fields: [
-      SEL('product', 'Product type', PRODUCTS, { p: 'trans.{ev:trans}.product', tip: 'Selects the factor set from Source Data. Canned Tuna and Pellet Processing use placeholder factors until their data is provided.' }),
+      SEL('product', 'Product type', PRODUCTS, { p: 'trans.{ev:trans}.product', tip: 'Selects the factor set from Source Data. Total CO₂e = Fuel + Electricity + Refrigeration + Water, each CF × Yield. Canned Tuna uses placeholder factors until its data is provided.' }),
       { t: 'qty', id: 'w', label: 'Weight or Quantity', p: 'trans.{ev:trans}.weight', link: 'trans', linkLabel: 'Aggregation' },
-      NUM('yield', 'Yield', 'trans.{ev:trans}.yieldPct', { unit: '%', tip: 'Share of raw weight that becomes product. Passed on to Storage.' }),
-      CALC('yieldKg', 'Yield weight', 'trans.yieldKg', { unit: 'kg' })
+      NUM('yield', 'Yield', 'trans.{ev:trans}.yieldPct', { unit: '%', tip: 'Yield = Weight or quantity (from Aggregation) × 40/100. Passed on to Storage.' }),
+      CALC('yieldKg', 'Yield weight', 'trans.yieldKg', { unit: 'kg', tip: 'Weight or quantity × Yield % ÷ 100.' })
     ]
   }], [{
     title: 'Emissions', fields: [
       SCOPE('Mixed'),
-      CALC('elec', 'Electricity', 'trans.elec', { unit: 'kg CO₂e', tip: '0.11 kWh/kg × 0.50 kg CO₂e/kWh × raw weight.' }),
-      CALC('cool', 'Refrigeration', 'trans.cool', { unit: 'kg CO₂e', tip: '0.449 kWh/kg × 0.50 kg CO₂e/kWh × raw weight.' }),
-      CALC('water', 'Water', 'trans.water', { unit: 'kg CO₂e', tip: '5 L/kg × 0.14 kg CO₂e/L × raw weight.' }),
-      CALC('fuel', 'Fuel', 'trans.fuel', { unit: 'kg CO₂e', tip: '0.52 L/kg × 2.64 kg CO₂e/L × raw weight.' })
+      CALC('fuel', 'Fuel consumption', 'trans.fuel', { unit: 'kg CO₂e', tip: 'CF of Fuel (Source Data, Transformation) × Yield.' }),
+      CALC('elec', 'Electricity consumption', 'trans.elec', { unit: 'kg CO₂e', tip: 'CF of Electricity (Source Data, Transformation) × Yield.' }),
+      CALC('cool', 'Refrigeration energy', 'trans.cool', { unit: 'kg CO₂e', tip: 'CF of Refrigeration (Source Data, Transformation) × Yield.' }),
+      CALC('water', 'Water usage', 'trans.water', { unit: 'kg CO₂e', tip: 'CF of Water (Source Data, Transformation) × Yield.' })
     ]
   }]],
   more: () => [
@@ -848,14 +852,10 @@ STAGES.push({
     ] },
     { title: 'Energy, fuel and water', fields: [
       SEL('fuelT', 'Fuel Type', FUELS, { ph: 'Select an option' }),
-      { t: 'mnum', id: 'fuelL', label: 'Fuel consumption', unit: 'Litre', ph: 'Enter value', tip: 'Informational only. The Fuel emission above is calculated from the raw weight.' },
       SEL('cfuel', 'Combustion Fuel Type', FUELS, { ph: 'Select an option' }),
       { t: 'mnum', id: 'cfuelV', label: 'Fuel Combustion', unit: 'Litre', ph: 'Enter value', tip: 'Informational only. It does not change the result.' },
       { t: 'mnum', id: 'upe', label: 'Upstream Energy', unit: 'kWh', ph: 'Enter value', tip: 'Informational only. It does not change the result.' },
       { t: 'mnum', id: 'fug', label: 'Fugitive emissions', unit: 'kg CO₂e', ph: 'Enter value', tip: 'Informational only. It does not change the result.' },
-      { t: 'mnum', id: 'elecKwh', label: 'Electricity consumption', unit: 'kWh', ph: 'Enter value', tip: 'Informational only. Electricity emission above is calculated from the raw weight.' },
-      { t: 'mnum', id: 'coolKwh', label: 'Refrigeration energy', unit: 'kWh', ph: 'Enter value', tip: 'Informational only. Refrigeration emission above is calculated from the raw weight.' },
-      { t: 'mnum', id: 'waterL', label: 'Water usage', unit: 'L', ph: 'Enter value', tip: 'Informational only. Water emission above is calculated from the raw weight.' },
       { t: 'mnum', id: 'wwater', label: 'Waste water', unit: 'L', ph: 'Enter value', tip: 'Informational only. It does not change the result.' }
     ] },
     ...EVLOC('processor')
@@ -875,7 +875,7 @@ STAGES.push({
     title: 'Quantity', fields: [
       SCOPE(),
       { t: 'qty', id: 'w', label: 'Weight or Quantity', p: 'storage.{ev:storage}.weight', link: 'storage', linkLabel: 'Transformation yield' },
-      CALC('elec', 'Electricity emission', 'stor.elec', { unit: 'kg CO₂e', tip: 'Weight × 0.12 kWh/kg × 0.499 kg CO₂e/kWh.' })
+      CALC('elec', 'Electricity consumption', 'stor.elec', { unit: 'kg CO₂e', tip: 'CF of storage 1 kg (Source Data, Storage) × Yield (from Transformation).' })
     ]
   }]],
   more: () => [
@@ -892,7 +892,6 @@ STAGES.push({
       SEL('stype', 'Storage type', STORAGE_TYPES, { ph: 'Select an option' }),
       { t: 'range', id: 'sdates', label: 'Storage Start/End Date' },
       { t: 'mnum', id: 'sdur', label: 'Storage duration', unit: 'days', ph: 'Enter value', tip: 'Informational only. It does not change the result.' },
-      { t: 'mnum', id: 'elecKwh', label: 'Electricity consumption', unit: 'kWh', ph: 'Enter value', tip: 'Informational only. Electricity emission above is calculated from the weight.' },
       { t: 'mnum', id: 'coolKwh', label: 'Refrigeration Energy', unit: 'kWh', ph: 'Enter value', tip: 'Informational only. It does not change the result.' }
     ] },
     ...EVLOC('processor')
@@ -918,19 +917,18 @@ STAGES.push({
       title: 'Freight', fields: [
         { t: 'qty', id: 'w', label: 'Yield Weight or Quantity', p: 'dispatch.weight', link: 'dispatch', linkLabel: 'Storage', req: 1 },
         ...(sea ? [
-          NUM('dist', 'Distance travelled', 'dispatch.distKm', { unit: 'km', tip: 'Sea route distance, for example Cat Lai to Hamburg 17,350 km.' }),
-          NUM('teu', 'No. of TEU', 'dispatch.teu', { step: 1 }),
-          NUM('dry', 'GW of Dry container', 'dispatch.dryMT', { unit: 'mt' }),
-          NUM('reef', 'GW of Reefer container', 'dispatch.reeferMT', { unit: 'mt' })
+          CALC('wreef', 'Weight or Quantity', 'disp.wreef', { unit: 'mt', tip: 'No. of TEU of Container × 90% × Twenty ft FCL GW. TEU and GW values are in Source Data, Product Dispatch.' }),
+          CALC('wdry', 'Weight or Quantity (Ref)', 'disp.wdry', { unit: 'mt', tip: 'No. of TEU of Container × 10% × Forty ft FCL GW. TEU and GW values are in Source Data, Product Dispatch.' }),
+          NUM('dist', 'Distance travelled', 'dispatch.distKm', { unit: 'km' })
         ] : [
-          NUM('airkm', 'Distance travelled', 'dispatch.airKm', { unit: 'km' }),
-          NUM('gw', 'Est GW of Aircraft', 'dispatch.aircraftMT', { unit: 'mt' })
+          NUM('gw', 'Weight or Quantity', 'dispatch.aircraftMT', { unit: 'mt' }),
+          NUM('airkm', 'Distance travelled', 'dispatch.airKm', { unit: 'km' })
         ])
       ]
     }], [{
       title: 'Result', fields: [
         CALC('em', sea ? 'Emissions of vessel' : 'Emissions of aircraft', sea ? 'disp.sea' : 'disp.air', {
-          unit: 'kg CO₂e', tip: sea ? '(TEU × reefer GW × 0.9 × 0.01681 × distance) + (TEU × dry GW × 0.1 × 0.0129 × distance). Gross weights in tonnes.' : 'Aircraft GW (tonnes) × distance × 0.68.'
+          unit: 'kg CO₂e', tip: sea ? 'Weight or Quantity × Distance travelled × Reefer container factor + Weight or Quantity (Ref) × Distance travelled × Dry container factor (Source Data, Product Dispatch).' : 'Weight or Quantity × Distance travelled × Aircraft factor (Source Data, Product Dispatch).'
         })
       ]
     }]];
@@ -943,7 +941,6 @@ STAGES.push({
       T('kde', 'Linking KDE', { def: '', ph: 'Enter value' })
     ] },
     { title: 'Weights and packaging', fields: [
-      { t: 'mnum', id: 'wref', label: 'Weight or Quantity (Ref)', unit: 'kg', ph: 'Enter value', tip: 'Informational only. It does not change the result.' },
       { t: 'mnum', id: 'drain', label: 'Drain weight', unit: 'g', ph: 'Enter value', tip: 'Informational only. It does not change the result.' },
       T('inner', 'Inner unit', { def: '', ph: 'Enter value' })
     ] },
@@ -979,6 +976,8 @@ out('trans.yieldKg', () => fmt(curTrans().yieldKg));
 ['elec', 'cool', 'water', 'fuel'].forEach((k) => out('trans.' + k, () => fmt(curTrans()[k])));
 out('stor.elec', () => fmt((R.stages.storage.events[UI.ev.storage] || { total: 0 }).total));
 out('disp.sea', () => fmt(R.stages.dispatch.sea));
+out('disp.wreef', () => fmt(R.stages.dispatch.wReef));
+out('disp.wdry', () => fmt(R.stages.dispatch.wDry));
 out('disp.air', () => fmt(R.stages.dispatch.air));
 /* Supply chain of GDST Critical Tracking Events (CTEs).
    Demo chain for now. Later this config is produced by the chain-builder step before the calculator opens:
@@ -1274,7 +1273,7 @@ const SDV = {
   trans: (sub) => ({ subs: PRODUCTS, cards: transCards(sub || 'sashimi'), grid2: 1 }),
   storage: () => ({ cards: [{ head: 'CF of Electricity', rows: [I('Electricity usage', 'storage.kwhPerKg', 'kWh/kg'), I('EF of Electricity', 'storage.efElec', 'kg CO₂e/kWh'), C('CF of storage 1 kg', () => sdn('storage.kwhPerKg') * sdn('storage.efElec'), 'kg CO₂e', { strong: 1 })] }] }),
   dispatch: () => ({
-    cards: [{ head: 'Sea freight', rows: [I('Reefer container factor', 'dispatch.reef', 'kg CO₂e/t·km'), I('Dry container factor', 'dispatch.dry', 'kg CO₂e/t·km'), I('Reefer share of TEU', 'dispatch.reefShare', 'fraction'), I('Dry share of TEU', 'dispatch.dryShare', 'fraction')] },
+    cards: [{ head: 'Sea freight', rows: [I('No. of TEU of Container', 'dispatch.teu', 'TEU'), I('Twenty ft FCL GW', 'dispatch.gw20', 'mt'), I('Forty ft FCL GW', 'dispatch.gw40', 'mt'), I('Reefer container factor', 'dispatch.reef', 'kg CO₂e/t·km'), I('Dry container factor', 'dispatch.dry', 'kg CO₂e/t·km'), I('Reefer share of TEU', 'dispatch.reefShare', 'fraction'), I('Dry share of TEU', 'dispatch.dryShare', 'fraction')] },
       { head: 'Air freight', rows: [I('Aircraft factor', 'dispatch.air', 'kg CO₂e/t·km')] }], note: 'Constants carried over from the Wild Capture Ship/Receive stage.'
   })
 };
