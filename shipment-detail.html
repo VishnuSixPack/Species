@@ -856,8 +856,37 @@ const DEMO = {
   ],
 };
 
+/* Demo only: swap the sample buyer and product for the real records in SmarTuna when this browser can read them.
+   Finds the company whose name contains "bumble" and the product whose name contains "century". Falls back to the sample silently. */
+async function demoEnrich(db, sh, items, companies){
+  if (!db || !sh) return false;
+  const pk = (o, ks) => { for (const k of ks) if (o && o[k] != null && o[k] !== '') return o[k]; return ''; };
+  const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r({ data:null }), ms))]);
+  const rows = async t => { try { const r = await within(db.from(t).select('*').limit(2000), 5000); return r && r.data || []; } catch (e) { return []; } };
+  const [cos, prods] = await Promise.all([rows('companies'), rows('products')]);
+  let hit = false;
+  const co = cos.find(c => /bumble/i.test(pk(c, ['company_name','name','legal_name','trading_name','display_name'])));
+  if (co){
+    hit = true;
+    sh.importer_name = pk(co, ['company_name','name','legal_name','trading_name','display_name']);
+    sh.importer_org_id = co.id;
+    sh.importer_gln = pk(co, ['gln','gln_code','company_gln']) || sh.importer_gln || '';
+    if (companies){ const i = companies.findIndex(c => c.id === 'co-bb'); if (i >= 0) companies.splice(i, 1); companies.push(co); }
+  }
+  const pr = prods.find(p => /century/i.test(pk(p, ['product_name','name','functional_product_name','gs1_product_name','title'])));
+  if (pr) (items || []).forEach(it => {
+    hit = true;
+    it.product_id = pr.id;
+    it.product_name = pk(pr, ['product_name','name','functional_product_name','gs1_product_name','title']);
+    it.gtin = pk(pr, ['gtin','ean_gtin','ean','uid']) || it.gtin;
+    it.species_name = pk(pr, ['species_name','species','species_common']) || it.species_name;
+    it.product_form = pk(pr, ['product_form','form','presentation']) || it.product_form;
+  });
+  return hit;
+}
+
 /* U.S.-bound sample for the FSMA 204 demo — only loads with ?demo=fsma */
-const DEMO_FSMA = {"shipment": {"id": "demo-us", "shipment_ref": "US-2026-00120", "shipment_date": "2026-08-02", "shipment_type": "Export", "transport_mode": "Sea", "status": "In-Transit", "stage": "actual", "exporter_name": "Ocean Star Tuna Trading Inc", "exporter_org_id": "co-os", "exporter_gln": "4800012345678", "importer_name": "Pacific Seafood Imports LLC", "importer_org_id": "co-ps", "importer_gln": "0850001234567", "country_of_export": "Philippines", "destination_country": "United States", "origin_name": "General Santos", "destination_name": "Los Angeles", "transit_names": ["Busan"], "exporter_is_processor": true, "processor_name": "Ocean Star Tuna Trading Inc", "processing_country": "Philippines", "container_no": "MSCU 481220 7", "seal_number": "OS-88412", "incoterms": "CFR", "load_type": "FCL", "container_type": "40' Reefer (40RH)", "departure_planned": "2026-08-03", "departure_date": "2026-08-04", "on_board_date": "2026-08-04", "arrival_planned": "2026-08-26", "arrival_date": "2026-08-27", "container_discharge_date": "2026-08-28", "bl_date": "2026-08-04", "invoice_no": "INV-26-0412", "invoice_date": "2026-08-04", "purchase_order_no": "PSI-PO-7781", "reefer_setpoint_c": -18, "notes_html": "<p>Sample shipment for the FSMA 204 demo. Reefer at <b>-18°C</b>.</p>"}, "legs": [{"leg_no": 1, "transport_mode": "Road", "origin_name": "Ocean Star cold store", "destination_name": "General Santos Port", "departure_date": "2026-08-03", "arrival_date": "2026-08-03", "carrier_name": "PhilTruck", "document_type": "CMR No", "document_no": "CMR-5521", "vehicle_plate": "LAB-4471", "container_no": "MSCU 481220 7"}, {"leg_no": 2, "transport_mode": "Sea", "origin_name": "General Santos", "destination_name": "Los Angeles", "departure_date": "2026-08-04", "arrival_date": "2026-08-28", "carrier_name": "MSC", "document_type": "B/L No", "document_no": "MSCUGS260804", "container_no": "MSCU 481220 7", "transshipment_port": "Busan", "vessels": [{"role": "Feeder", "vessel_name": "Kota Ganteng", "imo": "9308431", "voyage_no": "031N"}, {"role": "Mother", "vessel_name": "MSC Aurora", "imo": "9839284", "voyage_no": "FA632E"}]}], "connected": [], "items": [{"id": "it1", "line_no": 1, "product_name": "Frozen Yellowfin Tuna Loins, vacuum packed", "species_name": "Yellowfin Tuna", "product_form": "Frozen Loin", "gtin": "09300462344485", "number_of_packages": 600, "package_type": "cartons", "gross_weight_kg": 12450, "net_weight_kg": 12000, "packaging_material": "Vacuum pouch + carton", "packaging_weight_kg": 450, "batches": [{"id": "b1", "shipment_item_id": "it1", "line_no": 1, "packages": 400, "batch_lot": "OS-YFT-260728", "processing_date": "2026-07-28", "expiry_date": "2028-07-28", "raw_material_ref": "RM-000005", "raw_material_id": "rm5", "ref_type": "rm"}, {"id": "b2", "shipment_item_id": "it1", "line_no": 2, "packages": 120, "batch_lot": "OS-YFT-260729", "processing_date": "2026-07-29", "expiry_date": "2028-07-29", "raw_material_ref": "RM-000005", "raw_material_id": "rm5", "ref_type": "rm"}, {"id": "b3", "shipment_item_id": "it1", "line_no": 3, "packages": 80, "batch_lot": "OS-YFT-260729", "processing_date": "2026-07-29", "expiry_date": "2028-07-29", "raw_material_ref": "RM-000009", "raw_material_id": "rm9", "ref_type": "rm"}]}, {"id": "it2", "line_no": 2, "product_name": "Frozen Skipjack Tuna Saku Blocks", "species_name": "Skipjack Tuna", "product_form": "Frozen Saku", "gtin": "09300462344492", "number_of_packages": 300, "package_type": "cartons", "gross_weight_kg": 6230, "net_weight_kg": 6000, "packaging_material": "Vacuum pouch + carton", "packaging_weight_kg": 230, "batches": [{"id": "b4", "shipment_item_id": "it2", "line_no": 1, "packages": 300, "batch_lot": "OS-SKJ-260730", "processing_date": "2026-07-30", "expiry_date": "2028-07-30", "raw_material_ref": "PH-CC-2026-08812", "raw_material_id": "cc1", "ref_type": "cc"}]}]};
+const DEMO_FSMA = {"shipment": {"id": "demo-us", "shipment_ref": "US-2026-00120", "shipment_date": "2026-08-02", "shipment_type": "Export", "transport_mode": "Sea", "status": "In-Transit", "stage": "actual", "exporter_name": "Ocean Star Tuna Trading Inc", "exporter_org_id": "co-os", "exporter_gln": "4800012345678", "importer_name": "Bumble Bee Foods, LLC", "importer_org_id": "co-bb", "importer_gln": "", "country_of_export": "Philippines", "destination_country": "United States", "origin_name": "General Santos", "destination_name": "Los Angeles", "transit_names": ["Busan"], "exporter_is_processor": true, "processor_name": "Ocean Star Tuna Trading Inc", "processing_country": "Philippines", "container_no": "MSCU 481220 7", "seal_number": "OS-88412", "incoterms": "CFR", "load_type": "FCL", "container_type": "40' Reefer (40RH)", "departure_planned": "2026-08-03", "departure_date": "2026-08-04", "on_board_date": "2026-08-04", "arrival_planned": "2026-08-26", "arrival_date": "2026-08-27", "container_discharge_date": "2026-08-28", "bl_date": "2026-08-04", "invoice_no": "INV-26-0412", "invoice_date": "2026-08-04", "purchase_order_no": "BB-PO-7781", "reefer_setpoint_c": -18, "notes_html": "<p>Sample shipment for the FSMA 204 demo. Reefer at <b>-18°C</b>.</p>"}, "legs": [{"leg_no": 1, "transport_mode": "Sea", "origin_name": "General Santos", "destination_name": "Los Angeles", "departure_date": "2026-08-04", "arrival_date": "2026-08-28", "carrier_name": "MSC", "document_type": "B/L No", "document_no": "MSCUGS260804", "container_no": "MSCU 481220 7", "transshipment_port": "Busan", "vessels": [{"role": "Feeder", "vessel_name": "Kota Ganteng", "imo": "9308431", "voyage_no": "031N"}, {"role": "Mother", "vessel_name": "MSC Aurora", "imo": "9839284", "voyage_no": "FA632E"}]}], "connected": [], "items": [{"id": "it1", "line_no": 1, "product_name": "Century Tuna", "species_name": "Yellowfin Tuna", "product_form": "", "gtin": "", "number_of_packages": 900, "package_type": "cartons", "gross_weight_kg": 18680, "net_weight_kg": 18000, "packaging_material": "", "packaging_weight_kg": 680, "batches": [{"id": "b1", "shipment_item_id": "it1", "line_no": 1, "packages": 400, "batch_lot": "CT-260728", "processing_date": "2026-07-28", "expiry_date": "2028-07-28", "raw_material_ref": "FMC2500526", "raw_material_id": "rmF", "ref_type": "rm"}, {"id": "b2", "shipment_item_id": "it1", "line_no": 2, "packages": 200, "batch_lot": "CT-260729", "processing_date": "2026-07-29", "expiry_date": "2028-07-29", "raw_material_ref": "FMC2500526", "raw_material_id": "rmF", "ref_type": "rm"}, {"id": "b3", "shipment_item_id": "it1", "line_no": 3, "packages": 300, "batch_lot": "CT-260730", "processing_date": "2026-07-30", "expiry_date": "2028-07-30", "raw_material_ref": "FMC2500526", "raw_material_id": "rmF", "ref_type": "rm"}]}]};
 
 /* =====================================================================
    STATE + HELPERS
@@ -1215,6 +1244,7 @@ async function load(){
   if(params().get('demo')==='fsma'){
     SHIPMENT = DEMO_FSMA.shipment; ITEMS = DEMO_FSMA.items; LEGS = DEMO_FSMA.legs; CONNECTED = [];
     render();
+    if (await demoEnrich(dbClient, SHIPMENT, ITEMS, null)) render();
     return;
   }
   if(demo){
