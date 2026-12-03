@@ -501,10 +501,13 @@ const DEMO_ROW = {
   reconciled:true,
 };
 
+/* U.S.-bound sample used for the FSMA 204 demo */
+const DEMO_ROW_FSMA = {"id": "demo-us", "demo": "fsma", "shipment_ref": "US-2026-00120", "shipment_date": "2026-08-02", "transport_mode": "Sea", "status": "In-Transit", "stage": "actual", "exporter_name": "Ocean Star Tuna Trading Inc", "origin_name": "General Santos", "destination_name": "Los Angeles", "destination_country": "United States", "product_lines": 2, "total_packages": 900, "total_net_kg": 18000, "products": "Frozen Yellowfin Tuna Loins, vacuum packed, Frozen Skipjack Tuna Saku Blocks", "reconciled": true};
+
 let ROWS = [];
 
 function rowHTML(r){
-  const href = r.demo ? 'shipment-detail.html?demo=1' : 'shipment-detail.html?id='+encodeURIComponent(r.id);
+  const href = r.demo ? 'shipment-detail.html?demo='+(r.demo===true?'1':r.demo) : 'shipment-detail.html?id='+encodeURIComponent(r.id);
   const cls  = STATUS_CLASS[r.status] || 'st-draft';
   return `<tr style="animation-delay:${Math.min(ROWS.indexOf(r),20)*25}ms" onclick="location.href='${href}'">
     <td>
@@ -571,7 +574,7 @@ function applyFilters(){
 }
 
 async function load(){
-  ROWS = [DEMO_ROW];
+  ROWS = [DEMO_ROW_FSMA, DEMO_ROW];
 
   if(dbClient){
     try{
@@ -603,7 +606,7 @@ async function load(){
           return {...x, product_lines:a.lines, total_packages:a.pkg,
                   total_net_kg:a.net, products:a.names.join(', ')};
         });
-        ROWS = [...real, DEMO_ROW];
+        ROWS = [...real, DEMO_ROW_FSMA, DEMO_ROW];
       }
     }catch(err){
       console.error('Shipment list load failed:', err);

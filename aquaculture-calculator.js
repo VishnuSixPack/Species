@@ -121,7 +121,8 @@ const Calc = (() => {
       // Electricity consumption = feed quantity (MT) x CF of Electricity (Source Data, Transformation > Pellet processing) x 1000
       const cfElec = num(S.fcr.pellet) * SD.trans.pellet.kwh * SD.trans.pellet.efElec;
       const elec = fMT * cfElec * 1000;
-      const total = refrig + fuel + elec + transport;
+      // Excel: Bait total = Refrigeration + Fuel (electricity is shown but not added). Pellet total includes electricity.
+      const total = refrig + fuel + transport + (t === 'pellet' ? elec : 0);
       out.stages.feed = {
         total, basis: fKg, perKg: fKg ? total / fKg : 0,
         refrig, elec, fuel, transport,
@@ -656,7 +657,7 @@ STAGES.push({
     }], [{
       title: 'Energy and water', fields: [
         SCOPE(),
-        CALC('elec', 'Electricity consumption', 'feed.elec', { unit: 'kg CO₂e', tip: 'Quantity of feed required by net biomass (MT) × CF of Electricity × 1000. CF of Electricity comes from Source Data, Transformation, Pellet processing.' }),
+        CALC('elec', 'Electricity consumption', 'feed.elec', { unit: 'kg CO₂e', tip: 'Quantity of feed required by net biomass (MT) × CF of Electricity × 1000. CF of Electricity comes from Source Data, Transformation, Pellet processing.' + (b ? ' For bait fish this line is shown for reference and is not added to the total.' : '') }),
         SEL('refrigerant', 'Refrigerant type', Object.keys(Calc.GWP), { ph: 'Select an option' }),
         { t: 'mnum', id: 'water', label: 'Water usage', unit: 'L', ph: 'Enter value', tip: INFO_ONLY }
       ]
