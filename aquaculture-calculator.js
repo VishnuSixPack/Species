@@ -272,6 +272,7 @@ function fmt(n, d = 2) {
 const ICON = {
   leaf: '<path d="M5 19c0-8 4-13 14-14 0 9-4 14-12 14"/><path d="M5 19c2-5 5-8 9-10"/>',
   back: '<path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>',
+  note: '<path d="M6 3h9l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v5h5M8.5 12.5h7M8.5 16h5"/>',
   db: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
   save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4"/><path d="M8 20v-6h8v6"/>',
   chart: '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-8"/><path d="M22 20H2"/>',
@@ -1169,6 +1170,7 @@ function init() {
       </div>
       <div class="acts">
         <button type="button" class="themetoggle" id="theme" role="switch" aria-checked="false" aria-label="Dark mode"><span class="tt-sky"><i class="tt-stars"></i><i class="tt-cloud"></i></span><span class="tt-thumb"><svg class="tt-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="tt-moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z"/></svg></span></button>
+        <button type="button" class="btn ghost" id="notes">${ic('note')}<span>Notes</span></button>
         <button type="button" class="btn ghost" id="sd">${ic('db')}<span>Source Data</span></button>
         <button type="button" class="btn solid" id="save">${ic('save')}<span>Review &amp; Save</span></button>
         <button type="button" class="btn solid alt" id="rep"><span>Report</span>${ic('chart')}</button>
@@ -1194,6 +1196,7 @@ function init() {
   $('#save').addEventListener('click', () => toast('Saving to the database is not connected in this build yet.'));
   $('#back').addEventListener('click', () => { window.location.href = 'carbon-calculator.html'; });
   $('#sd').addEventListener('click', openModal);
+  $('#notes').addEventListener('click', openNotes);
   renderStage(); refresh();
 }
 /* Source Data modal: every emission factor, editable, with live derived values */
@@ -1338,6 +1341,99 @@ function openModal() {
 function renderStageOutputsOnly() { /* FCR edits change inputs on the stage behind the modal */ if (UI.view === 'stage') { const a = document.activeElement; renderStage(); a?.focus?.(); } }
 function closeModal() { UI.modal = false; const m = $('#modal'); if (m) { m.hidden = true; m.innerHTML = ''; } if (UI.view === 'stage') renderStage(); $('#sd')?.focus(); }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && UI.modal) closeModal(); });
+
+/* Field notes: one list of notes per stage (CTE), shown in a modal from the Notes button.
+   Add notes below as  NOTES.<stageId>['<Field label exactly as shown>'] = 'text'.
+   Stage ids: juvenile, towing, feed, farming, harvest, landing, agg, trans, storage, dispatch.
+   For a label that differs by mode (Feed bait/pellet, Dispatch sea/air) use '<mode>:<label>' e.g. 'air:Weight or Quantity'. */
+/* CTE description (shown first), keyed by CTE id (hatchery, feedmill, farm, ...) */
+const NOTES_CTE = {
+  "hatchery": "The immature seafood product not ready for consumption has been harvested from a hatchery or aquaculture facility. Typically, the harvested immature seafood would then be re-stocked into another pond at the same facility or another facility where it would continue to grow until it reaches maturity. An example is a fingerling / fryling is harvested from a hatchery. The inputs to this event would typically be the broodstock."
+};
+/* Sub CTE (stage) description, keyed by stage id */
+const NOTES_SUB = {
+  "juvenile": "Juvenile bluefin tuna are captured using purse seine vessels and selected for aquaculture grow-out operations.\nJuvenile sourcing in aquaculture refers to the procurement of young aquatic organisms from hatcheries or approved wild collection systems for stocking and grow-out operations.",
+  "towing": "Towing to cage in aquaculture refers to the controlled transportation of juvenile or farmed fish from hatcheries, nursery systems, or transfer vessels to designated sea cages or grow-out cages for further cultivation. Emissions arise mainly from towing vessel fuel consumption.\nIt’s a fuel intensive process since the tug boat slowly tows the fish safely towards the cage in offshore at a speed of 2 knots, which may take several days."
+};
+/* Field notes, keyed by stage id then field label */
+const NOTES = {
+  juvenile: {
+    "Harvest date per tank": "Date on which fingerlings were transferred to the grow-out farm/pond.",
+    "Source of broodstock": "Broodstock from grow-out farms or taken from the wild.",
+    "Harvest Certification": "Name of harvest standards body which a particular harvest seafood is subject to and the unique identifier associated with the certified entity.",
+    "Gear Type": "Purse seining is the gear type used for juvenile fish sourcing since the mortality rate is low in this method. Other options: Longline, Trawl.",
+    "Vessel Name": "Name of the particular vessel which has done the catching.",
+    "Unique Vessel ID": "Unique Vessel ID (IMO): identifier associated with a vessel for the duration of its existence that cannot be re-used by any other vessel. The identifier is displayed as a permanent physical marking on the craft.",
+    "Distance (NM)": "The measurement of the space between two locations, points, or objects, typically expressed in meters or kilometers.",
+    "Fuel type": "Other possible fuel types: Marine Gas Oil (MGO), Heavy Fuel Oil (HFO).",
+    "Fuel consumption": "Fuel used by the service boat in farm while feeding."
+  },
+  towing: {
+    "Transport method": "It refers to how the fish is transported to the cage.",
+    "Harvest date per tank": "Date on which fingerlings were transferred to the grow-out farm/pond.",
+    "Source of broodstock": "Broodstock from grow-out farms or taken from the wild.",
+    "Harvest Certification": "Name of harvest standards body which a particular harvest seafood is subject to and the unique identifier associated with the certified entity.",
+    "Vessel or Hatchery ID": "A hatchery ID can be: internal farm hatchery code, facility registration number, or supplier hatchery identifier.\nExample: SAL-HAT-001, Norway Hatchery #23.\nWhat “Vessel ID” usually means: IMO number or MMSI.",
+    "Cage No": "Cage no. is an operational identifier for aquaculture systems and is commonly used to identify the specific farming cage where fish are stocked, grown, monitored, and harvested.",
+    "No. of cages": "Means how many cages are there in the farm.",
+    "Cage volume": "The total capacity or space available within a cage used for holding or farming aquatic species, usually measured in cubic meters.",
+    "Mortality during transfer": "It refers to the percentage of fish that die while being moved from one location or system to another during aquaculture operations.",
+    "Yield": "The quantity of fish that is available to transfer to the cage after deducting the mortality.",
+    "Distance to cage": "The physical distance between a reference location or facility and the cage location, usually measured in meters or kilometers.",
+    "Fuel type": "The type of fuel used by a vessel to operate its engine and equipment, which influences its energy efficiency, emissions, and environmental impact.",
+    "Fuel consumption": "Fuel consumption is the amount of fuel used by a vehicle, engine, or machine to operate over a certain distance or period of time."
+  },
+  feed: {}, farming: {}, harvest: {}, landing: {}, agg: {}, trans: {}, storage: {}, dispatch: {}
+};
+/* Label of the stage's mode switch (Tug boat / Well boat / Truck, Sea / Air ...) when it carries a note */
+const MODE_LABEL = { towing: 'Transport method', juvenile: 'Production mode', dispatch: 'Transport mode' };
+
+function notesFor(st) {
+  const mode = st.modeKey === 'feedType' ? S.feedType : st.modeKey ? S[st.modeKey].mode : '';
+  const book = NOTES[st.id] || {};
+  const secs = [...st.cols().flat(), ...(st.more ? st.more() : [])];
+  if (st.modes && MODE_LABEL[st.id]) secs.unshift({ title: 'Mode', fields: [{ label: MODE_LABEL[st.id] }] });
+  return secs.map((sec) => ({
+    title: sec.title,
+    items: (sec.fields || []).filter((f) => f && f.label).map((f) => ({ label: f.label, note: book[mode + ':' + f.label] ?? book[f.label] ?? '' }))
+  })).filter((g) => g.items.length);
+}
+const linkify = (t) => esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+
+function renderNotesBody(only) {
+  const st = stageOf(UI.stage), groups = notesFor(st);
+  const total = groups.reduce((a, g) => a + g.items.filter((i) => i.note).length, 0);
+  const body = groups.map((g) => {
+    const items = g.items.filter((i) => !only || i.note);
+    return items.length ? `<section class="sdcard"><h4>${esc(g.title)}</h4><div class="sdb">${items.map((i) => `<div class="nrow"><span class="nl">${esc(i.label)}</span>${i.note ? `<p class="nt">${linkify(i.note)}</p>` : '<p class="nt none">No note yet.</p>'}</div>`).join('')}</div></section>` : '';
+  }).join('');
+  const cte = CHAIN.find((c) => c.stages.includes(st.id));
+  const para = (t) => linkify(t).split('\n').map((x) => `<p>${x}</p>`).join('');
+  const intro = [[cte ? 'CTE · ' + cte.name : '', cte && NOTES_CTE[cte.id]], [cte && cte.stages.length > 1 ? 'Sub CTE · ' + st.tab : '', NOTES_SUB[st.id]]].filter((x) => x[0] && x[1])
+    .map(([h, t]) => `<div class="ni"><b>${esc(h)}</b>${para(t)}</div>`).join('');
+  $('#nbody').innerHTML = (intro ? `<section class="ninfo">${intro}</section>` : '') + (body || `<p class="sdnote">${total ? '' : 'No field notes have been added for this stage yet.'}</p>`);
+  const c = $('#ncount'); if (c) c.textContent = total + (total === 1 ? ' note' : ' notes') + ' in this stage';
+}
+
+function openNotes() {
+  const st = stageOf(UI.stage);
+  UI.modal = true;
+  let m = $('#modal');
+  if (!m) { m = document.createElement('div'); m.id = 'modal'; document.body.appendChild(m); }
+  m.innerHTML = `<div class="scrim" data-close="1"></div><div class="dlg notes" role="dialog" aria-modal="true" aria-labelledby="ntt">
+    <header><div><h3 id="ntt">Notes · ${esc(st.title)}</h3><p>What each field in this stage means and where its value comes from.</p></div><button type="button" class="round" data-close="1" aria-label="Close">${ic('x')}</button></header>
+    <div class="ntools"><span id="ncount"></span><label class="ntoggle"><input type="checkbox" id="nonly"><span>Only fields with notes</span></label></div>
+    <div class="sdbody" id="nbody"></div>
+    <footer><p>Notes are written per field. Fields without a note are listed so none is missed.</p><div><button type="button" class="btn solid" data-close="1">Close</button></div></footer></div>`;
+  m.hidden = false;
+  const any = notesFor(st).some((g) => g.items.some((i) => i.note));
+  $('#nonly', m).checked = any; renderNotesBody(any);
+  m.onclick = (e) => { if (e.target.closest('[data-close]')) closeModal(); };
+  m.onchange = (e) => { if (e.target.id === 'nonly') renderNotesBody(e.target.checked); };
+  m.oninput = null;
+  setTimeout(() => $('.dlg .round', m)?.focus(), 30);
+}
+
 /* Custom dropdown: enhances every <select> in place. The native select stays in the DOM (hidden) as the
    source of truth, so all existing change handlers (data-p / data-m / data-qu / chip-add) keep working. */
 const DD = (() => {
