@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fishing Gear (ISSCFG) · SmarTuna concept</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="sc-blue-logo.png">
+<style>
+
+  @font-face{font-family:'Bitsumis';src:url('BITSUMIS.TTF') format('truetype');font-weight:normal;font-style:normal;font-display:swap}
+  :root{
+    --accent:#2f6fed; --accent-soft:rgba(47,111,237,.10); --accent-line:#cddcf8;
+    --ink:#14161a; --muted:#6b7380; --faint:#9aa1ad; --line:#e6e8ec; --line2:#eef0f3; --page:#f6f7f9; --white:#fff;
+    --mono:Consolas,"SFMono-Regular",Menlo,monospace;
+    --ok:#178a4c; --ok-bg:#e8f6ee; --ok-line:#c7e8d4;
+    --low:#2f6fed; --low-bg:#edf3fe; --low-line:#cddcf8;
+    --med:#b7791f; --med-bg:#fdf4e3; --med-line:#f1dcae;
+    --crit:#d64545; --crit-bg:#fdeceb; --crit-line:#f5c9c6;
+    --ease:cubic-bezier(.16,1,.3,1); --spring:cubic-bezier(.34,1.56,.64,1);
+  }
+  *{box-sizing:border-box}
+  html,body{overflow-x:clip}
+  body{margin:0;font-family:Poppins,system-ui,sans-serif;font-weight:400;font-size:14px;font-synthesis:none;color:var(--ink);background:var(--page);line-height:1.55;-webkit-font-smoothing:antialiased}
+  b,strong,h1,h2,h3,h4,th,[style*="font-weight"]{font-weight:400!important}
+  a{color:inherit;text-decoration:none}
+  button,input,select,textarea{font:inherit;color:inherit}
+  .wrap{max-width:1680px;margin:0 auto;padding:0 clamp(16px,3vw,48px)}
+  .mono{font-family:var(--mono)}
+  .hidden{display:none!important}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* shared pieces */
+  .eyebrow{font-family:var(--mono);font-size:12px;color:var(--accent);letter-spacing:.04em;display:flex;align-items:center;gap:10px}
+  .lbl{font-family:var(--mono);font-size:11px;color:var(--faint);letter-spacing:.03em}
+  .card{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:18px 20px;min-width:0}
+  .card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+  .btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:var(--white);font-size:13px;font-weight:300;color:var(--ink);white-space:nowrap;cursor:pointer;transition:border-color .2s,color .2s,background .2s,transform .2s,box-shadow .2s}
+  .btn svg{flex:none}
+  .btn:hover{border-color:var(--accent);color:var(--accent)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(47,111,237,.25)}
+  .btn.primary:hover{background:#2560d6;color:#fff;transform:translateY(-1px)}
+  .btn:disabled{opacity:.55;cursor:not-allowed;transform:none}
+  .btn:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .badge{font-family:var(--mono);font-size:10.5px;padding:1px 8px;border-radius:999px;border:1px solid;line-height:1.5}
+  .badge.new{color:var(--accent);border-color:var(--accent-line);background:#f3f7ff}
+  .badge.beta{color:#9a6a12;border-color:#efdcae;background:#fdf7e7}
+  .cnt{font-family:var(--mono);font-size:10.5px;min-width:18px;height:18px;padding:0 6px;border-radius:999px;background:var(--accent);color:#fff;display:inline-grid;place-items:center}
+
+  .mri-status-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border-radius:999px;font-size:12px;border:1px solid transparent;white-space:nowrap}
+  .mri-status-pill .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+  .mri-status-pill.transparent{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+  .mri-status-pill.low{background:var(--low-bg);color:var(--low);border-color:var(--low-line)}
+  .mri-status-pill.medium{background:var(--med-bg);color:var(--med);border-color:var(--med-line)}
+  .mri-status-pill.critical{background:var(--crit-bg);color:var(--crit);border-color:var(--crit-line)}
+  .kde-weight{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;font-family:var(--mono);font-size:10.5px;border:1px solid transparent;white-space:nowrap}
+  .kde-weight.w5{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+  .kde-weight.w10{background:var(--low-bg);color:var(--low);border-color:var(--low-line)}
+  .kde-weight.w30{background:var(--med-bg);color:var(--med);border-color:var(--med-line)}
+  .kde-weight.w50{background:var(--crit-bg);color:var(--crit);border-color:var(--crit-line)}
+
+  .rv{animation:up .55s var(--ease) both;animation-delay:calc(var(--i,0) * 50ms)}
+  @keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .toast-wrap{position:fixed;right:20px;bottom:20px;z-index:3000;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+  .toast{display:flex;align-items:center;gap:10px;background:var(--ink);color:#fff;padding:11px 16px;border-radius:12px;font-size:13px;font-weight:300;box-shadow:0 14px 34px rgba(16,24,40,.2);animation:up .3s var(--ease)}
+  .toast i{width:8px;height:8px;border-radius:50%;background:#4ade80;flex:none}
+  .toast.error i{background:#f87171}
+
+  @media (prefers-reduced-motion:reduce){ *{transition:none!important;animation:none!important} }
+
+  .sc-wm{display:inline-flex;flex-direction:column;align-items:flex-start;line-height:1}
+  .sc-wm-top{font-family:'Bitsumis',sans-serif;font-size:17px;letter-spacing:.04em;text-transform:uppercase;line-height:1;color:var(--ink)}
+  .sc-wm-top span{color:var(--accent)}
+  .sc-wm-sub{font-family:'Bitsumis',sans-serif;font-size:8px;letter-spacing:.32em;text-transform:uppercase;color:#6b7380;margin-top:2px}
+  .topbar{position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:20px;padding:10px 28px;background:rgba(255,255,255,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  .topbar-brand{display:flex;align-items:center;gap:8px;flex-shrink:0;line-height:1.1}
+  .topbar-brand img{width:28px;height:28px;object-fit:contain}
+  .topbar-nav{flex:1;display:flex;justify-content:center;min-width:0}
+  .nav-pill{display:inline-flex;align-items:center;gap:2px;background:var(--white);border:1px solid var(--line);border-radius:999px;padding:4px}
+  .topbar .nav-item{display:flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:300;color:#6b7380;white-space:nowrap;transition:background .15s,color .15s}
+  .topbar .nav-item img,.topbar .nav-item svg{width:15px;height:15px;object-fit:contain;opacity:.45;flex-shrink:0}
+  .topbar .nav-item:hover{background:#f3f6fb;color:var(--ink)}
+  .topbar .nav-item:hover img,.topbar .nav-item:hover svg{opacity:1}
+  .topbar .nav-item.active{background:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(47,111,237,.28)}
+  .topbar .nav-item.active img{filter:brightness(0) invert(1);opacity:1}
+  .topbar .nav-item.active svg{opacity:1}
+  .topbar .nav-item-wrap{position:relative}
+  .topbar .nav-item-wrap::after{content:'';position:absolute;top:100%;left:0;width:100%;height:12px}
+  .topbar .nav-dropdown{display:none;position:absolute;top:calc(100% + 8px);left:0;background:var(--white);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(16,24,40,.12);min-width:160px;z-index:500;padding:6px}
+  .topbar .nav-item-wrap:hover .nav-dropdown{display:block}
+  .topbar .nav-dropdown-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;font-size:13px;font-weight:300;color:var(--ink);border-radius:8px;white-space:nowrap;cursor:pointer;position:relative;transition:background .15s}
+  .topbar .nav-dropdown-item:hover{background:#f6f7f9;color:var(--accent)}
+  .topbar .nav-dropdown-sub{display:block;visibility:hidden;opacity:0;position:absolute;left:100%;top:0;margin-left:6px;transform:translateX(-4px);background:var(--white);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(16,24,40,.12);min-width:160px;padding:6px;z-index:501;transition:opacity .15s ease,transform .15s ease,visibility 0s linear .35s}
+  .topbar .nav-dropdown-sub::before{content:"";position:absolute;top:-10px;bottom:-10px;left:-16px;width:16px}
+  .topbar .nav-dropdown-item:hover > .nav-dropdown-sub,.topbar .nav-dropdown-item:focus-within > .nav-dropdown-sub{visibility:visible;opacity:1;transform:none;transition-delay:0s}
+  .topbar .nav-dropdown-item:has(> .nav-dropdown-sub:hover){background:#f6f7f9;color:var(--accent)}
+  .topbar .tag-new,.topbar .tag-beta{font-size:9px;padding:1px 7px;border-radius:999px}
+  .topbar .tag-new{color:#2f6fed;background:#eef3fc} .topbar .tag-beta{color:#a9721f;background:#fdf3df}
+  #devNav[hidden]{display:none!important}
+  .topbar-right{display:flex;align-items:center;gap:10px;flex-shrink:0}
+  .search-pill{display:flex;align-items:center;gap:8px;background:var(--white);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:12px;font-weight:300;color:#b3bac6;min-width:150px;cursor:text}
+  .notif-btn{width:36px;height:36px;border-radius:50%;background:var(--white);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;flex-shrink:0}
+  .notif-btn img{width:17px;height:17px;object-fit:contain;opacity:.65}
+  .notif-dot{position:absolute;top:5px;right:5px;width:8px;height:8px;background:#e63946;border-radius:50%;border:2px solid #fff}
+  .avatar-wrap{position:relative;flex-shrink:0}
+  .avatar-btn{width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;flex-shrink:0}
+  .avatar-btn img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+  .avatar-menu{display:none;position:absolute;top:calc(100% + 8px);right:0;background:var(--white);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(16,24,40,.12);min-width:176px;overflow:hidden;z-index:999}
+  .avatar-menu.open{display:block;animation:drop .18s ease}
+  @keyframes drop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  .avatar-menu-name{padding:11px 15px 7px;font-family:var(--mono);font-size:11.5px;color:#6b7380;border-bottom:1px solid var(--line)}
+  .avatar-menu a{display:flex;align-items:center;gap:8px;padding:9px 15px;font-size:13px;font-weight:300;color:var(--ink)}
+  .avatar-menu a:hover{background:#f6f7f9;color:var(--accent)}
+  .avatar-menu button{width:100%;padding:9px 15px;background:none;border:0;border-top:1px solid var(--line);text-align:left;font-size:13px;font-weight:300;color:#e63946;cursor:pointer}
+  .avatar-menu button:hover{background:#fff0f1}
+  @media (max-width:1280px){ .search-pill{display:none} }
+  @media (max-width:1080px){ .topbar-nav{visibility:hidden} }
+  @media (max-width:600px){ .topbar{padding:10px 16px} .topbar-nav{display:none} .topbar{justify-content:space-between} }
+
+  .phead{background:linear-gradient(180deg,#eef3fc 0%,var(--page) 100%);border-bottom:1px solid var(--line2)}
+  .crumbs{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:12px;color:var(--faint)}
+  .crumbs a{color:var(--muted);display:inline-flex;align-items:center;gap:6px;transition:color .2s}
+  .crumbs a:hover{color:var(--accent)}
+  main{padding:18px 0 56px}
+
+  /* buttons used by script.js / detail.js markup */
+  .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(47,111,237,.22)}
+  .btn-primary:hover{background:#2560d6;color:#fff}
+  .btn-secondary{background:var(--white)}
+  .btn-danger{color:var(--crit);border-color:var(--crit-line);background:var(--crit-bg)}
+  .btn-danger:hover{color:#fff;background:var(--crit);border-color:var(--crit)}
+
+  .skeleton{height:14px;border-radius:8px;background:linear-gradient(90deg,#eceff3 25%,#f6f7f9 50%,#eceff3 75%);background-size:200% 100%;animation:shimmer 1.4s infinite}
+  .skeleton.w-60{width:60%} .skeleton.w-40{width:40%} .skeleton.w-80{width:80%} .skeleton.w-100{width:100%}
+  @keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+  .skeleton-row td{padding:14px 16px}
+  .empty-state{text-align:center;padding:44px 20px;color:var(--muted)}
+  .empty-state .empty-icon{width:48px;height:48px;border-radius:14px;background:var(--page);color:var(--faint);display:grid;place-items:center;margin:0 auto 12px;font-size:0}
+  .empty-state p{margin:0;font-size:14.5px;color:var(--ink)}
+  .empty-state small{font-size:12.5px;font-weight:300}
+  .text-muted{color:var(--muted)} .text-sm{font-size:12px} .text-mono{font-family:var(--mono)}
+
+  /* confirm + soft delete */
+  .confirm-overlay{display:none;position:fixed;inset:0;z-index:2100;background:rgba(20,22,26,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:20px}
+  .confirm-overlay.open{display:flex}
+  .confirm-box,.sd-box{background:var(--white);border-radius:18px;padding:28px;max-width:400px;width:100%;text-align:center;box-shadow:0 30px 80px rgba(16,24,40,.25);animation:up .3s var(--ease)}
+  .confirm-box h3,.sd-box h3{margin:0 0 6px;font-size:17px;font-weight:300}
+  .confirm-box p,.sd-box p{margin:0 0 18px;font-size:13px;font-weight:300;color:var(--muted);line-height:1.6}
+  .confirm-actions{display:flex;gap:8px;justify-content:center}
+  .sd-overlay{display:none;position:fixed;inset:0;z-index:2000;background:rgba(20,22,26,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:20px}
+  .sd-icon{width:52px;height:52px;border-radius:50%;background:var(--crit-bg);color:var(--crit);display:grid;place-items:center;margin:0 auto 12px}
+  .sd-row{display:flex;gap:8px}
+  .sd-col{display:flex;flex-direction:column;gap:8px}
+  .sd-row .btn,.sd-col .btn{justify-content:center;width:100%}
+  .btn-solid-danger{background:var(--crit);border-color:var(--crit);color:#fff}
+  .btn-solid-danger:hover{background:#c23a3a;color:#fff;border-color:#c23a3a}
+  .btn-line-danger{color:var(--crit);border-color:var(--crit-line)}
+  .btn-line-danger:hover{color:#fff;background:var(--crit);border-color:var(--crit)}
+
+  #toast-container{position:fixed;bottom:20px;right:20px;z-index:3000;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+  #toast-container .toast{padding:11px 16px;border-radius:12px;font-size:13px;font-weight:300;color:#fff;background:var(--ink)}
+  .toast-success,.toast.success{border-left:3px solid #4ade80} .toast-error,.toast.error{border-left:3px solid #f87171}
+
+  .phead .wrap{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;padding-top:26px;padding-bottom:20px}
+  .phead h1{font-size:26px;font-weight:300!important;margin:10px 0 2px;letter-spacing:-.01em}
+  .phead p{margin:0;color:var(--muted);font-weight:300;font-size:13px}
+  .ver{font-family:var(--mono);font-size:11px;color:var(--muted);padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--white)}
+
+  .grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+  .card h2{font-size:15px;font-weight:400!important;margin:0}
+  .hint{font-size:12px;color:var(--muted);font-weight:300;margin:4px 0 16px}
+
+  /* ── picker ── */
+  .gp{position:relative}
+  .gp-label{display:block;font-family:var(--mono);font-size:11px;color:var(--faint);margin-bottom:7px;letter-spacing:.03em}
+  .gp-trigger{width:100%;min-height:46px;display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--white);border:1px solid var(--line);border-radius:12px;text-align:left;cursor:pointer;transition:border-color .2s,box-shadow .2s}
+  .gp-trigger:hover{border-color:#c9d3e6}
+  .gp.open .gp-trigger,.gp-trigger:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+  .gp-ph{flex:1;min-width:0;color:var(--faint);font-weight:300;font-size:13px}
+  .gp-val{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:300;white-space:nowrap;overflow:hidden}
+  .gp-val .c{font-family:var(--mono);font-size:11px;color:var(--accent);background:var(--low-bg);border:1px solid var(--low-line);border-radius:999px;padding:1px 8px;flex:none}
+  .gp-val .t{overflow:hidden;text-overflow:ellipsis}
+  .gp-val .m{color:var(--muted);flex:none}
+  .gp-chev{flex:none;color:var(--faint);transition:transform .25s var(--ease)}
+  .gp.open .gp-chev{transform:rotate(180deg);color:var(--accent)}
+
+  .gp-menu{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--white);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(16,24,40,.12);z-index:50;overflow:hidden;
+    opacity:0;transform:translateY(-4px);pointer-events:none;transition:opacity .16s,transform .16s var(--ease)}
+  .gp.open .gp-menu{opacity:1;transform:none;pointer-events:auto}
+  .gp-search{display:flex;align-items:center;gap:9px;padding:10px 14px;border-bottom:1px solid var(--line2);color:var(--faint)}
+  .gp-search input{flex:1;border:0;outline:0;background:none;font-size:13px;font-weight:300}
+  .gp-search input::placeholder{color:#b3bac6}
+  .gp-search kbd{font-family:var(--mono);font-size:10px;color:var(--faint);border:1px solid var(--line);border-radius:5px;padding:0 5px}
+  .gp-crumb{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#fafbfc;border-bottom:1px solid var(--line2);font-family:var(--mono);font-size:11px;color:var(--muted);min-width:0}
+  .gp-crumb[hidden]{display:none}
+  .gp-back{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:var(--white);font-size:12px;font-weight:300;cursor:pointer;flex:none;transition:border-color .2s,color .2s}
+  .gp-back:hover{border-color:var(--accent);color:var(--accent)}
+  .gp-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .gp-list{max-height:300px;overflow-y:auto;padding:6px;overscroll-behavior:contain}
+  .gp-list.slide-l{animation:sl .22s var(--ease)} .gp-list.slide-r{animation:sr .22s var(--ease)}
+  @keyframes sl{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+  @keyframes sr{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+  .gp-grp{font-family:var(--mono);font-size:10.5px;color:var(--faint);padding:8px 10px 4px;letter-spacing:.03em}
+  .gp-it{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;cursor:pointer;font-size:13px;font-weight:300;color:var(--ink)}
+  .gp-it .code{font-family:var(--mono);font-size:11px;color:var(--muted);min-width:42px;flex:none}
+  .gp-it .nm{flex:1;min-width:0}
+  .gp-it .sub{display:block;font-family:var(--mono);font-size:10.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gp-it .ab{font-family:var(--mono);font-size:10.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 7px;flex:none}
+  .gp-it .cnt2{font-family:var(--mono);font-size:10.5px;color:var(--faint);flex:none}
+  .gp-it svg.go{flex:none;color:var(--faint)}
+  .gp-it.act{background:#f3f6fb}
+  .gp-it.act svg.go{color:var(--accent)}
+  .gp-it.sel{color:var(--accent)}
+  .gp-it.sel .code{color:var(--accent)}
+  .gp-it svg.tick{flex:none;color:var(--accent)}
+  .gp-it mark{background:#fff3c4;color:inherit;border-radius:3px;padding:0 1px}
+  .gp-empty{padding:26px 12px;text-align:center;color:var(--muted);font-size:13px;font-weight:300}
+  .gp-foot{display:flex;gap:14px;padding:8px 14px;border-top:1px solid var(--line2);font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+
+  /* ── summary ── */
+  .sum-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;padding:30px 10px;color:var(--muted);font-size:13px;font-weight:300}
+  .sum-empty .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--low-bg);color:var(--accent)}
+  .sum-code{display:flex;align-items:baseline;gap:12px;margin-bottom:14px}
+  .sum-code .big{font-family:var(--mono);font-size:30px;color:var(--accent);line-height:1}
+  .sum-code .ab{font-family:var(--mono);font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+  .rows{border-top:1px solid var(--line2)}
+  .row{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--line2);font-size:13px;font-weight:300}
+  .row .k{font-family:var(--mono);font-size:11px;color:var(--faint);flex:none;padding-top:2px}
+  .row .v{text-align:right;overflow-wrap:anywhere}
+  .sum-actions{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+  .btn.sm{height:32px;padding:0 13px;font-size:12px}
+  .json{margin-top:14px;font-family:var(--mono);font-size:11px;color:var(--muted);background:#fafbfc;border:1px solid var(--line2);border-radius:10px;padding:10px 12px;white-space:pre;overflow-x:auto}
+
+  .note{display:flex;gap:10px;align-items:flex-start;margin-top:16px;padding:10px 12px;border:1px solid var(--med-line);background:var(--med-bg);border-radius:12px;font-size:12px;font-weight:300;color:#7a5512}
+  .note svg{flex:none;margin-top:2px}
+
+  @media (max-width:900px){ .grid{grid-template-columns:1fr} }
+
+</style>
+</head>
+<body>
+
+  <!-- TOP BAR (same as home-logged-in.html) -->
+  <div class="topbar">
+    <a href="home-logged-in.html" class="topbar-brand">
+      <img src="sc-blue-logo.png" alt="SmarTuna"/>
+      <span class="sc-wm"><span class="sc-wm-top">Smar<span>Tuna</span></span><span class="sc-wm-sub">concept</span></span>
+    </a>
+    <div class="topbar-nav">
+      <div class="nav-pill">
+        <a href="home-logged-in.html" class="nav-item"><img src="home.png" alt=""/>Home</a>
+        <div class="nav-item-wrap">
+          <a href="modules.html#my-studio" class="nav-item"><img src="my-studio.png" alt=""/>My Studio</a>
+          <div class="nav-dropdown">
+            <a href="product-list.html" class="nav-dropdown-item">Product</a>
+            <a href="evidence-list.html" class="nav-dropdown-item">Evidence</a>
+            <a href="raw-material-list.html" class="nav-dropdown-item">Raw Materials</a>
+            <a href="shipment-list.html" class="nav-dropdown-item">Shipments</a>
+            <a href="organisation.html" class="nav-dropdown-item">Your Company</a>
+            <a href="#" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('carbon-calculator-home.html','Carbon Footprint Calculator','carbon-icon.png','Carbon','green');">Carbon Calculator</a>
+            <a href="modules.html#my-studio" class="nav-dropdown-item" style="border-top:1px solid #e8eaf0;margin-top:4px;color:#1a6fdb;">See all My Studio</a>
+          </div>
+        </div>
+        <div class="nav-item-wrap">
+          <a href="modules.html#atlas" class="nav-item active"><img src="atlas.png" alt=""/>Atlas</a>
+          <div class="nav-dropdown">
+            <a href="Species.html" class="nav-dropdown-item">Species</a>
+            <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
+            <a href="port-list.html" class="nav-dropdown-item">Ports</a>
+            <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
+            <a href="country.html" class="nav-dropdown-item">Country</a>
+            <div class="nav-dropdown-item" style="position:relative;">
+              Others <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+              <div class="nav-dropdown-sub">
+                <a href="#" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('fishery.html','MSC Fishery Module')">MSC Fisheries</a>
+                <a href="#" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('asc-farms.html','ASC Farm Standard Module','ASC_ecolabel.png','ASC')">ASC Farms</a>
+              </div>
+            </div>
+            <a href="modules.html#atlas" class="nav-dropdown-item" style="border-top:1px solid #e8eaf0;margin-top:4px;color:#1a6fdb;">See all Atlas</a>
+          </div>
+        </div>
+        <div class="nav-item-wrap">
+          <a href="modules.html#features" class="nav-item">Features</a>
+          <div class="nav-dropdown">
+            <a href="smartuna-ai.html" class="nav-dropdown-item">SmarTuna A.I <span class="tag-new">New</span></a>
+            <a href="smartuna-assistant.html" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('smartuna-assistant.html','SmarTuna Assistant');">SmarTuna Assistant <span class="tag-beta">Beta</span></a>
+            <div class="nav-dropdown-item" style="position:relative;">
+              Compliance <span style="font-size:11px;color:#6b7280;">&rsaquo;</span>
+              <div class="nav-dropdown-sub">
+                <a href="eu-catch-support.html" class="nav-dropdown-item">EU CATCH Form</a>
+                <a href="simp-support.html" class="nav-dropdown-item">NOAA SIMP <span class="tag-new">New</span></a>
+                <a href="fsma-support.html" class="nav-dropdown-item">FSMA Act 204 <span class="tag-new">New</span></a>
+              </div>
+            </div>
+            <a href="load-planner-home.html" class="nav-dropdown-item">Load Planner</a>
+            <a href="modules.html#features" class="nav-dropdown-item" style="border-top:1px solid #e8eaf0;margin-top:4px;color:#1a6fdb;">See all Features</a>
+          </div>
+        </div>
+        <a href="modules.html#messages" class="nav-item"><img src="messages.png" alt=""/>Messages</a>
+        <a href="modules.html#reports" class="nav-item"><img src="report.png" alt=""/>Reports</a>
+        <a href="modules.html#support" class="nav-item"><img src="support.png" alt=""/>Support</a>
+        <a href="developer.html" class="nav-item" id="devNav" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="8 6 2 12 8 18"/><polyline points="16 6 22 12 16 18"/></svg>Developer</a>
+        <script>try{if(localStorage.getItem('smartuna_dev_unlocked')==='1')document.getElementById('devNav').hidden=false;}catch(e){}</script>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="search-pill">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        Search here...
+      </div>
+      <div class="notif-btn"><img src="notification.png" alt=""/><div class="notif-dot"></div></div>
+      <div class="avatar-wrap">
+        <div class="avatar-btn" id="navAvatar" onclick="toggleNavDropdown()" role="button" tabindex="0" aria-label="Account menu"></div>
+        <div class="avatar-menu" id="navDropdown">
+          <div class="avatar-menu-name" id="navFirstName">Hello!</div>
+          <span id="navEmail" hidden></span>
+          <a href="profile.html"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>Profile</a>
+          <button onclick="handleLogout()">Logout</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<div class="phead"><div class="wrap">
+  <div>
+    <nav class="crumbs"><a href="modules.html#atlas">Atlas</a><span>/</span><span>Fishing gear</span></nav>
+    <h1>Fishing gear classification</h1>
+    <p>FAO International Standard Statistical Classification of Fishing Gear.</p>
+  </div>
+  <span class="ver">ISSCFG rev.1 &middot; 2016</span>
+</div></div>
+
+<main><div class="wrap grid">
+  <section class="card rv">
+    <h2>Pick a gear</h2>
+    <p class="hint">Browse group, then gear, then method. Or search by name, ISSCFG code or abbreviation (for example PS, 09.32, longline).</p>
+
+    <div class="gp" id="gp">
+      <span class="gp-label" id="gpLabel">ISSCFG CLASSIFICATION</span>
+      <button type="button" class="gp-trigger" id="gpTrigger" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="gpLabel">
+        <span class="gp-ph" id="gpText">Select fishing gear</span>
+        <svg class="gp-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <input type="hidden" name="isscfg_code" id="gpCode">
+      <input type="hidden" name="fishing_method" id="gpMethod">
+
+      <div class="gp-menu" id="gpMenu">
+        <label class="gp-search">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input type="text" id="gpSearch" placeholder="Search gear, code or abbreviation" autocomplete="off" aria-controls="gpList">
+          <kbd>Esc</kbd>
+        </label>
+        <div class="gp-crumb" id="gpCrumb" hidden>
+          <button type="button" class="gp-back" id="gpBack">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Back</button>
+          <span class="gp-path" id="gpPath"></span>
+        </div>
+        <div class="gp-list" id="gpList" role="listbox"></div>
+        <div class="gp-foot"><span>&uarr;&darr; move</span><span>&rarr; / Enter open</span><span>&larr; back</span></div>
+      </div>
+    </div>
+
+    <div class="note">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+      <span>Codes follow ISSCFG rev.1. Check them against the official FAO list before this goes live. The fishing methods are SmarTuna's own qualifiers, not part of ISSCFG.</span>
+    </div>
+  </section>
+
+  <section class="card rv" style="--i:1">
+    <div class="card-h"><h2>Selected classification</h2></div>
+    <div id="sum"></div>
+  </section>
+</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+(function(){
+  const URL_='https://enbdaajcromxmhgcverp.supabase.co', KEY_='sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5';
+  const db = window._sharedSupabase || (window._sharedSupabase = supabase.createClient(URL_, KEY_));
+  window.toggleNavDropdown = function(){ document.getElementById('navDropdown').classList.toggle('open'); };
+  window.handleLogout = async function(){ await db.auth.signOut(); window.location.href = 'login.html'; };
+  document.addEventListener('click', e => { if (!e.target.closest('.topbar-right')) document.getElementById('navDropdown')?.classList.remove('open'); });
+  window.addEventListener('load', async () => {
+    const { data: { session } } = await db.auth.getSession();
+    if (!session) return;
+    const { data: p } = await db.from('profiles').select('first_name,last_name,avatar_color,photo_url').eq('id', session.user.id).single();
+    const email = session.user.email || '';
+    const first = p?.first_name || email.split('@')[0];
+    const initials = (first.charAt(0) + (p?.last_name ? p.last_name.charAt(0) : '')).toUpperCase();
+    const av = document.getElementById('navAvatar');
+    if (p?.photo_url) { av.innerHTML = `<img src="${p.photo_url}" alt="" style="width:100%;height:100%;object-fit:cover">`; av.style.background = 'transparent'; }
+    else { av.textContent = initials; av.style.background = p?.avatar_color || '#2f6fed'; }
+    document.getElementById('navEmail').textContent = email;
+    document.getElementById('navFirstName').textContent = `Hello, ${first}`;
+  });
+})();
+</script>
+<script>
+
+const ANY = 'Not specified';
+const ISSCFG = [
+ { code:'01', name:'Surrounding nets', gears:[
+   { code:'01.1', ab:'PS',  name:'Purse seines', methods:[ANY,'FAD-associated set','Free-school set','Log-associated set','Other associated set'] },
+   { code:'01.2', ab:'LA',  name:'Surrounding nets without purse lines', methods:[ANY] },
+   { code:'01.9', ab:'SUX', name:'Surrounding nets (nei)', methods:[ANY] } ]},
+ { code:'02', name:'Seine nets', gears:[
+   { code:'02.1', ab:'SB',  name:'Beach seines', methods:[ANY] },
+   { code:'02.2', ab:'SV',  name:'Boat seines', methods:[ANY] },
+   { code:'02.9', ab:'SX',  name:'Seine nets (nei)', methods:[ANY] } ]},
+ { code:'03', name:'Trawls', gears:[
+   { code:'03.11', ab:'TBB', name:'Beam trawls', methods:[ANY] },
+   { code:'03.12', ab:'OTB', name:'Single boat bottom otter trawls', methods:[ANY] },
+   { code:'03.13', ab:'OTT', name:'Twin bottom otter trawls', methods:[ANY] },
+   { code:'03.14', ab:'OTP', name:'Multiple bottom otter trawls', methods:[ANY] },
+   { code:'03.15', ab:'PTB', name:'Bottom pair trawls', methods:[ANY] },
+   { code:'03.19', ab:'TB',  name:'Bottom trawls (nei)', methods:[ANY] },
+   { code:'03.21', ab:'OTM', name:'Single boat midwater otter trawls', methods:[ANY] },
+   { code:'03.22', ab:'PTM', name:'Midwater pair trawls', methods:[ANY] },
+   { code:'03.29', ab:'TM',  name:'Midwater trawls (nei)', methods:[ANY] },
+   { code:'03.3',  ab:'TSP', name:'Semipelagic trawls', methods:[ANY] },
+   { code:'03.9',  ab:'TX',  name:'Trawls (nei)', methods:[ANY] } ]},
+ { code:'04', name:'Dredges', gears:[
+   { code:'04.1', ab:'DRB', name:'Towed dredges', methods:[ANY] },
+   { code:'04.2', ab:'DRH', name:'Hand dredges', methods:[ANY] },
+   { code:'04.3', ab:'HMD', name:'Mechanized dredges', methods:[ANY] },
+   { code:'04.9', ab:'DRX', name:'Dredges (nei)', methods:[ANY] } ]},
+ { code:'05', name:'Lift nets', gears:[
+   { code:'05.1', ab:'LNP', name:'Portable lift nets', methods:[ANY] },
+   { code:'05.2', ab:'LNB', name:'Boat-operated lift nets', methods:[ANY] },
+   { code:'05.3', ab:'LNS', name:'Shore-operated stationary lift nets', methods:[ANY] },
+   { code:'05.9', ab:'LN',  name:'Lift nets (nei)', methods:[ANY] } ]},
+ { code:'06', name:'Falling gear', gears:[
+   { code:'06.1', ab:'FCN', name:'Cast nets', methods:[ANY] },
+   { code:'06.2', ab:'FCO', name:'Cover pots / Lantern nets', methods:[ANY] },
+   { code:'06.9', ab:'FG',  name:'Falling gear (nei)', methods:[ANY] } ]},
+ { code:'07', name:'Gillnets and entangling nets', gears:[
+   { code:'07.1', ab:'GNS', name:'Set gillnets (anchored)', methods:[ANY] },
+   { code:'07.2', ab:'GND', name:'Drift gillnets', methods:[ANY] },
+   { code:'07.3', ab:'GNC', name:'Encircling gillnets', methods:[ANY] },
+   { code:'07.4', ab:'GNF', name:'Fixed gillnets (on stakes)', methods:[ANY] },
+   { code:'07.5', ab:'GTR', name:'Trammel nets', methods:[ANY] },
+   { code:'07.6', ab:'GTN', name:'Combined gillnets-trammel nets', methods:[ANY] },
+   { code:'07.9', ab:'GEN', name:'Gillnets and entangling nets (nei)', methods:[ANY] } ]},
+ { code:'08', name:'Traps', gears:[
+   { code:'08.1', ab:'FPN', name:'Stationary uncovered pound nets', methods:[ANY] },
+   { code:'08.2', ab:'FPO', name:'Pots', methods:[ANY] },
+   { code:'08.3', ab:'FYK', name:'Fyke nets', methods:[ANY] },
+   { code:'08.4', ab:'FSN', name:'Stow nets', methods:[ANY] },
+   { code:'08.5', ab:'FWR', name:'Barriers, fences, weirs, etc.', methods:[ANY] },
+   { code:'08.6', ab:'FAR', name:'Aerial traps', methods:[ANY] },
+   { code:'08.9', ab:'FIX', name:'Traps (nei)', methods:[ANY] } ]},
+ { code:'09', name:'Hooks and lines', gears:[
+   { code:'09.1',  ab:'LHP', name:'Handlines and hand-operated pole-and-lines', methods:[ANY,'Pole-and-line, live bait','Pole-and-line, FAD-associated','Handline'] },
+   { code:'09.2',  ab:'LHM', name:'Mechanized lines and pole-and-lines', methods:[ANY,'Pole-and-line, live bait','Pole-and-line, FAD-associated'] },
+   { code:'09.31', ab:'LLS', name:'Set longlines', methods:[ANY] },
+   { code:'09.32', ab:'LLD', name:'Drifting longlines', methods:[ANY,'Deep-set','Shallow-set'] },
+   { code:'09.39', ab:'LL',  name:'Longlines (nei)', methods:[ANY] },
+   { code:'09.4',  ab:'LVT', name:'Vertical lines', methods:[ANY] },
+   { code:'09.5',  ab:'LTL', name:'Trolling lines', methods:[ANY] },
+   { code:'09.9',  ab:'LX',  name:'Hooks and lines (nei)', methods:[ANY] } ]},
+ { code:'10', name:'Miscellaneous gear', gears:[
+   { code:'10.1', ab:'HAR', name:'Harpoons', methods:[ANY] },
+   { code:'10.2', ab:'MHI', name:'Hand implements (tongs, rakes, spears)', methods:[ANY] },
+   { code:'10.3', ab:'MPM', name:'Pumps', methods:[ANY] },
+   { code:'10.4', ab:'MEL', name:'Electric fishing', methods:[ANY] },
+   { code:'10.5', ab:'MPN', name:'Pushnets', methods:[ANY] },
+   { code:'10.6', ab:'MSP', name:'Scoopnets', methods:[ANY] },
+   { code:'10.7', ab:'MDR', name:'Drive-in nets', methods:[ANY] },
+   { code:'10.8', ab:'MDV', name:'Diving', methods:[ANY] },
+   { code:'10.9', ab:'MIS', name:'Gear (nei)', methods:[ANY] } ]},
+ { code:'11', name:'Recreational fishing gear', gears:[
+   { code:'11.0', ab:'RG',  name:'Recreational fishing gear', methods:[ANY] } ]},
+ { code:'99', name:'Gear not known', gears:[
+   { code:'99.0', ab:'NK',  name:'Gear not known', methods:[ANY] } ]}
+];
+
+(function(){
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const GO = '<svg class="go" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
+  const TICK = '<svg class="tick" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+
+  const gp = $('gp'), trig = $('gpTrigger'), list = $('gpList'), q = $('gpSearch');
+  let view = { level:1, ci:null, gi:null };   // what the menu is showing
+  let sel = null;                              // { ci, gi, method }
+  let rows = [], act = -1;                     // current clickable rows + keyboard cursor
+
+  /* ── open / close ── */
+  function open(){
+    gp.classList.add('open'); trig.setAttribute('aria-expanded','true');
+    // reopen where the current selection sits, so changing the method is one click
+    view = sel ? { level:3, ci:sel.ci, gi:sel.gi } : { level:1, ci:null, gi:null };
+    q.value = ''; render(); setTimeout(()=>q.focus(), 0);
+  }
+  function close(focus){
+    gp.classList.remove('open'); trig.setAttribute('aria-expanded','false');
+    if(focus) trig.focus();
+  }
+  trig.addEventListener('click', () => gp.classList.contains('open') ? close() : open());
+  // composedPath() still holds the clicked row even after render() removed it from the DOM
+  document.addEventListener('click', e => { if(!e.composedPath().includes(gp)) close(); });
+
+  /* ── navigation ── */
+  function go(level, ci, gi, dir){ view = { level, ci, gi }; q.value = ''; render(dir); q.focus(); }
+  function back(){
+    if(view.level === 3) go(2, view.ci, null, 'r');
+    else if(view.level === 2) go(1, null, null, 'r');
+  }
+  $('gpBack').addEventListener('click', back);
+
+  /* ── render ── */
+  function hl(text, term){
+    const t = esc(text); if(!term) return t;
+    const i = text.toLowerCase().indexOf(term); if(i < 0) return t;
+    return esc(text.slice(0,i)) + '<mark>' + esc(text.slice(i, i+term.length)) + '</mark>' + esc(text.slice(i+term.length));
+  }
+  function row(html, onPick, opts={}){
+    rows.push({ onPick, drill:!!opts.drill });
+    const i = rows.length - 1;
+    return `<div class="gp-it${opts.sel?' sel':''}" role="option" data-i="${i}"${opts.sel?' aria-selected="true"':''}>${html}${opts.drill?GO:(opts.sel?TICK:'')}</div>`;
+  }
+  function render(dir){
+    rows = []; act = -1;
+    const term = q.value.trim().toLowerCase();
+    const crumb = $('gpCrumb');
+    crumb.hidden = !!term || view.level === 1;
+    if(!crumb.hidden){
+      const c = ISSCFG[view.ci];
+      $('gpPath').textContent = c.code + ' ' + c.name + (view.level === 3 ? '  /  ' + c.gears[view.gi].ab + ' ' + c.gears[view.gi].name : '');
+    }
+    let html = '';
+    if(term) html = searchHtml(term);
+    else if(view.level === 1){
+      html = ISSCFG.map((c,ci) => row(
+        `<span class="code">${c.code}</span><span class="nm">${esc(c.name)}</span><span class="cnt2">${c.gears.length}</span>`,
+        () => go(2, ci, null, 'l'), { drill:true, sel: sel && sel.ci === ci })).join('');
+    } else if(view.level === 2){
+      html = ISSCFG[view.ci].gears.map((g,gi) => row(
+        `<span class="code">${g.code}</span><span class="nm">${esc(g.name)}</span><span class="ab">${g.ab}</span>`,
+        () => g.methods.length > 1 ? go(3, view.ci, gi, 'l') : pick(view.ci, gi, g.methods[0]),
+        { drill: g.methods.length > 1, sel: sel && sel.ci === view.ci && sel.gi === gi })).join('');
+    } else {
+      const g = ISSCFG[view.ci].gears[view.gi];
+      html = g.methods.map(m => row(`<span class="nm">${esc(m)}</span>`, () => pick(view.ci, view.gi, m),
+        { sel: sel && sel.ci === view.ci && sel.gi === view.gi && sel.method === m })).join('');
+    }
+    list.innerHTML = html || '<div class="gp-empty">No gear matches that search.</div>';
+    list.classList.remove('slide-l','slide-r');
+    if(dir){ void list.offsetWidth; list.classList.add(dir === 'l' ? 'slide-l' : 'slide-r'); }
+    list.scrollTop = 0;
+    if(rows.length) setAct(term ? 0 : Math.max(0, [...list.querySelectorAll('.gp-it')].findIndex(e => e.classList.contains('sel'))));
+  }
+  // Search lists gears (not every gear x method pair); a method only appears when the query names it.
+  function searchHtml(term){
+    let out = '';
+    ISSCFG.forEach((c,ci) => {
+      const groupHit = c.name.toLowerCase().includes(term) || c.code === term;
+      const hits = [];
+      c.gears.forEach((g,gi) => {
+        const gearHit = groupHit || [g.name, g.code, g.ab].some(s => s.toLowerCase().includes(term));
+        const mHits = g.methods.filter(m => m !== ANY && m.toLowerCase().includes(term));
+        if(gearHit) hits.push(row(
+          `<span class="code">${hl(g.code,term)}</span><span class="nm">${hl(g.name,term)}</span><span class="ab">${hl(g.ab,term)}</span>`,
+          () => g.methods.length > 1 ? go(3, ci, gi, 'l') : pick(ci, gi, g.methods[0]),
+          { drill: g.methods.length > 1, sel: sel && sel.ci === ci && sel.gi === gi }));
+        mHits.forEach(m => hits.push(row(
+          `<span class="code">${g.code}</span><span class="nm">${hl(m,term)}<span class="sub">${esc(g.name)}</span></span>`,
+          () => pick(ci, gi, m), { sel: sel && sel.ci === ci && sel.gi === gi && sel.method === m })));
+      });
+      if(hits.length) out += `<div class="gp-grp">${c.code} ${esc(c.name.toUpperCase())}</div>` + hits.join('');
+    });
+    return out;
+  }
+  list.addEventListener('click', e => { const it = e.target.closest('.gp-it'); if(it) rows[+it.dataset.i].onPick(); });
+  list.addEventListener('mousemove', e => { const it = e.target.closest('.gp-it'); if(it && +it.dataset.i !== act) setAct(+it.dataset.i, true); });
+  q.addEventListener('input', () => render());
+
+  /* ── keyboard ── */
+  function setAct(i, noScroll){
+    const els = list.querySelectorAll('.gp-it'); if(!els.length) return;
+    act = (i + els.length) % els.length;
+    els.forEach((e,k) => e.classList.toggle('act', k === act));
+    if(!noScroll) els[act].scrollIntoView({ block:'nearest' });
+  }
+  q.addEventListener('keydown', e => {
+    if(e.key === 'ArrowDown'){ e.preventDefault(); setAct(act + 1); }
+    else if(e.key === 'ArrowUp'){ e.preventDefault(); setAct(act - 1); }
+    else if(e.key === 'Enter'){ e.preventDefault(); if(rows[act]) rows[act].onPick(); }
+    else if(e.key === 'ArrowRight' && !q.value && rows[act] && rows[act].drill){ e.preventDefault(); rows[act].onPick(); }
+    else if((e.key === 'ArrowLeft' || e.key === 'Backspace') && !q.value && view.level > 1){ e.preventDefault(); back(); }
+    else if(e.key === 'Escape'){ e.preventDefault(); close(true); }
+  });
+  trig.addEventListener('keydown', e => { if(e.key === 'ArrowDown' && !gp.classList.contains('open')){ e.preventDefault(); open(); } });
+
+  /* ── selection ── */
+  function pick(ci, gi, method){
+    sel = { ci, gi, method }; paint(); close(true);
+    const c = ISSCFG[ci], g = c.gears[gi];
+    gp.dispatchEvent(new CustomEvent('change', { bubbles:true, detail:{ group:c.code, group_name:c.name, code:g.code, abbreviation:g.ab, gear:g.name, method } }));
+  }
+  function clear(){
+    sel = null; paint();
+    gp.dispatchEvent(new CustomEvent('change', { bubbles:true, detail:null }));
+  }
+  function paint(){
+    const txt = $('gpText'), sum = $('sum');
+    if(!sel){
+      txt.className = 'gp-ph'; txt.textContent = 'Select fishing gear';
+      $('gpCode').value = ''; $('gpMethod').value = '';
+      sum.innerHTML = `<div class="sum-empty"><div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12a4 4 0 1 1-4-4"/><circle cx="12" cy="3" r="1"/></svg></div>No gear selected yet.<br>Pick one on the left to see its full classification.</div>`;
+      return;
+    }
+    const c = ISSCFG[sel.ci], g = c.gears[sel.gi];
+    txt.className = 'gp-val';
+    txt.innerHTML = `<span class="c">${g.code}</span><span class="t">${esc(g.name)}</span>${sel.method !== ANY ? `<span class="m">/ ${esc(sel.method)}</span>` : ''}`;
+    $('gpCode').value = g.code; $('gpMethod').value = sel.method === ANY ? '' : sel.method;
+    const out = { isscfg_code:g.code, abbreviation:g.ab, gear:g.name, group:c.code + ' ' + c.name, fishing_method: sel.method === ANY ? null : sel.method };
+    sum.innerHTML = `
+      <div class="sum-code"><span class="big">${g.code}</span><span class="ab">${g.ab}</span></div>
+      <div class="rows">
+        <div class="row"><span class="k">GEAR GROUP</span><span class="v">${c.code} &middot; ${esc(c.name)}</span></div>
+        <div class="row"><span class="k">FISHING GEAR</span><span class="v">${esc(g.name)}</span></div>
+        <div class="row"><span class="k">ABBREVIATION</span><span class="v mono">${g.ab}</span></div>
+        <div class="row"><span class="k">FISHING METHOD</span><span class="v">${sel.method === ANY ? '<span style="color:var(--faint)">Not specified</span>' : esc(sel.method)}</span></div>
+      </div>
+      <div class="sum-actions">
+        <button type="button" class="btn sm" id="sumChange">Change</button>
+        <button type="button" class="btn sm" id="sumCopy">Copy code</button>
+        <button type="button" class="btn sm" id="sumClear">Clear</button>
+      </div>
+      <div class="json">${esc(JSON.stringify(out, null, 2))}</div>`;
+    $('sumChange').onclick = e => { e.stopPropagation(); open(); };
+    $('sumClear').onclick = clear;
+    $('sumCopy').onclick = async () => {
+      try{ await navigator.clipboard.writeText(g.code); toast('Copied ' + g.code); }catch(e){ toast('Copy failed', true); }
+    };
+  }
+  function toast(msg, err){
+    let w = document.querySelector('.toast-wrap'); if(!w){ w = document.createElement('div'); w.className = 'toast-wrap'; document.body.appendChild(w); }
+    const t = document.createElement('div'); t.className = 'toast' + (err ? ' error' : ''); t.innerHTML = '<i></i>' + esc(msg);
+    w.appendChild(t); setTimeout(() => t.remove(), 2200);
+  }
+  paint();
+})();
+
+</script>
+<script src="notifications.js"></script>
+
+<script src="module-loader.js"></script>
+<script>
+if (typeof window.launchModule !== 'function') { window.launchModule = function(url){ window.location.href = url; }; }
+</script>
+</body>
+</html>
