@@ -1346,47 +1346,203 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && UI.modal
    Add notes below as  NOTES.<stageId>['<Field label exactly as shown>'] = 'text'.
    Stage ids: juvenile, towing, feed, farming, harvest, landing, agg, trans, storage, dispatch.
    For a label that differs by mode (Feed bait/pellet, Dispatch sea/air) use '<mode>:<label>' e.g. 'air:Weight or Quantity'. */
-/* CTE description (shown first), keyed by CTE id (hatchery, feedmill, farm, ...) */
+/* CTE description (shown first), keyed by CTE id: hatchery, feedmill, farm, ship-in, agg, processor, ship-out */
 const NOTES_CTE = {
-  "hatchery": "The immature seafood product not ready for consumption has been harvested from a hatchery or aquaculture facility. Typically, the harvested immature seafood would then be re-stocked into another pond at the same facility or another facility where it would continue to grow until it reaches maturity. An example is a fingerling / fryling is harvested from a hatchery. The inputs to this event would typically be the broodstock."
+  "hatchery": "The immature seafood product not ready for consumption has been harvested from a hatchery or aquaculture facility. Typically, the harvested immature seafood would then be re-stocked into another pond at the same facility or another facility where it would continue to grow until it reaches maturity. An example is a fingerling / fryling is harvested from a hatchery. The inputs to this event would typically be the broodstock.",
+  "feedmill": "Event at which feed ingredients are received, processed, blended, and manufactured into finished feed products. This event captures key traceability information, including ingredient sources, production batch/lot numbers, processing details, and the distribution of finished feed to support end-to-end traceability.",
+  "farm": "The aquatic species are cultivated and managed in ponds, tanks, cages, or other aquaculture systems from stocking until harvest. This event records key traceability data such as stock identification, stocking details, feed used, health and treatment records, water quality management, mortality, growth, and harvest readiness to ensure end-to-end traceability.",
+  "ship-in": "Shipping is an event in which product is shipped from one physical location to another. Shipping events can occur internally (between facilities of a single organization) or externally (from one organization to another).\nReceiving is an event in which shipped product is received by the ship-to facility.\nReceiving events can occur internally (between facilities of a single organization) or externally (from one organization to another).",
+  "agg": "An event where multiple distinct products are physically grouped together for purposes such as storage or shipping is aggregation and the subsequent separation of those grouped items back into individual units (disaggregation).",
+  "processor": "Processor is a Critical Tracking Event (CTE) that occurs when seafood undergoes a transformation that changes the product's form, composition, or identity. The event captures the relationship between the input products and the output products, ensuring traceability is maintained through processing.",
+  "ship-out": "Shipping is an event in which product is shipped from one physical location to another. Shipping events can occur internally (between facilities of a single organization) or externally (from one organization to another). Receiving is an event in which shipped product is received by the ship-to facility. Receiving events can occur internally (between facilities of a single organization) or externally (from one organization to another)."
 };
 /* Sub CTE (stage) description, keyed by stage id */
 const NOTES_SUB = {
   "juvenile": "Juvenile bluefin tuna are captured using purse seine vessels and selected for aquaculture grow-out operations.\nJuvenile sourcing in aquaculture refers to the procurement of young aquatic organisms from hatcheries or approved wild collection systems for stocking and grow-out operations.",
-  "towing": "Towing to cage in aquaculture refers to the controlled transportation of juvenile or farmed fish from hatcheries, nursery systems, or transfer vessels to designated sea cages or grow-out cages for further cultivation. Emissions arise mainly from towing vessel fuel consumption.\nIt’s a fuel intensive process since the tug boat slowly tows the fish safely towards the cage in offshore at a speed of 2 knots, which may take several days."
+  "towing": "Towing to cage in aquaculture refers to the controlled transportation of juvenile or farmed fish from hatcheries, nursery systems, or transfer vessels to designated sea cages or grow-out cages for further cultivation. Emissions arise mainly from towing vessel fuel consumption.\nIt’s a fuel intensive process since Tug boat slowly tows the fish safely towards cage in offshore at a speed of 2 knots which may take several days.",
+  "feed": "Feed sourcing in aquaculture refers to the procurement of feed ingredients or formulated aquaculture feed from approved suppliers to support the nutritional requirements of farmed aquatic species. In Bluefin tuna aquaculture, feed sourcing may include obtaining baitfish, fishmeal, fish oil, or formulated aquaculture feed.",
+  "farming": "Bluefin tuna farming in aquaculture refers to the controlled rearing and grow-out of bluefin tuna in marine farming systems, where juveniles are stocked and raised in sea cages under monitored conditions until harvest size is achieved. Emissions mainly result from feeding operations, support vessels, electricity use, and farm maintenance activities.",
+  "harvest": "Harvesting in bluefin tuna aquaculture refers to the controlled removal of market-size bluefin tuna from sea cages at the end of the farming cycle for processing and distribution. The harvesting process is carried out using planned handling and harvesting practices to maintain fish quality.",
+  "landing": "The process of offloading the catch from a vessel at a designated port or harbor. This stage includes inspection, documentation, and regulatory verification to ensure compliance with fisheries laws and traceability requirements. Later transported to cold storage in trucks.",
+  "trans": "The Transformation captures activities associated with fish processing within the processing facility and includes the greenhouse gas emissions generated during transformation operations. The carbon footprint at this stage is estimated by accounting for emissions arising from electricity consumption, refrigeration energy, water usage, fuel consumption, and other processing-related operational inputs contributing to the overall environmental impact of the processing the fish.",
+  "storage": "Storage emission should be deducted from transformation. Storage after processing refers to the critical tracking event where the finished or processed product is stored in facilities before distribution. In product carbon footprint calculations, it includes the emissions associated with maintaining the product under appropriate storage conditions during this period.",
+  "dispatch": "The movement and handling of products from the landing point to processing facilities, storage locations, or final markets. This stage is responsible for managing and monitoring the outbound movement of seafood products from the processing or storage facility to the designated customers or distribution points."
 };
-/* Field notes, keyed by stage id then field label */
+/* Notes shared by every stage (event, location, party and product fields). A stage's own note wins. */
+const NOTES_COMMON = {
+  "Product form": "Commercial short-hand reference of the degree of transformation of seafood from its original living form.",
+  "Event ID": "An identifier for this event as specified by the capturing application globally unique across all events.",
+  "Event date and time": "The date and time at which the EPCIS capturing applications asserts the event occurred.",
+  "Event read point (geo location)": "The geographic or business location at which the event took place.",
+  "Information provider": "The original party who provided the event information.\nLocation details",
+  "Location name": "Name of physical location of interest.",
+  "Location ID": "Unique indicator generated by the authorities in the country of operation that gives the facility the license to operate.",
+  "Location Country": "Country code for location",
+  "Location Geo-Coordinates or Address": "GPS coordinates or address of location.",
+  "Organization": "Legal entity that owns mill, hatchery, farm, or processor",
+  "Species": "Which species of fish it belongs to.",
+  "Item/SKU/UPC/GTIN": "Identifier of seafood material to distinguish it within a particular facility, company, or globally.",
+  "Linking KDE (batch, lot, or serial number)": "Identifier associated with physical product marking a particular instance of seafood material such as a batch/lot number, serial number, or container number.",
+  "Chain of Custody Certification": "Name of chain of custody standards body that a particular harvested seafood is subject to, and the unique identifier associated with the certified entity.",
+  "Weight or quantity": "Refers to how the amount of a product is measured. (Eg-Kg, MT, Km etc).",
+  "Unit of measure": "Standard quantity used to define and measure something.",
+  "Product Ownership": "The legal entity or organization that holds title and responsibility for a product at this specific stage in the supply chain.",
+  "Emissions (kg CO₂e)": "Total Co2 emission at this stage"
+};
+/* Field notes, keyed by stage id then field label exactly as shown on screen.
+   For a label that differs by mode (Feed bait/pellet, Dispatch sea/air) use '<mode>:<label>', e.g. 'air:Weight or Quantity'. */
 const NOTES = {
-  juvenile: {
-    "Harvest date per tank": "Date on which fingerlings were transferred to the grow-out farm/pond.",
+  "juvenile": {
+    "Harvest date per tank": "Date on which fingerlings were transferred to the grow out farm/pond.",
     "Source of broodstock": "Broodstock from grow-out farms or taken from the wild.",
     "Harvest Certification": "Name of harvest standards body which a particular harvest seafood is subject to and the unique identifier associated with the certified entity.",
-    "Gear Type": "Purse seining is the gear type used for juvenile fish sourcing since the mortality rate is low in this method. Other options: Longline, Trawl.",
+    "Gear Type": "Purse seining is the gear type used for juvenile fish sourcing since the mortality rate is low in this method.",
     "Vessel Name": "Name of the particular vessel which has done the catching.",
-    "Unique Vessel ID": "Unique Vessel ID (IMO): identifier associated with a vessel for the duration of its existence that cannot be re-used by any other vessel. The identifier is displayed as a permanent physical marking on the craft.",
+    "Unique Vessel ID": "Identifier associated with a vessel for the duration of its existence that cannot be re-used by any other vessel. Identifier is displayed as a permanent physical marking on the craft.",
     "Distance (NM)": "The measurement of the space between two locations, points, or objects, typically expressed in meters or kilometers.",
-    "Fuel type": "Other possible fuel types: Marine Gas Oil (MGO), Heavy Fuel Oil (HFO).",
+    "Fuel type": "Other possible fuel types Marine Gas Oil (MGO), Heavy Fuel Oil (HFO)",
     "Fuel consumption": "Fuel used by the service boat in farm while feeding."
   },
-  towing: {
-    "Transport method": "It refers to how the fish is transported to the cage.",
-    "Harvest date per tank": "Date on which fingerlings were transferred to the grow-out farm/pond.",
+  "towing": {
+    "Transport method": "It refers to how the fish is transported to cage.",
+    "Harvest date per tank": "Date on which fingerlings were transferred to the grow out farm/pond.",
     "Source of broodstock": "Broodstock from grow-out farms or taken from the wild.",
     "Harvest Certification": "Name of harvest standards body which a particular harvest seafood is subject to and the unique identifier associated with the certified entity.",
-    "Vessel or Hatchery ID": "A hatchery ID can be: internal farm hatchery code, facility registration number, or supplier hatchery identifier.\nExample: SAL-HAT-001, Norway Hatchery #23.\nWhat “Vessel ID” usually means: IMO number or MMSI.",
+    "Vessel or Hatchery ID": "A hatchery ID can be: Internal farm hatchery code\nFacility registration number, Supplier hatchery identifier\nExample: SAL-HAT-001, Norway Hatchery #23\nWhat “Vessel ID” Means Usually: IMO number or MMSI",
     "Cage No": "Cage no. is an operational identifier for aquaculture systems and is commonly used to identify the specific farming cage where fish are stocked, grown, monitored, and harvested.",
-    "No. of cages": "Means how many cages are there in the farm.",
+    "No. of cages": "Means how many cages are there in farm",
     "Cage volume": "The total capacity or space available within a cage used for holding or farming aquatic species, usually measured in cubic meters.",
     "Mortality during transfer": "It refers to the percentage of fish that die while being moved from one location or system to another during aquaculture operations.",
-    "Yield": "The quantity of fish that is available to transfer to the cage after deducting the mortality.",
+    "Yield": "The quantity of fish that is available to transfer to the cage after deducting the mortality",
     "Distance to cage": "The physical distance between a reference location or facility and the cage location, usually measured in meters or kilometers.",
     "Fuel type": "The type of fuel used by a vessel to operate its engine and equipment, which influences its energy efficiency, emissions, and environmental impact.",
     "Fuel consumption": "Fuel consumption is the amount of fuel used by a vehicle, engine, or machine to operate over a certain distance or period of time."
   },
-  feed: {}, farming: {}, harvest: {}, landing: {}, agg: {}, trans: {}, storage: {}, dispatch: {}
+  "feed": {
+    "Source of Protein": "Source(s) of protein in formulation of feed used (e.g., soy, insects, wild caught fish byproduct, other, etc)",
+    "Harvest Certification": "Name of harvest standards body which a particular harvest seafood is subject to and the unique identifier associated with the certified entity.",
+    "Quantity of feed required by net biomass": "Harvest biomass - Stocked juvenile biomass = Net biomass\nNet biomass: Fish growth achieved in between Juvenile to harvest stage\nFeed required calculated here only for this net biomass",
+    "Feed Type": "Type of feed used - Bait fish or pellet",
+    "Feed name": "The specific name or identifier of the feed used to nourish aquatic or farmed species.",
+    "Feed conversion ratio": "The Feed Conversion Ratio (FCR) measures the weight of the feed required to produce a specific amount of fish biomass.",
+    "Electricity consumption": "The amount of electrical energy used to operate equipment, facilities, or processes.",
+    "Refrigeration energy": "The amount of energy used by refrigeration systems to maintain the required temperature for storing or preserving products.",
+    "Refrigerant type": "The amount of energy used by refrigeration systems to maintain the required temperature for storing or preserving products.",
+    "Storage type": "The method or facility used to store a product or material, such as refrigerated, frozen, dry, or ambient storage.",
+    "Storage duration": "The length of time a product or material is kept in storage under specified conditions before use, processing, or distribution.",
+    "Water usage": "The amount of water consumed or used for operational activities, processes, or production, typically measured in liters or cubic meters (m³).",
+    "Distance": "The measurement of the space between two locations, points, or objects, typically expressed in meters or kilometers.",
+    "Fuel type": "The type of fuel used by a vessel to operate its engine and equipment, which influences its energy efficiency, emissions, and environmental impact.",
+    "Fuel consumption": "Fuel consumption is the amount of fuel used by a vehicle, engine, or machine to operate over a certain distance or period of time."
+  },
+  "farming": {
+    "Farming method": "A combination of type of culture, unit, level of intensity, culture species and scale or size of exploitation as defined by the FAO. “Extensive,” “Semi-Intensive,” “Intensive”.",
+    "Date of harvest": "Calendar date on which the seafood was harvested from the farm/cultivation area.",
+    "Harvest Certification": "Farm certification in Bluefin tuna aquaculture refers to formal recognition or verification that an aquaculture farm operates in accordance with established standards.",
+    "Farm Certification": "Farm certification in Bluefin tuna aquaculture refers to formal recognition or verification that an aquaculture farm operates in accordance with established standards.",
+    "Stocking date": "Stocking date in Bluefin tuna aquaculture refers to the specific date on which juvenile or transferred Bluefin tuna are introduced into sea cages or grow-out systems for farming.",
+    "No. of fish stocked": "The total number of fish introduced into a cage, pond, or farming system at the start of a production cycle.",
+    "Average weight": "The calculated mean weight of individual fish or products within a group, typically measured in grams (g) or kilograms (kg).",
+    "Quantity fed": "Quantity fed in Bluefin tuna aquaculture refers to the total amount of feed provided to farmed Bluefin tuna during a defined farming period.",
+    "FCR": "FCR (feed conversion ratio) It measures how efficiently fish convert feed into body weight. If you give 15 kg of feed and the fish gain 1 kg of weight, FCR = Feed given ÷ Weight gained = FCR 15\nFCR of Tuna = 10–20 (use 15)",
+    "Feed consumed by net biomass": "Harvest biomass - Stocked juvenile biomass = Net biomass. Feed consumed by this fish in cage is what meant by Feed consumed by net biomass",
+    "Water body type": "Water body type in Bluefin tuna aquaculture refers to the classification of the aquatic environment in which Bluefin tuna are farmed or cultivated.",
+    "Electricity emission": "The amount of electrical energy used to operate equipment, facilities, or processes.",
+    "Fuel Type": "The type of fuel used by a vessel to operate its engine and equipment, which influences its energy efficiency, emissions, and environmental impact.",
+    "Fuel consumption for transport": "Fuel consumption is the amount of fuel used by a vehicle, engine, or machine to operate over a certain distance or period of time.",
+    "Misc fuel usage emission": "The amount of fuel consumed for additional or non-primary activities that are not covered under the main fuel usage categories."
+  },
+  "harvest": {
+    "Farming method": "A combination of type of culture, unit, level of intensity, culture species and scale or size of exploitation as defined by the FAO. “Extensive,” “Semi-Intensive,” “Intensive”",
+    "Harvesting date(s)": "Harvesting date in Bluefin tuna aquaculture refers to the specific date on which farmed Bluefin tuna are removed from sea cages or aquaculture systems for processing, sale, or distribution.",
+    "Harvest Certification": "Farm certification in Bluefin tuna aquaculture refers to formal recognition or verification that an aquaculture farm operates in accordance with established standards.",
+    "Harvest method": "A harvest method in aquaculture is the systematic process of gathering and removing cultured aquatic species (such as fish, shrimp, or mollusks) from a production facility—like a pond, tank, or cage—when they reach market size, utilizing manual, mechanical, or draining techniques designed to maintain product quality and animal welfare.",
+    "Growth Multiplier": "Average growth of Juvenile fish on harvesting in avg maturity period 3x for Bluefin after 6 months*, 25x for Salmon after 18 months* , 20x for Prawns after 4 months*",
+    "Total Harvest quantity": "Volume of fish harvested",
+    "Mortality rate": "The percentage or number of fish that die within a specific period compared to the total number of fish stocked or present.",
+    "Average fish weight": "The mean weight of individual fish within a group",
+    "Distance": "The measurement of the space between two locations, points, or objects, typically expressed in meters or kilometers.",
+    "Fuel Type": "The type of fuel used by a vessel to operate its engine and equipment, which influences its energy efficiency, emissions, and environmental impact.",
+    "Fuel consumption": "Fuel consumption is the amount of fuel used by a vehicle, engine, or machine to operate over a certain distance or period of time.",
+    "Misc fuel usage emission": "The amount of fuel consumed for additional or non-primary activities that are not covered under the main fuel usage categories.",
+    "Refrigeration emission": "The amount of energy used by refrigeration systems to maintain the required temperature for storing or preserving products.",
+    "Electricity emission": "The amount of electrical energy used to operate equipment, facilities, or processes."
+  },
+  "landing": {
+    "Distance to facility": "The physical distance between a site, farm, vessel, or location and the designated facility.",
+    "Transport Mode": "The method or type of transportation used to move products or materials from one location to another, such as road, sea, air, or rail.",
+    "Electricity consumption": "The amount of electrical energy used to operate equipment, facilities, or processes.",
+    "Fuel type": "The type of fuel used by a vessel to operate its engine and equipment, which influences its energy efficiency, emissions, and environmental impact.",
+    "Fuel consumption": "Fuel consumption is the amount of fuel used by a vehicle, engine, or machine to operate over a certain distance or period of time."
+  },
+  "agg": {
+    "License": "Unique indicator generated by the authorities in the country of operation that gives the aggregator or processor the license to operate.",
+    "Transport Mode": "The method or type of transportation used to move products or materials from one location to another, such as road, sea, air, or rail.",
+    "Refrigeration energy": "The amount of energy used by refrigeration systems to maintain the required temperature for storing or preserving products.",
+    "Electricity consumption": "The amount of electrical energy used to operate equipment, facilities, or processes.",
+    "Distance travelled": "The measurement of the space between two locations, points, or objects, typically expressed in meters or kilometers.",
+    "Fuel type": "The type of fuel used by a vessel to operate its engine and equipment, which influences its energy efficiency, emissions, and environmental impact.",
+    "Fuel consumption": "Fuel consumption is the amount of fuel used by a vehicle, engine, or machine to operate over a certain distance or period of time.",
+    "Water usage": "The amount of water consumed or used for operational activities, processes, or production, typically measured in liters or cubic meters (m³)."
+  },
+  "trans": {
+    "Product form": "Commercial short-hand reference of the degree of transformation of seafood from its original living form.",
+    "Production date": "Calendar date of last processing or packaging.",
+    "Product origin": "Country where seafood underwent the last substantial transformation.",
+    "License": "Unique indicator generated by the authorities in the country of operation that gives the aggregator or processor the license to operate.",
+    "Harvest Certification": "Name of harvest standards body which a particular harvest seafood is subject to and the unique identifier associated with the certified entity.",
+    "Yield": "Yield weight refers to the final weight of usable product obtained after processing, compared to the initial input weight.",
+    "Yield weight": "Yield weight refers to the final weight of usable product obtained after processing, compared to the initial input weight.",
+    "Purchased Raw Materials and services": "The raw materials and external services procured from suppliers that are used during the processing stage. Here it includes the main ingredients, chemicals and consumables.",
+    "Equipment & machinery": "Machines used during processing, including their energy use and associated emissions in the carbon footprint calculation.",
+    "Ingredients": "Materials added during processing that contribute to the final product and its associated carbon footprint.",
+    "Fuel Type": "Fuel type include Diesel B7, Gasohol 91/95, Natural Gas, Liquefied Petroleum Gas (LPG), Fuel Oil (Light / Heavy), Coal, Biomass, (wood, pellets, agricultural residues), Biogas, Kerosene",
+    "Fuel consumption": "Fuel consumption is the amount of fuel used by a vehicle, engine, or machine to operate over a certain distance or period of time.",
+    "Combustion Fuel Type": "The fuel Type include Diesel B7, Gasohol 91/95, LPG, Natural Gas, Fuel Oil (Light / Heavy), Coal, Biomass (wood, pellets, agricultural residues), Biogas, Kerosene",
+    "Fuel Combustion": "The burning of fuels during processing operations, such as in boilers, generators, or heating systems, to produce energy.",
+    "Upstream Energy": "Energy used to produce and supply the electricity or fuel consumed during the processing stage, including emissions from energy generation, extraction, and distribution.",
+    "Fugitive emissions": "Unintended release of gases or materials during processing operations, such as refrigerant leaks from cooling systems or gas emissions from equipment.",
+    "Leased assets": "Equipment, facilities, or machinery used during processing that are leased rather than owned by the company.",
+    "Electricity consumption": "The amount of electrical energy used to operate equipment, facilities, or processes.",
+    "Refrigeration energy": "The amount of energy used by refrigeration systems to maintain the required temperature for storing or preserving products.",
+    "Water usage": "The amount of water consumed or used for operational activities, processes, or production, typically measured in liters or cubic meters (m³).",
+    "Waste water": "Water that has been used in operational or production activities and contains dissolved or suspended contaminants requiring treatment before discharge or reuse."
+  },
+  "storage": {
+    "Production date": "Calendar date of last processing or packaging.",
+    "Product origin": "Country where seafood underwent the last substantial transformation.",
+    "License": "Unique indicator generated by the authorities in the country of operation that gives the aggregator or processor the license to operate.",
+    "Harvest Certification": "Name of harvest standards body which a particular harvest seafood is subject to and the unique identifier associated with the certified entity.",
+    "Storage type": "The method or facility used to store a product or material, such as refrigerated, frozen, dry, or ambient storage.",
+    "Storage Start/End Date": "The beginning and completion dates of an activity, process, or record period.",
+    "Storage duration": "The length of time a product or material is kept in storage under specified conditions before use, processing, or distribution.",
+    "Electricity consumption": "The amount of electrical energy used to operate equipment, facilities, or processes.",
+    "Refrigeration Energy": "The amount of energy used by refrigeration systems to maintain the required temperature for storing or preserving products."
+  },
+  "dispatch": {
+    "Vessel Name": "Name of the particular vessel at which onboard processing has done.",
+    "Unique Vessel ID (IMO)": "It is a unique vessel identification no. helps to identify the vessel.",
+    "Yield Weight or Quantity": "Yield weight refers to the final weight of usable product obtained after processing, compared to the initial input weight.",
+    "Drain weight": "Drain weight refers specifically to the weight of the fish portion only after draining, excluding all non-fish solid ingredients and liquid.",
+    "Inner unit": "An inner unit is a packaged product contained within a larger outer package.",
+    "Distance travelled": "It means the total length of the path covered by a vessel",
+    "Fuel Type": "The type of fuel used by a vessel to operate its engine and equipment, which influences its energy efficiency, emissions, and environmental impact.",
+    "Fuel Consumption": "Fuel consumption is the amount of fuel used by a vehicle, engine, or machine to operate over a certain distance or period of time.",
+    "Storage duration": "The length of time a product or material is kept in storage under specified conditions before use, processing, or distribution."
+  }
 };
 /* Label of the stage's mode switch (Tug boat / Well boat / Truck, Sea / Air ...) when it carries a note */
 const MODE_LABEL = { towing: 'Transport method', juvenile: 'Production mode', dispatch: 'Transport mode' };
+const nkey = (t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
+/* Labels that share a common note under a slightly different name */
+const COMMON_ALIAS = { eventdates: 'Event date and time', eventdate: 'Event date and time', emissionsofvessel: 'Emissions (kg CO₂e)', emissionsofaircraft: 'Emissions (kg CO₂e)' };
+function commonNote(label) {
+  const k = nkey(label);
+  if (COMMON_ALIAS[k]) return NOTES_COMMON[COMMON_ALIAS[k]] || '';
+  if (k.startsWith('linkingkde')) return NOTES_COMMON['Linking KDE (batch, lot, or serial number)'] || '';
+  const hit = Object.keys(NOTES_COMMON).find((c) => nkey(c) === k);
+  return hit ? NOTES_COMMON[hit] : '';
+}
 
 function notesFor(st) {
   const mode = st.modeKey === 'feedType' ? S.feedType : st.modeKey ? S[st.modeKey].mode : '';
@@ -1395,7 +1551,7 @@ function notesFor(st) {
   if (st.modes && MODE_LABEL[st.id]) secs.unshift({ title: 'Mode', fields: [{ label: MODE_LABEL[st.id] }] });
   return secs.map((sec) => ({
     title: sec.title,
-    items: (sec.fields || []).filter((f) => f && f.label).map((f) => ({ label: f.label, note: book[mode + ':' + f.label] ?? book[f.label] ?? '' }))
+    items: (sec.fields || []).filter((f) => f && f.label).map((f) => ({ label: f.label, note: book[mode + ':' + f.label] ?? book[f.label] ?? commonNote(f.label) }))
   })).filter((g) => g.items.length);
 }
 const linkify = (t) => esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
@@ -1409,7 +1565,7 @@ function renderNotesBody(only) {
   }).join('');
   const cte = CHAIN.find((c) => c.stages.includes(st.id));
   const para = (t) => linkify(t).split('\n').map((x) => `<p>${x}</p>`).join('');
-  const intro = [[cte ? 'CTE · ' + cte.name : '', cte && NOTES_CTE[cte.id]], [cte && cte.stages.length > 1 ? 'Sub CTE · ' + st.tab : '', NOTES_SUB[st.id]]].filter((x) => x[0] && x[1])
+  const intro = [[cte ? 'CTE · ' + cte.name : '', cte && NOTES_CTE[cte.id]], ['Sub CTE · ' + st.tab, NOTES_SUB[st.id]]].filter((x) => x[0] && x[1])
     .map(([h, t]) => `<div class="ni"><b>${esc(h)}</b>${para(t)}</div>`).join('');
   $('#nbody').innerHTML = (intro ? `<section class="ninfo">${intro}</section>` : '') + (body || `<p class="sdnote">${total ? '' : 'No field notes have been added for this stage yet.'}</p>`);
   const c = $('#ncount'); if (c) c.textContent = total + (total === 1 ? ' note' : ' notes') + ' in this stage';
