@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fishing Gear Master · SmarTuna concept</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="sc-blue-logo.png">
+<style>
+
+  @font-face{font-family:'Bitsumis';src:url('BITSUMIS.TTF') format('truetype');font-weight:normal;font-style:normal;font-display:swap}
+  :root{
+    --accent:#2f6fed; --accent-soft:rgba(47,111,237,.10); --accent-line:#cddcf8;
+    --ink:#14161a; --muted:#6b7380; --faint:#9aa1ad; --line:#e6e8ec; --line2:#eef0f3; --page:#f6f7f9; --white:#fff;
+    --mono:Consolas,"SFMono-Regular",Menlo,monospace;
+    --ok:#178a4c; --ok-bg:#e8f6ee; --ok-line:#c7e8d4;
+    --low:#2f6fed; --low-bg:#edf3fe; --low-line:#cddcf8;
+    --med:#b7791f; --med-bg:#fdf4e3; --med-line:#f1dcae;
+    --crit:#d64545; --crit-bg:#fdeceb; --crit-line:#f5c9c6;
+    --ease:cubic-bezier(.16,1,.3,1); --spring:cubic-bezier(.34,1.56,.64,1);
+  }
+  *{box-sizing:border-box}
+  html,body{overflow-x:clip}
+  body{margin:0;font-family:Poppins,system-ui,sans-serif;font-weight:400;font-size:14px;font-synthesis:none;color:var(--ink);background:var(--page);line-height:1.55;-webkit-font-smoothing:antialiased}
+  b,strong,h1,h2,h3,h4,th,[style*="font-weight"]{font-weight:400!important}
+  a{color:inherit;text-decoration:none}
+  button,input,select,textarea{font:inherit;color:inherit}
+  .wrap{max-width:1680px;margin:0 auto;padding:0 clamp(16px,3vw,48px)}
+  .mono{font-family:var(--mono)}
+  .hidden{display:none!important}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* shared pieces */
+  .eyebrow{font-family:var(--mono);font-size:12px;color:var(--accent);letter-spacing:.04em;display:flex;align-items:center;gap:10px}
+  .lbl{font-family:var(--mono);font-size:11px;color:var(--faint);letter-spacing:.03em}
+  .card{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:18px 20px;min-width:0}
+  .card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+  .btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:var(--white);font-size:13px;font-weight:300;color:var(--ink);white-space:nowrap;cursor:pointer;transition:border-color .2s,color .2s,background .2s,transform .2s,box-shadow .2s}
+  .btn svg{flex:none}
+  .btn:hover{border-color:var(--accent);color:var(--accent)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(47,111,237,.25)}
+  .btn.primary:hover{background:#2560d6;color:#fff;transform:translateY(-1px)}
+  .btn:disabled{opacity:.55;cursor:not-allowed;transform:none}
+  .btn:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .badge{font-family:var(--mono);font-size:10.5px;padding:1px 8px;border-radius:999px;border:1px solid;line-height:1.5}
+  .badge.new{color:var(--accent);border-color:var(--accent-line);background:#f3f7ff}
+  .badge.beta{color:#9a6a12;border-color:#efdcae;background:#fdf7e7}
+  .cnt{font-family:var(--mono);font-size:10.5px;min-width:18px;height:18px;padding:0 6px;border-radius:999px;background:var(--accent);color:#fff;display:inline-grid;place-items:center}
+
+  .mri-status-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border-radius:999px;font-size:12px;border:1px solid transparent;white-space:nowrap}
+  .mri-status-pill .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+  .mri-status-pill.transparent{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+  .mri-status-pill.low{background:var(--low-bg);color:var(--low);border-color:var(--low-line)}
+  .mri-status-pill.medium{background:var(--med-bg);color:var(--med);border-color:var(--med-line)}
+  .mri-status-pill.critical{background:var(--crit-bg);color:var(--crit);border-color:var(--crit-line)}
+  .kde-weight{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;font-family:var(--mono);font-size:10.5px;border:1px solid transparent;white-space:nowrap}
+  .kde-weight.w5{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+  .kde-weight.w10{background:var(--low-bg);color:var(--low);border-color:var(--low-line)}
+  .kde-weight.w30{background:var(--med-bg);color:var(--med);border-color:var(--med-line)}
+  .kde-weight.w50{background:var(--crit-bg);color:var(--crit);border-color:var(--crit-line)}
+
+  .rv{animation:up .55s var(--ease) both;animation-delay:calc(var(--i,0) * 50ms)}
+  @keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .toast-wrap{position:fixed;right:20px;bottom:20px;z-index:3000;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+  .toast{display:flex;align-items:center;gap:10px;background:var(--ink);color:#fff;padding:11px 16px;border-radius:12px;font-size:13px;font-weight:300;box-shadow:0 14px 34px rgba(16,24,40,.2);animation:up .3s var(--ease)}
+  .toast i{width:8px;height:8px;border-radius:50%;background:#4ade80;flex:none}
+  .toast.error i{background:#f87171}
+
+  @media (prefers-reduced-motion:reduce){ *{transition:none!important;animation:none!important} }
+
+  .sc-wm{display:inline-flex;flex-direction:column;align-items:flex-start;line-height:1}
+  .sc-wm-top{font-family:'Bitsumis',sans-serif;font-size:17px;letter-spacing:.04em;text-transform:uppercase;line-height:1;color:var(--ink)}
+  .sc-wm-top span{color:var(--accent)}
+  .sc-wm-sub{font-family:'Bitsumis',sans-serif;font-size:8px;letter-spacing:.32em;text-transform:uppercase;color:#6b7380;margin-top:2px}
+  .topbar{position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:20px;padding:10px 28px;background:rgba(255,255,255,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  .topbar-brand{display:flex;align-items:center;gap:8px;flex-shrink:0;line-height:1.1}
+  .topbar-brand img{width:28px;height:28px;object-fit:contain}
+  .topbar-nav{flex:1;display:flex;justify-content:center;min-width:0}
+  .nav-pill{display:inline-flex;align-items:center;gap:2px;background:var(--white);border:1px solid var(--line);border-radius:999px;padding:4px}
+  .topbar .nav-item{display:flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:300;color:#6b7380;white-space:nowrap;transition:background .15s,color .15s}
+  .topbar .nav-item img,.topbar .nav-item svg{width:15px;height:15px;object-fit:contain;opacity:.45;flex-shrink:0}
+  .topbar .nav-item:hover{background:#f3f6fb;color:var(--ink)}
+  .topbar .nav-item:hover img,.topbar .nav-item:hover svg{opacity:1}
+  .topbar .nav-item.active{background:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(47,111,237,.28)}
+  .topbar .nav-item.active img{filter:brightness(0) invert(1);opacity:1}
+  .topbar .nav-item.active svg{opacity:1}
+  .topbar .nav-item-wrap{position:relative}
+  .topbar .nav-item-wrap::after{content:'';position:absolute;top:100%;left:0;width:100%;height:12px}
+  .topbar .nav-dropdown{display:none;position:absolute;top:calc(100% + 8px);left:0;background:var(--white);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(16,24,40,.12);min-width:160px;z-index:500;padding:6px}
+  .topbar .nav-item-wrap:hover .nav-dropdown{display:block}
+  .topbar .nav-dropdown-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;font-size:13px;font-weight:300;color:var(--ink);border-radius:8px;white-space:nowrap;cursor:pointer;position:relative;transition:background .15s}
+  .topbar .nav-dropdown-item:hover{background:#f6f7f9;color:var(--accent)}
+  .topbar .nav-dropdown-sub{display:block;visibility:hidden;opacity:0;position:absolute;left:100%;top:0;margin-left:6px;transform:translateX(-4px);background:var(--white);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(16,24,40,.12);min-width:160px;padding:6px;z-index:501;transition:opacity .15s ease,transform .15s ease,visibility 0s linear .35s}
+  .topbar .nav-dropdown-sub::before{content:"";position:absolute;top:-10px;bottom:-10px;left:-16px;width:16px}
+  .topbar .nav-dropdown-item:hover > .nav-dropdown-sub,.topbar .nav-dropdown-item:focus-within > .nav-dropdown-sub{visibility:visible;opacity:1;transform:none;transition-delay:0s}
+  .topbar .nav-dropdown-item:has(> .nav-dropdown-sub:hover){background:#f6f7f9;color:var(--accent)}
+  .topbar .tag-new,.topbar .tag-beta{font-size:9px;padding:1px 7px;border-radius:999px}
+  .topbar .tag-new{color:#2f6fed;background:#eef3fc} .topbar .tag-beta{color:#a9721f;background:#fdf3df}
+  #devNav[hidden]{display:none!important}
+  .topbar-right{display:flex;align-items:center;gap:10px;flex-shrink:0}
+  .search-pill{display:flex;align-items:center;gap:8px;background:var(--white);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:12px;font-weight:300;color:#b3bac6;min-width:150px;cursor:text}
+  .notif-btn{width:36px;height:36px;border-radius:50%;background:var(--white);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;flex-shrink:0}
+  .notif-btn img{width:17px;height:17px;object-fit:contain;opacity:.65}
+  .notif-dot{position:absolute;top:5px;right:5px;width:8px;height:8px;background:#e63946;border-radius:50%;border:2px solid #fff}
+  .avatar-wrap{position:relative;flex-shrink:0}
+  .avatar-btn{width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;flex-shrink:0}
+  .avatar-btn img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+  .avatar-menu{display:none;position:absolute;top:calc(100% + 8px);right:0;background:var(--white);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(16,24,40,.12);min-width:176px;overflow:hidden;z-index:999}
+  .avatar-menu.open{display:block;animation:drop .18s ease}
+  @keyframes drop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  .avatar-menu-name{padding:11px 15px 7px;font-family:var(--mono);font-size:11.5px;color:#6b7380;border-bottom:1px solid var(--line)}
+  .avatar-menu a{display:flex;align-items:center;gap:8px;padding:9px 15px;font-size:13px;font-weight:300;color:var(--ink)}
+  .avatar-menu a:hover{background:#f6f7f9;color:var(--accent)}
+  .avatar-menu button{width:100%;padding:9px 15px;background:none;border:0;border-top:1px solid var(--line);text-align:left;font-size:13px;font-weight:300;color:#e63946;cursor:pointer}
+  .avatar-menu button:hover{background:#fff0f1}
+  @media (max-width:1280px){ .search-pill{display:none} }
+  @media (max-width:1080px){ .topbar-nav{visibility:hidden} }
+  @media (max-width:600px){ .topbar{padding:10px 16px} .topbar-nav{display:none} .topbar{justify-content:space-between} }
+
+  .phead{background:linear-gradient(180deg,#eef3fc 0%,var(--page) 100%);border-bottom:1px solid var(--line2)}
+  .crumbs{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:12px;color:var(--faint)}
+  .crumbs a{color:var(--muted);display:inline-flex;align-items:center;gap:6px;transition:color .2s}
+  .crumbs a:hover{color:var(--accent)}
+  main{padding:18px 0 56px}
+
+  /* buttons used by script.js / detail.js markup */
+  .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(47,111,237,.22)}
+  .btn-primary:hover{background:#2560d6;color:#fff}
+  .btn-secondary{background:var(--white)}
+  .btn-danger{color:var(--crit);border-color:var(--crit-line);background:var(--crit-bg)}
+  .btn-danger:hover{color:#fff;background:var(--crit);border-color:var(--crit)}
+
+  .skeleton{height:14px;border-radius:8px;background:linear-gradient(90deg,#eceff3 25%,#f6f7f9 50%,#eceff3 75%);background-size:200% 100%;animation:shimmer 1.4s infinite}
+  .skeleton.w-60{width:60%} .skeleton.w-40{width:40%} .skeleton.w-80{width:80%} .skeleton.w-100{width:100%}
+  @keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+  .skeleton-row td{padding:14px 16px}
+  .empty-state{text-align:center;padding:44px 20px;color:var(--muted)}
+  .empty-state .empty-icon{width:48px;height:48px;border-radius:14px;background:var(--page);color:var(--faint);display:grid;place-items:center;margin:0 auto 12px;font-size:0}
+  .empty-state p{margin:0;font-size:14.5px;color:var(--ink)}
+  .empty-state small{font-size:12.5px;font-weight:300}
+  .text-muted{color:var(--muted)} .text-sm{font-size:12px} .text-mono{font-family:var(--mono)}
+
+  /* confirm + soft delete */
+  .confirm-overlay{display:none;position:fixed;inset:0;z-index:2100;background:rgba(20,22,26,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:20px}
+  .confirm-overlay.open{display:flex}
+  .confirm-box,.sd-box{background:var(--white);border-radius:18px;padding:28px;max-width:400px;width:100%;text-align:center;box-shadow:0 30px 80px rgba(16,24,40,.25);animation:up .3s var(--ease)}
+  .confirm-box h3,.sd-box h3{margin:0 0 6px;font-size:17px;font-weight:300}
+  .confirm-box p,.sd-box p{margin:0 0 18px;font-size:13px;font-weight:300;color:var(--muted);line-height:1.6}
+  .confirm-actions{display:flex;gap:8px;justify-content:center}
+  .sd-overlay{display:none;position:fixed;inset:0;z-index:2000;background:rgba(20,22,26,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:20px}
+  .sd-icon{width:52px;height:52px;border-radius:50%;background:var(--crit-bg);color:var(--crit);display:grid;place-items:center;margin:0 auto 12px}
+  .sd-row{display:flex;gap:8px}
+  .sd-col{display:flex;flex-direction:column;gap:8px}
+  .sd-row .btn,.sd-col .btn{justify-content:center;width:100%}
+  .btn-solid-danger{background:var(--crit);border-color:var(--crit);color:#fff}
+  .btn-solid-danger:hover{background:#c23a3a;color:#fff;border-color:#c23a3a}
+  .btn-line-danger{color:var(--crit);border-color:var(--crit-line)}
+  .btn-line-danger:hover{color:#fff;background:var(--crit);border-color:var(--crit)}
+
+  #toast-container{position:fixed;bottom:20px;right:20px;z-index:3000;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+  #toast-container .toast{padding:11px 16px;border-radius:12px;font-size:13px;font-weight:300;color:#fff;background:var(--ink)}
+  .toast-success,.toast.success{border-left:3px solid #4ade80} .toast-error,.toast.error{border-left:3px solid #f87171}
+
+  .phead .wrap{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;padding-top:26px;padding-bottom:20px}
+  .phead h1{font-size:26px;font-weight:300!important;margin:10px 0 2px;letter-spacing:-.01em}
+  .phead p{margin:0;color:var(--muted);font-weight:300;font-size:13px}
+  .ph-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .ro{display:none;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;color:var(--med);padding:4px 10px;border:1px solid var(--med-line);background:var(--med-bg);border-radius:999px}
+  body.readonly .ro{display:inline-flex}
+  body.readonly .adm{display:none!important}
+
+  .lay{display:grid;grid-template-columns:270px minmax(0,1fr);gap:16px;align-items:start}
+
+  /* group rail */
+  .rail{padding:10px;position:sticky;top:84px;max-height:calc(100vh - 110px);overflow:auto}
+  .rail-h{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 10px}
+  .rail-h .lbl{margin:0}
+  .rail-add{width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:var(--white);display:grid;place-items:center;color:var(--muted);cursor:pointer;transition:border-color .2s,color .2s}
+  .rail-add:hover{border-color:var(--accent);color:var(--accent)}
+  .grp{position:relative;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;cursor:pointer;font-size:13px;font-weight:300;transition:background .15s}
+  .grp:hover{background:#f4f6fa}
+  .grp.on{background:var(--low-bg);color:var(--accent)}
+  .grp .code{font-family:var(--mono);font-size:11px;color:var(--faint);width:20px;flex:none}
+  .grp.on .code{color:var(--accent)}
+  .grp .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .grp .n{font-family:var(--mono);font-size:10.5px;color:var(--faint);flex:none}
+  .grp.off .nm{color:var(--faint);text-decoration:line-through}
+  .grp .ed{display:none;width:24px;height:24px;border-radius:7px;border:0;background:none;color:var(--muted);cursor:pointer;place-items:center;flex:none}
+  .grp .ed:hover{background:var(--white);color:var(--accent)}
+  body:not(.readonly) .grp:hover .ed{display:grid}
+  body:not(.readonly) .grp:hover .n{display:none}
+  .rail hr{border:0;border-top:1px solid var(--line2);margin:6px 4px}
+
+  /* toolbar */
+  .tb{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .srch{flex:1;min-width:220px;display:flex;align-items:center;gap:8px;height:38px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--white);color:var(--faint);transition:border-color .2s,box-shadow .2s}
+  .srch:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+  .srch input{flex:1;border:0;outline:0;background:none;font-size:13px;font-weight:300;color:var(--ink)}
+  .pills{position:relative;display:inline-flex;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--white)}
+  .pills button{position:relative;z-index:1;height:30px;padding:0 14px;border:0;background:none;border-radius:999px;font-size:12.5px;font-weight:300;color:var(--muted);cursor:pointer;transition:color .25s}
+  .pills button.on{color:#fff}
+  .pills .glide{position:absolute;top:3px;bottom:3px;left:0;border-radius:999px;background:var(--accent);transition:transform .35s var(--ease),width .35s var(--ease)}
+  .tcount{font-family:var(--mono);font-size:11px;color:var(--faint)}
+
+  /* table */
+  .tbl{padding:0;overflow:hidden}
+  .tr{display:grid;grid-template-columns:72px 64px minmax(0,1fr) minmax(0,.9fr) 92px 76px;gap:12px;align-items:center;padding:11px 18px;border-top:1px solid var(--line2);font-size:13px;font-weight:300}
+  .tr.head{border-top:0;background:#fafbfc;font-family:var(--mono);font-size:10.5px;color:var(--faint);padding-top:9px;padding-bottom:9px;letter-spacing:.03em}
+  .tr:not(.head){transition:background .15s}
+  .tr:not(.head):hover{background:#fafcff}
+  .tr .code{font-family:var(--mono);font-size:12px;color:var(--accent)}
+  .tr .ab{font-family:var(--mono);font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;justify-self:start}
+  .tr .nm{min-width:0}
+  .tr .nm b{display:block;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tr .nm small{display:block;color:var(--faint);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chips{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+  .chip{font-size:11px;font-weight:300;padding:1px 8px;border-radius:999px;background:#f3f5f8;color:var(--muted);white-space:nowrap}
+  .none{color:var(--faint);font-size:12px}
+  .st{display:inline-flex;align-items:center;gap:6px;font-size:12px}
+  .st i{width:6px;height:6px;border-radius:50%}
+  .st.on{color:var(--ok)} .st.on i{background:var(--ok)}
+  .st.off{color:var(--faint)} .st.off i{background:var(--faint)}
+  .st .cu{font-family:var(--mono);font-size:10px;color:var(--med);border:1px solid var(--med-line);background:var(--med-bg);border-radius:999px;padding:0 6px;margin-left:2px}
+  .acts{display:flex;justify-content:flex-end;gap:4px}
+  .ib{width:30px;height:30px;border-radius:9px;border:1px solid transparent;background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer;transition:all .15s}
+  .ib:hover{border-color:var(--line);background:var(--white);color:var(--accent)}
+  .ib.del:hover{color:var(--crit);border-color:var(--crit-line);background:var(--crit-bg)}
+  .grp-row{padding:9px 18px;border-top:1px solid var(--line2);background:#fcfcfd;font-family:var(--mono);font-size:10.5px;color:var(--faint);letter-spacing:.03em}
+  .empty{padding:40px 20px;text-align:center;color:var(--muted);font-weight:300}
+  .sk{height:12px;border-radius:6px;background:linear-gradient(90deg,#eef0f3,#f7f8fa,#eef0f3);background-size:200% 100%;animation:sk 1.2s linear infinite}
+  @keyframes sk{to{background-position:-200% 0}}
+  mark{background:#fff3c4;color:inherit;border-radius:3px;padding:0 1px}
+
+  /* drawer */
+  .scrim{position:fixed;inset:0;background:rgba(20,22,26,.28);backdrop-filter:blur(2px);z-index:1100;opacity:0;pointer-events:none;transition:opacity .25s}
+  .scrim.open{opacity:1;pointer-events:auto}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(520px,100vw);background:var(--white);z-index:1101;display:flex;flex-direction:column;box-shadow:-20px 0 50px rgba(16,24,40,.14);transform:translateX(102%);transition:transform .35s var(--ease)}
+  .drawer.open{transform:none}
+  .dh{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 22px 14px;border-bottom:1px solid var(--line2)}
+  .dh h3{margin:4px 0 0;font-size:18px;font-weight:300}
+  .x{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--white);display:grid;place-items:center;color:var(--muted);cursor:pointer;flex:none}
+  .x:hover{color:var(--accent);border-color:var(--accent)}
+  .db{flex:1;overflow:auto;padding:18px 22px;display:flex;flex-direction:column;gap:14px}
+  .df{display:flex;align-items:center;gap:8px;padding:14px 22px;border-top:1px solid var(--line2)}
+  .df .sp{flex:1}
+  .f{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .f > span{font-family:var(--mono);font-size:11px;color:var(--faint);letter-spacing:.03em}
+  .f > span em{font-style:normal;color:var(--crit)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .row3{display:grid;grid-template-columns:110px 110px 1fr;gap:12px}
+  .in{height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--white);font-size:13px;font-weight:300;color:var(--ink);outline:0;transition:border-color .2s,box-shadow .2s;width:100%}
+  textarea.in{height:auto;min-height:96px;padding:10px 12px;resize:vertical;line-height:1.5;font-family:inherit}
+  .in:focus{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+  .in.mono{font-family:var(--mono);font-size:12.5px}
+  .in.bad{border-color:var(--crit);box-shadow:0 0 0 4px rgba(214,69,69,.10)}
+  .in:disabled{background:#f7f8fa;color:var(--muted)}
+  .help{font-size:11.5px;color:var(--faint);font-weight:300}
+  .help.err{color:var(--crit)}
+  .help.warn{color:var(--med)}
+  .meter{display:flex;justify-content:space-between;gap:8px}
+  select.in{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239aa1ad' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px}
+
+  .tags{display:flex;flex-wrap:wrap;gap:6px;padding:6px;border:1px solid var(--line);border-radius:10px;min-height:42px;align-items:center;transition:border-color .2s,box-shadow .2s}
+  .tags:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+  .tag{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 4px 0 10px;border-radius:999px;background:var(--low-bg);color:var(--accent);font-size:12px;font-weight:300}
+  .tag.fixed{background:#f3f5f8;color:var(--muted);padding-right:10px}
+  .tag button{width:18px;height:18px;border-radius:50%;border:0;background:none;color:inherit;cursor:pointer;display:grid;place-items:center}
+  .tag button:hover{background:rgba(47,111,237,.15)}
+  .tags input{flex:1;min-width:140px;border:0;outline:0;background:none;font-size:13px;font-weight:300;height:26px}
+
+  .sw{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line2);border-radius:12px}
+  .sw b{display:block;font-weight:400;font-size:13px}
+  .sw small{display:block;color:var(--faint);font-size:11.5px;font-weight:300}
+  .tg{position:relative;width:38px;height:22px;flex:none}
+  .tg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer;z-index:1}
+  .tg i{position:absolute;inset:0;border-radius:999px;background:#d9dde4;transition:background .2s}
+  .tg i::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .25s var(--spring)}
+  .tg input:checked + i{background:var(--accent)}
+  .tg input:checked + i::after{transform:translateX(16px)}
+
+  .prev{border:1px dashed var(--line);border-radius:14px;padding:14px;background:#fafbfc}
+  .prev .lbl{display:block;margin-bottom:8px}
+  .tipcard{background:var(--white);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 26px rgba(16,24,40,.08);padding:12px 14px}
+  .tipcard .th{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+  .tipcard .c{font-family:var(--mono);font-size:11px;color:var(--accent);background:var(--low-bg);border:1px solid var(--low-line);border-radius:999px;padding:1px 8px}
+  .tipcard .a{font-family:var(--mono);font-size:10.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 7px}
+  .tipcard h4{margin:0 0 4px;font-size:13.5px;font-weight:400}
+  .tipcard p{margin:0;font-size:12.5px;color:var(--muted);font-weight:300;line-height:1.55}
+  .meta-line{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+
+  .btn.danger{color:var(--crit);border-color:var(--crit-line)}
+  .btn.danger:hover{background:var(--crit);border-color:var(--crit);color:#fff}
+
+  /* confirm */
+  .cf{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;background:rgba(20,22,26,.32);opacity:0;pointer-events:none;transition:opacity .2s}
+  .cf.open{opacity:1;pointer-events:auto}
+  .cf-box{width:min(420px,92vw);background:var(--white);border-radius:18px;padding:22px;box-shadow:0 30px 60px rgba(16,24,40,.25);transform:scale(.96);transition:transform .25s var(--spring)}
+  .cf.open .cf-box{transform:none}
+  .cf-ic{width:42px;height:42px;border-radius:12px;background:var(--crit-bg);color:var(--crit);display:grid;place-items:center;margin-bottom:12px}
+  .cf h3{margin:0 0 6px;font-size:16px;font-weight:400}
+  .cf p{margin:0 0 18px;color:var(--muted);font-weight:300;font-size:13px}
+  .cf .bt{display:flex;justify-content:flex-end;gap:8px}
+
+  @media (max-width:980px){
+    .lay{grid-template-columns:1fr} .rail{position:static;max-height:none}
+    .tr{grid-template-columns:62px minmax(0,1fr) 64px} .tr .ab,.tr .chips,.tr .st,.tr.head .h-ab,.tr.head .h-m,.tr.head .h-s{display:none}
+  }
+  @media (max-width:560px){ .row2,.row3{grid-template-columns:1fr} }
+
+</style>
+</head>
+<body>
+
+  <!-- TOP BAR (same as home-logged-in.html) -->
+  <div class="topbar">
+    <a href="home-logged-in.html" class="topbar-brand">
+      <img src="sc-blue-logo.png" alt="SmarTuna"/>
+      <span class="sc-wm"><span class="sc-wm-top">Smar<span>Tuna</span></span><span class="sc-wm-sub">concept</span></span>
+    </a>
+    <div class="topbar-nav">
+      <div class="nav-pill">
+        <a href="home-logged-in.html" class="nav-item"><img src="home.png" alt=""/>Home</a>
+        <div class="nav-item-wrap">
+          <a href="modules.html#my-studio" class="nav-item"><img src="my-studio.png" alt=""/>My Studio</a>
+          <div class="nav-dropdown">
+            <a href="product-list.html" class="nav-dropdown-item">Product</a>
+            <a href="evidence-list.html" class="nav-dropdown-item">Evidence</a>
+            <a href="raw-material-list.html" class="nav-dropdown-item">Raw Materials</a>
+            <a href="shipment-list.html" class="nav-dropdown-item">Shipments</a>
+            <a href="organisation.html" class="nav-dropdown-item">Your Company</a>
+            <a href="#" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('carbon-calculator-home.html','Carbon Footprint Calculator','carbon-icon.png','Carbon','green');">Carbon Calculator</a>
+            <a href="modules.html#my-studio" class="nav-dropdown-item" style="border-top:1px solid #e8eaf0;margin-top:4px;color:#1a6fdb;">See all My Studio</a>
+          </div>
+        </div>
+        <div class="nav-item-wrap">
+          <a href="modules.html#atlas" class="nav-item active"><img src="atlas.png" alt=""/>Atlas</a>
+          <div class="nav-dropdown">
+            <a href="Species.html" class="nav-dropdown-item">Species</a>
+            <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
+            <a href="port-list.html" class="nav-dropdown-item">Ports</a>
+            <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
+            <a href="country.html" class="nav-dropdown-item">Country</a>
+            <div class="nav-dropdown-item" style="position:relative;">
+              Others <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+              <div class="nav-dropdown-sub">
+                <a href="#" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('fishery.html','MSC Fishery Module')">MSC Fisheries</a>
+                <a href="#" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('asc-farms.html','ASC Farm Standard Module','ASC_ecolabel.png','ASC')">ASC Farms</a>
+              </div>
+            </div>
+            <a href="modules.html#atlas" class="nav-dropdown-item" style="border-top:1px solid #e8eaf0;margin-top:4px;color:#1a6fdb;">See all Atlas</a>
+          </div>
+        </div>
+        <div class="nav-item-wrap">
+          <a href="modules.html#features" class="nav-item">Features</a>
+          <div class="nav-dropdown">
+            <a href="smartuna-ai.html" class="nav-dropdown-item">SmarTuna A.I <span class="tag-new">New</span></a>
+            <a href="smartuna-assistant.html" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('smartuna-assistant.html','SmarTuna Assistant');">SmarTuna Assistant <span class="tag-beta">Beta</span></a>
+            <div class="nav-dropdown-item" style="position:relative;">
+              Compliance <span style="font-size:11px;color:#6b7280;">&rsaquo;</span>
+              <div class="nav-dropdown-sub">
+                <a href="eu-catch-support.html" class="nav-dropdown-item">EU CATCH Form</a>
+                <a href="simp-support.html" class="nav-dropdown-item">NOAA SIMP <span class="tag-new">New</span></a>
+                <a href="fsma-support.html" class="nav-dropdown-item">FSMA Act 204 <span class="tag-new">New</span></a>
+              </div>
+            </div>
+            <a href="load-planner-home.html" class="nav-dropdown-item">Load Planner</a>
+            <a href="modules.html#features" class="nav-dropdown-item" style="border-top:1px solid #e8eaf0;margin-top:4px;color:#1a6fdb;">See all Features</a>
+          </div>
+        </div>
+        <a href="modules.html#messages" class="nav-item"><img src="messages.png" alt=""/>Messages</a>
+        <a href="modules.html#reports" class="nav-item"><img src="report.png" alt=""/>Reports</a>
+        <a href="modules.html#support" class="nav-item"><img src="support.png" alt=""/>Support</a>
+        <a href="developer.html" class="nav-item" id="devNav" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="8 6 2 12 8 18"/><polyline points="16 6 22 12 16 18"/></svg>Developer</a>
+        <script>try{if(localStorage.getItem('smartuna_dev_unlocked')==='1')document.getElementById('devNav').hidden=false;}catch(e){}</script>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="search-pill">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        Search here...
+      </div>
+      <div class="notif-btn"><img src="notification.png" alt=""/><div class="notif-dot"></div></div>
+      <div class="avatar-wrap">
+        <div class="avatar-btn" id="navAvatar" onclick="toggleNavDropdown()" role="button" tabindex="0" aria-label="Account menu"></div>
+        <div class="avatar-menu" id="navDropdown">
+          <div class="avatar-menu-name" id="navFirstName">Hello!</div>
+          <span id="navEmail" hidden></span>
+          <a href="profile.html"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>Profile</a>
+          <button onclick="handleLogout()">Logout</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<div class="phead"><div class="wrap">
+  <div>
+    <nav class="crumbs"><a href="modules.html#atlas">Atlas</a><span>/</span><a href="FAO-Gear.html">Fishing gear</a><span>/</span><span>Manage</span></nav>
+    <h1>Fishing gear master</h1>
+    <p>Gear groups and gear types (FAO ISSCFG) used across vessels, raw materials and shipments.</p>
+  </div>
+  <div class="ph-r">
+    <span class="ro"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Read only &middot; admins can edit</span>
+    <a class="btn" href="FAO-Gear.html"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Picker</a>
+    <button class="btn adm" id="newGroup" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>New group</button>
+    <button class="btn primary adm" id="newGear" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>New gear</button>
+  </div>
+</div></div>
+
+<main><div class="wrap lay">
+  <aside class="card rail rv">
+    <div class="rail-h"><span class="lbl">GROUPS</span>
+      <button class="rail-add adm" id="railAdd" type="button" title="New group"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
+    <div id="groups"><div class="sk" style="margin:10px"></div><div class="sk" style="margin:10px;width:70%"></div></div>
+  </aside>
+
+  <section class="rv" style="--i:1">
+    <div class="tb">
+      <label class="srch"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="q" type="text" placeholder="Search code, abbreviation, name or method" autocomplete="off"></label>
+      <div class="pills" id="stPills"><span class="glide"></span>
+        <button type="button" data-st="all" class="on">All</button><button type="button" data-st="on">Active</button><button type="button" data-st="off">Inactive</button></div>
+      <span class="tcount" id="cnt"></span>
+    </div>
+    <div class="card tbl">
+      <div class="tr head"><span>CODE</span><span class="h-ab">ABBR</span><span>GEAR</span><span class="h-m">FISHING METHODS</span><span class="h-s">STATUS</span><span></span></div>
+      <div id="rows"><div class="tr"><span class="sk"></span><span class="sk"></span><span class="sk"></span><span class="sk"></span><span class="sk"></span><span></span></div>
+        <div class="tr"><span class="sk"></span><span class="sk"></span><span class="sk"></span><span class="sk"></span><span class="sk"></span><span></span></div></div>
+    </div>
+  </section>
+</div></main>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="dh"><div><span class="lbl" id="dKind">GEAR TYPE</span><h3 id="dTitle">New gear</h3></div>
+    <button class="x" type="button" id="dClose" aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <form class="db" id="dForm" novalidate></form>
+  <div class="df">
+    <button class="btn danger adm" type="button" id="dDelete"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Delete</button>
+    <span class="sp"></span>
+    <button class="btn" type="button" id="dCancel">Cancel</button>
+    <button class="btn primary adm" type="button" id="dSave">Save</button>
+  </div>
+</aside>
+
+<div class="cf" id="cf"><div class="cf-box">
+  <div class="cf-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></div>
+  <h3 id="cfTitle">Delete?</h3><p id="cfText"></p>
+  <div class="bt"><button class="btn" type="button" id="cfNo">Cancel</button><button class="btn danger" type="button" id="cfYes">Delete</button></div>
+</div></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+(function(){
+  const URL_='https://enbdaajcromxmhgcverp.supabase.co', KEY_='sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5';
+  const db = window._sharedSupabase || (window._sharedSupabase = supabase.createClient(URL_, KEY_));
+  window.toggleNavDropdown = function(){ document.getElementById('navDropdown').classList.toggle('open'); };
+  window.handleLogout = async function(){ await db.auth.signOut(); window.location.href = 'login.html'; };
+  document.addEventListener('click', e => { if (!e.target.closest('.topbar-right')) document.getElementById('navDropdown')?.classList.remove('open'); });
+  window.addEventListener('load', async () => {
+    const { data: { session } } = await db.auth.getSession();
+    if (!session) return;
+    const { data: p } = await db.from('profiles').select('first_name,last_name,avatar_color,photo_url').eq('id', session.user.id).single();
+    const email = session.user.email || '';
+    const first = p?.first_name || email.split('@')[0];
+    const initials = (first.charAt(0) + (p?.last_name ? p.last_name.charAt(0) : '')).toUpperCase();
+    const av = document.getElementById('navAvatar');
+    if (p?.photo_url) { av.innerHTML = `<img src="${p.photo_url}" alt="" style="width:100%;height:100%;object-fit:cover">`; av.style.background = 'transparent'; }
+    else { av.textContent = initials; av.style.background = p?.avatar_color || '#2f6fed'; }
+    document.getElementById('navEmail').textContent = email;
+    document.getElementById('navFirstName').textContent = `Hello, ${first}`;
+  });
+})();
+</script>
+<script>
+
+(function(){
+  const db = window._sharedSupabase || (window._sharedSupabase = supabase.createClient('https://enbdaajcromxmhgcverp.supabase.co','sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5'));
+  const S = db.schema('smartuna');
+  const ANY = 'Not specified';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ICON = d => `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const EDIT = '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/>', DEL = '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>';
+
+  let groups = [], gears = [], isAdmin = false;
+  let fGroup = 'all', fStatus = 'all';
+
+  function toast(msg, err){
+    let w = document.querySelector('.toast-wrap'); if(!w){ w = document.createElement('div'); w.className = 'toast-wrap'; document.body.appendChild(w); }
+    const t = document.createElement('div'); t.className = 'toast' + (err ? ' error' : ''); t.innerHTML = '<i></i>' + esc(msg);
+    w.appendChild(t); setTimeout(() => t.remove(), err ? 4200 : 2400);
+  }
+  // codes sort numerically per part: 03.11 < 03.29 < 03.3 < 03.9 (ISSCFG order)
+  const sub = c => parseFloat((c.split('.')[1] || '0').padEnd(2,'0'));
+  const byCode = (a,b) => a.group_code === b.group_code ? sub(a.code) - sub(b.code) : a.code.localeCompare(b.code);
+  function friendly(err){
+    const m = err?.message || String(err);
+    if(err?.code === '23505'){
+      if(/abbr/.test(m)) return 'That abbreviation is already used by another gear.';
+      if(/gear_types_code|_code_key|pkey/.test(m)) return 'That code already exists.';
+      return 'That value already exists.';
+    }
+    if(err?.code === '23503') return 'This group still has gear types. Move or delete them first.';
+    if(err?.code === '42501' || /row-level security/.test(m)) return 'Only admins can change the gear list.';
+    if(err?.code === '23514'){
+      if(/gear_code_in_group/.test(m)) return 'The gear code must start with its group code.';
+      return 'Check the code format (for example 09.32).';
+    }
+    return m;
+  }
+
+  /* ── load ── */
+  async function load(){
+    const [g, t] = await Promise.all([
+      S.from('gear_groups').select('*').order('sort').order('code'),
+      S.from('gear_types').select('*')
+    ]);
+    if(g.error || t.error){
+      const e = g.error || t.error;
+      $('rows').innerHTML = `<div class="empty">Could not load the gear list: ${esc(e.message)}<br><span class="help">Run smartuna_patch_fishing_gear.sql and check that the smartuna schema is exposed in the API settings.</span></div>`;
+      $('groups').innerHTML = '';
+      return;
+    }
+    groups = g.data; gears = t.data.sort(byCode);
+    paintGroups(); paintRows();
+  }
+  async function loadRole(){
+    const { data:{ session } } = await db.auth.getSession();
+    if(!session) return;
+    const { data:p } = await db.from('profiles').select('role').eq('id', session.user.id).maybeSingle();
+    isAdmin = ['super_admin','admin'].includes(String(p?.role || '').toLowerCase());
+    document.body.classList.toggle('readonly', !isAdmin);
+  }
+
+  /* ── group rail ── */
+  function paintGroups(){
+    const n = c => gears.filter(x => x.group_code === c).length;
+    $('groups').innerHTML =
+      `<div class="grp${fGroup==='all'?' on':''}" data-g="all"><span class="code"></span><span class="nm">All gear types</span><span class="n">${gears.length}</span></div><hr>` +
+      groups.map(g => `<div class="grp${fGroup===g.code?' on':''}${g.is_active?'':' off'}" data-g="${esc(g.code)}" title="${esc(g.description || '')}">
+        <span class="code">${esc(g.code)}</span><span class="nm">${esc(g.name)}</span><span class="n">${n(g.code)}</span>
+        <button class="ed" type="button" data-edit-group="${esc(g.code)}" title="Edit group">${ICON(EDIT)}</button></div>`).join('');
+  }
+  $('groups').addEventListener('click', e => {
+    const ed = e.target.closest('[data-edit-group]');
+    if(ed){ e.stopPropagation(); openGroup(groups.find(g => g.code === ed.dataset.editGroup)); return; }
+    const r = e.target.closest('.grp'); if(!r) return;
+    fGroup = r.dataset.g; paintGroups(); paintRows();
+  });
+
+  /* ── status pills (sliding) ── */
+  function glide(){
+    const box = $('stPills'), on = box.querySelector('button.on'), gl = box.querySelector('.glide');
+    gl.style.width = on.offsetWidth + 'px'; gl.style.transform = `translateX(${on.offsetLeft}px)`;
+  }
+  $('stPills').addEventListener('click', e => {
+    const b = e.target.closest('button'); if(!b) return;
+    $('stPills').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    fStatus = b.dataset.st; glide(); paintRows();
+  });
+  document.fonts?.ready.then(glide); addEventListener('resize', glide); glide();
+
+  /* ── table ── */
+  function hl(s, q){
+    s = String(s ?? ''); if(!q) return esc(s);
+    const i = s.toLowerCase().indexOf(q); if(i < 0) return esc(s);
+    return esc(s.slice(0,i)) + '<mark>' + esc(s.slice(i, i+q.length)) + '</mark>' + esc(s.slice(i+q.length));
+  }
+  function paintRows(){
+    const q = $('q').value.trim().toLowerCase();
+    const list = gears.filter(x =>
+      (fGroup === 'all' || x.group_code === fGroup) &&
+      (fStatus === 'all' || (fStatus === 'on') === !!x.is_active) &&
+      (!q || [x.code, x.abbreviation, x.name, x.description, ...(x.methods || [])].some(v => String(v || '').toLowerCase().includes(q))));
+    $('cnt').textContent = list.length + ' of ' + gears.length;
+    if(!list.length){
+      $('rows').innerHTML = `<div class="empty">${gears.length ? 'No gear types match these filters.' : 'No gear types yet.'}${isAdmin ? `<br><button class="btn primary" type="button" style="margin-top:12px" onclick="document.getElementById('newGear').click()">New gear</button>` : ''}</div>`;
+      return;
+    }
+    let html = '', last = null;
+    list.forEach(x => {
+      if(fGroup === 'all' && x.group_code !== last){
+        last = x.group_code; const g = groups.find(g => g.code === last);
+        html += `<div class="grp-row">${esc(last)} ${esc((g?.name || '').toUpperCase())}</div>`;
+      }
+      const ms = (x.methods || []).filter(m => m && m !== ANY);
+      html += `<div class="tr" data-id="${x.id}">
+        <span class="code">${hl(x.code,q)}</span>
+        <span class="ab">${hl(x.abbreviation,q)}</span>
+        <span class="nm"><b>${hl(x.name,q)}</b><small>${esc(x.description || 'No description')}</small></span>
+        <span class="chips">${ms.length ? ms.map(m => `<span class="chip">${hl(m,q)}</span>`).join('') : '<span class="none">None</span>'}</span>
+        <span class="st ${x.is_active ? 'on' : 'off'}"><i></i>${x.is_active ? 'Active' : 'Inactive'}${x.is_official ? '' : '<span class="cu" title="Added by SmarTuna, not in the FAO list">custom</span>'}</span>
+        <span class="acts">
+          <button class="ib" type="button" data-act="edit" title="${isAdmin ? 'Edit' : 'View'}">${ICON(isAdmin ? EDIT : '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')}</button>
+          <button class="ib del adm" type="button" data-act="del" title="Delete">${ICON(DEL)}</button></span></div>`;
+    });
+    $('rows').innerHTML = html;
+  }
+  $('q').addEventListener('input', paintRows);
+  $('rows').addEventListener('click', e => {
+    const tr = e.target.closest('.tr[data-id]'); if(!tr) return;
+    const x = gears.find(g => g.id === tr.dataset.id);
+    if(e.target.closest('[data-act="del"]')) return askDelete('gear', x);
+    openGear(x);
+  });
+
+  /* ── drawer ── */
+  let mode = null, cur = null, methods = [];
+  function openDrawer(){ $('drawer').classList.add('open'); $('scrim').classList.add('open'); $('drawer').setAttribute('aria-hidden','false'); setTimeout(() => $('dForm').querySelector('input:not([disabled]),textarea')?.focus(), 250); }
+  function closeDrawer(){ $('drawer').classList.remove('open'); $('scrim').classList.remove('open'); $('drawer').setAttribute('aria-hidden','true'); mode = cur = null; }
+  $('dClose').onclick = $('dCancel').onclick = $('scrim').onclick = closeDrawer;
+  document.addEventListener('keydown', e => {
+    if(e.key !== 'Escape') return;
+    if($('cf').classList.contains('open')) return closeConfirm();
+    if($('drawer').classList.contains('open')) closeDrawer();
+  });
+
+  const sentences = s => (String(s).trim().match(/[^.!?]+[.!?]+(\s|$)/g) || []).length + (/[^.!?\s]\s*$/.test(String(s).trim()) ? 1 : 0);
+  function descField(val){
+    return `<label class="f"><span>DESCRIPTION &middot; HOVER POPUP</span>
+      <textarea class="in" id="fDesc" maxlength="600" placeholder="3 to 4 short sentences: what the gear is, how it is used and what it catches.">${esc(val || '')}</textarea>
+      <div class="meter"><span class="help" id="fDescHint"></span><span class="help" id="fDescLen"></span></div></label>`;
+  }
+  function descMeter(){
+    const v = $('fDesc').value, n = v.trim() ? sentences(v) : 0, h = $('fDescHint');
+    $('fDescLen').textContent = v.length + ' / 600';
+    h.className = 'help' + (n && (n < 3 || n > 4) ? ' warn' : '');
+    h.textContent = !n ? 'Shown when someone hovers this item in the picker.' : n + ' sentence' + (n > 1 ? 's' : '') + (n < 3 || n > 4 ? ' · aim for 3 to 4' : '');
+  }
+  function toggle(id, on, title, sub){
+    return `<div class="sw"><div><b>${title}</b><small>${sub}</small></div><label class="tg"><input type="checkbox" id="${id}"${on ? ' checked' : ''}><i></i></label></div>`;
+  }
+
+  function openGear(x){
+    mode = 'gear'; cur = x || null;
+    methods = (x?.methods || []).filter(m => m && m !== ANY);
+    const gc = x?.group_code || (fGroup !== 'all' ? fGroup : groups[0]?.code || '');
+    $('dKind').textContent = 'GEAR TYPE';
+    $('dTitle').textContent = x ? (isAdmin ? 'Edit ' : '') + x.name : 'New gear';
+    $('dDelete').style.display = x ? '' : 'none';
+    $('dForm').innerHTML = `
+      <label class="f"><span>GROUP <em>*</em></span>
+        <select class="in" id="fGroup">${groups.map(g => `<option value="${esc(g.code)}"${g.code === gc ? ' selected' : ''}>${esc(g.code)} · ${esc(g.name)}</option>`).join('')}</select></label>
+      <div class="row3">
+        <label class="f"><span>CODE <em>*</em></span><input class="in mono" id="fCode" value="${esc(x?.code || (gc ? gc + '.' : ''))}" placeholder="09.32" maxlength="5"></label>
+        <label class="f"><span>ABBR. <em>*</em></span><input class="in mono" id="fAb" value="${esc(x?.abbreviation || '')}" placeholder="LLD" maxlength="6"></label>
+        <label class="f"><span>NAME <em>*</em></span><input class="in" id="fName" value="${esc(x?.name || '')}" placeholder="Drifting longlines" maxlength="120"></label>
+      </div>
+      <span class="help err" id="fErr" hidden></span>
+      ${descField(x?.description)}
+      <div class="f"><span>FISHING METHODS</span>
+        <div class="tags" id="fTags"></div>
+        <span class="help">"Not specified" is always offered. Type a method and press Enter.</span></div>
+      ${toggle('fOfficial', x ? x.is_official : false, 'FAO official code', 'Off for codes SmarTuna added itself.')}
+      ${toggle('fActive', x ? x.is_active : true, 'Active', 'Inactive gear stays on old records but is hidden in the picker.')}
+      <div class="prev"><span class="lbl">POPUP PREVIEW</span><div class="tipcard" id="fPrev"></div></div>
+      ${x ? `<span class="meta-line">Last updated ${esc(new Date(x.updated_at).toLocaleString())}</span>` : ''}`;
+    paintTags(); descMeter(); preview();
+    $('dForm').oninput = e => {
+      if(e.target.id === 'fCode' || e.target.id === 'fAb'){ e.target.classList.remove('bad'); $('fErr').hidden = true; }
+      if(e.target.id === 'fAb') e.target.value = e.target.value.toUpperCase();
+      if(e.target.id === 'fDesc') descMeter();
+      preview();
+    };
+    $('fGroup').onchange = () => {                       // keep the code prefix in step with the group
+      const c = $('fCode'), g = $('fGroup').value;
+      c.value = /^\d{2}\./.test(c.value) ? g + c.value.slice(2) : g + '.';
+      preview();
+    };
+    lockIfReadonly(); openDrawer();
+  }
+  function paintTags(){
+    $('fTags').innerHTML = `<span class="tag fixed">${ANY}</span>` +
+      methods.map((m,i) => `<span class="tag">${esc(m)}${isAdmin ? `<button type="button" data-rm="${i}" aria-label="Remove">${ICON(X_)}</button>` : ''}</span>`).join('') +
+      (isAdmin ? '<input id="fTagIn" placeholder="Add method" maxlength="60">' : '');
+    const inp = $('fTagIn'); if(!inp) return;
+    inp.onkeydown = e => {
+      if((e.key === 'Enter' || e.key === ',') && inp.value.trim()){
+        e.preventDefault(); const v = inp.value.trim().replace(/,$/, '');
+        if(v.toLowerCase() !== ANY.toLowerCase() && !methods.some(m => m.toLowerCase() === v.toLowerCase())) methods.push(v);
+        paintTags(); preview(); $('fTagIn').focus();
+      } else if(e.key === 'Backspace' && !inp.value && methods.length){ methods.pop(); paintTags(); preview(); $('fTagIn').focus(); }
+      else if(e.key === 'Enter') e.preventDefault();
+    };
+  }
+  const X_ = '<path d="M6 6l12 12M18 6L6 18"/>';
+  $('dForm').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if(b){ methods.splice(+b.dataset.rm, 1); paintTags(); preview(); } });
+  $('dForm').addEventListener('submit', e => e.preventDefault());
+
+  function preview(){
+    const p = $('fPrev'); if(!p) return;
+    if(mode === 'gear'){
+      const g = groups.find(g => g.code === $('fGroup').value), n = methods.length;
+      p.innerHTML = `<div class="th"><span class="c">${esc($('fCode').value || '00.0')}</span><span class="a">${esc($('fAb').value || 'ABBR')}</span></div>
+        <h4>${esc($('fName').value || 'Gear name')}</h4><p>${esc($('fDesc').value || 'No description yet.')}</p>
+        <div class="meta-line" style="margin-top:8px">${n ? n + ' fishing method' + (n > 1 ? 's' : '') : 'No fishing methods'} &middot; ${esc(g?.name || '')}</div>`;
+    } else {
+      const n = cur ? gears.filter(x => x.group_code === cur.code).length : 0;
+      p.innerHTML = `<div class="th"><span class="c">${esc($('fGCode').value || '00')}</span></div>
+        <h4>${esc($('fGName').value || 'Group name')}</h4><p>${esc($('fDesc').value || 'No description yet.')}</p>
+        <div class="meta-line" style="margin-top:8px">${n} gear type${n === 1 ? '' : 's'}</div>`;
+    }
+  }
+
+  function openGroup(g){
+    mode = 'group'; cur = g || null;
+    $('dKind').textContent = 'GEAR GROUP';
+    $('dTitle').textContent = g ? (isAdmin ? 'Edit ' : '') + g.name : 'New group';
+    $('dDelete').style.display = g ? '' : 'none';
+    const nextSort = (Math.max(0, ...groups.map(x => x.sort || 0)) + 10);
+    $('dForm').innerHTML = `
+      <div class="row3">
+        <label class="f"><span>CODE <em>*</em></span><input class="in mono" id="fGCode" value="${esc(g?.code || '')}" placeholder="12" maxlength="2"${g ? ' disabled title="Codes of existing groups cannot change"' : ''}></label>
+        <label class="f"><span>ORDER</span><input class="in mono" id="fGSort" type="number" value="${g ? g.sort : nextSort}"></label>
+        <label class="f"><span>NAME <em>*</em></span><input class="in" id="fGName" value="${esc(g?.name || '')}" placeholder="Group name" maxlength="80"></label>
+      </div>
+      <span class="help err" id="fErr" hidden></span>
+      ${descField(g?.description)}
+      ${toggle('fActive', g ? g.is_active : true, 'Active', 'Inactive groups and their gear are hidden in the picker.')}
+      <div class="prev"><span class="lbl">POPUP PREVIEW</span><div class="tipcard" id="fPrev"></div></div>`;
+    descMeter(); preview();
+    $('dForm').oninput = e => { if(e.target.id === 'fDesc') descMeter(); if(e.target.id === 'fGCode'){ e.target.classList.remove('bad'); $('fErr').hidden = true; } preview(); };
+    lockIfReadonly(); openDrawer();
+  }
+  function lockIfReadonly(){
+    $('dCancel').textContent = isAdmin ? 'Cancel' : 'Close';
+    if(isAdmin) return;
+    $('dForm').querySelectorAll('input,select,textarea').forEach(el => el.disabled = true);
+  }
+  function fail(msg, fieldId){
+    const e = $('fErr'); e.textContent = msg; e.hidden = false;
+    if(fieldId){ $(fieldId).classList.add('bad'); $(fieldId).focus(); }
+  }
+
+  $('newGear').onclick = () => openGear(null);
+  $('newGroup').onclick = $('railAdd').onclick = () => openGroup(null);
+
+  $('dSave').onclick = async () => {
+    const btn = $('dSave'); if(btn.disabled) return;
+    let res;
+    if(mode === 'gear'){
+      const rec = {
+        group_code: $('fGroup').value, code: $('fCode').value.trim(), abbreviation: $('fAb').value.trim().toUpperCase(),
+        name: $('fName').value.trim(), description: $('fDesc').value.trim() || null,
+        methods: [ANY, ...methods], is_official: $('fOfficial').checked, is_active: $('fActive').checked };
+      if(!/^\d{2}\.\d{1,2}$/.test(rec.code)) return fail('Code must look like 09.32 (group, dot, 1 or 2 digits).', 'fCode');
+      if(rec.code.slice(0,2) !== rec.group_code) return fail('The code must start with the group code ' + rec.group_code + '.', 'fCode');
+      if(!/^[A-Z]{1,6}$/.test(rec.abbreviation)) return fail('Abbreviation must be 1 to 6 letters.', 'fAb');
+      if(!rec.name) return fail('Give the gear a name.', 'fName');
+      if(gears.some(x => x.code === rec.code && x.id !== cur?.id)) return fail('Code ' + rec.code + ' is already used.', 'fCode');
+      if(gears.some(x => x.abbreviation.toUpperCase() === rec.abbreviation && x.id !== cur?.id)) return fail('Abbreviation ' + rec.abbreviation + ' is already used.', 'fAb');
+      btn.disabled = true;
+      res = cur ? await S.from('gear_types').update(rec).eq('id', cur.id).select().single()
+                : await S.from('gear_types').insert(rec).select().single();
+    } else {
+      const rec = { name: $('fGName').value.trim(), sort: parseInt($('fGSort').value, 10) || 0,
+                    description: $('fDesc').value.trim() || null, is_active: $('fActive').checked };
+      if(!cur){
+        rec.code = $('fGCode').value.trim();
+        if(!/^\d{2}$/.test(rec.code)) return fail('Group code must be 2 digits, for example 12.', 'fGCode');
+        if(groups.some(g => g.code === rec.code)) return fail('Group ' + rec.code + ' already exists.', 'fGCode');
+      }
+      if(!rec.name) return fail('Give the group a name.', 'fGName');
+      btn.disabled = true;
+      res = cur ? await S.from('gear_groups').update(rec).eq('code', cur.code).select().single()
+                : await S.from('gear_groups').insert(rec).select().single();
+    }
+    btn.disabled = false;
+    if(res.error) return fail(friendly(res.error));
+    if(!res.data) return fail('Nothing was saved. Only admins can change the gear list.');
+    toast((mode === 'gear' ? res.data.code + ' ' : 'Group ' + res.data.code + ' ') + (cur ? 'saved' : 'added'));
+    if(mode === 'group' && !cur) fGroup = res.data.code;
+    closeDrawer(); await load();
+  };
+
+  /* ── delete ── */
+  let pending = null;
+  function askDelete(kind, x){
+    if(!x) return;
+    if(kind === 'group'){
+      const n = gears.filter(g => g.group_code === x.code).length;
+      if(n){ toast(`Group ${x.code} still has ${n} gear type${n > 1 ? 's' : ''}. Delete or move them first, or set the group inactive.`, true); return; }
+    }
+    pending = { kind, x };
+    $('cfTitle').textContent = kind === 'gear' ? `Delete ${x.code} ${x.name}?` : `Delete group ${x.code} ${x.name}?`;
+    $('cfText').textContent = kind === 'gear'
+      ? 'It disappears from the picker. Records already saved with this code keep the code as text. To hide it but keep it, set it inactive instead.'
+      : 'The group has no gear types, so it can be removed safely.';
+    $('cf').classList.add('open'); setTimeout(() => $('cfNo').focus(), 50);
+  }
+  function closeConfirm(){ $('cf').classList.remove('open'); pending = null; }
+  $('cfNo').onclick = closeConfirm;
+  $('cf').onclick = e => { if(e.target === $('cf')) closeConfirm(); };
+  $('dDelete').onclick = () => askDelete(mode, cur);
+  $('cfYes').onclick = async () => {
+    if(!pending) return;
+    const { kind, x } = pending, b = $('cfYes'); b.disabled = true;
+    const res = kind === 'gear'
+      ? await S.from('gear_types').delete().eq('id', x.id).select()
+      : await S.from('gear_groups').delete().eq('code', x.code).select();
+    b.disabled = false; closeConfirm();
+    if(res.error) return toast(friendly(res.error), true);
+    if(!res.data?.length) return toast('Nothing was deleted. Only admins can change the gear list.', true);
+    toast((kind === 'gear' ? x.code : 'Group ' + x.code) + ' deleted');
+    if(kind === 'group' && fGroup === x.code) fGroup = 'all';
+    closeDrawer(); await load();
+  };
+
+  document.body.classList.add('readonly');
+  loadRole().finally(load);
+})();
+
+</script>
+<script src="notifications.js"></script>
+
+<script src="module-loader.js"></script>
+<script>
+if (typeof window.launchModule !== 'function') { window.launchModule = function(url){ window.location.href = url; }; }
+</script>
+</body>
+</html>

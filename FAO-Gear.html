@@ -236,6 +236,24 @@
   .note{display:flex;gap:10px;align-items:flex-start;margin-top:16px;padding:10px 12px;border:1px solid var(--med-line);background:var(--med-bg);border-radius:12px;font-size:12px;font-weight:300;color:#7a5512}
   .note svg{flex:none;margin-top:2px}
 
+  .ph-r{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .src{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;color:var(--muted);padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--white)}
+  .src i{width:6px;height:6px;border-radius:50%;background:var(--faint)}
+  .src.live i{background:#1f9d6b} .src.fb i{background:#d9922b}
+
+  /* hover popup: follows the hovered row, never pinned */
+  .gp-tip{position:fixed;z-index:200;width:290px;background:var(--white);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(16,24,40,.14);padding:14px 16px;pointer-events:none;
+    opacity:0;transform:translateX(-4px);transition:opacity .14s,transform .14s var(--ease)}
+  .gp-tip.left{transform:translateX(4px)}
+  .gp-tip.show{opacity:1;transform:none}
+  .gp-tip .th{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .gp-tip .th .c{font-family:var(--mono);font-size:11px;color:var(--accent);background:var(--low-bg);border:1px solid var(--low-line);border-radius:999px;padding:1px 8px}
+  .gp-tip .th .a{font-family:var(--mono);font-size:10.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 7px}
+  .gp-tip h4{margin:0 0 6px;font-size:13.5px;font-weight:400}
+  .gp-tip p{margin:0;font-size:12.5px;line-height:1.55;color:var(--muted);font-weight:300}
+  .gp-tip .tf{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+  @media (hover:none){ .gp-tip{display:none} }
+
   @media (max-width:900px){ .grid{grid-template-columns:1fr} }
 
 </style>
@@ -329,7 +347,12 @@
     <h1>Fishing gear classification</h1>
     <p>FAO International Standard Statistical Classification of Fishing Gear.</p>
   </div>
-  <span class="ver">ISSCFG rev.1 &middot; 2016</span>
+  <div class="ph-r">
+    <span class="src" id="src"><i></i>Loading list</span>
+    <span class="ver">ISSCFG rev.1 &middot; 2016</span>
+    <a class="btn" href="fishing-gears.html">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/><path d="M18 14v6M15 17h6"/></svg>Manage list</a>
+  </div>
 </div></div>
 
 <main><div class="wrap grid">
@@ -364,7 +387,7 @@
 
     <div class="note">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
-      <span>Codes follow ISSCFG rev.1. Check them against the official FAO list before this goes live. The fishing methods are SmarTuna's own qualifiers, not part of ISSCFG.</span>
+      <span>Hover a group or gear to read what it covers. The list comes from Fishing gear master; fishing methods are SmarTuna's own qualifiers, not part of ISSCFG.</span>
     </div>
   </section>
 
@@ -398,83 +421,10 @@
 })();
 </script>
 <script>
-
-const ANY = 'Not specified';
-const ISSCFG = [
- { code:'01', name:'Surrounding nets', gears:[
-   { code:'01.1', ab:'PS',  name:'Purse seines', methods:[ANY,'FAD-associated set','Free-school set','Log-associated set','Other associated set'] },
-   { code:'01.2', ab:'LA',  name:'Surrounding nets without purse lines', methods:[ANY] },
-   { code:'01.9', ab:'SUX', name:'Surrounding nets (nei)', methods:[ANY] } ]},
- { code:'02', name:'Seine nets', gears:[
-   { code:'02.1', ab:'SB',  name:'Beach seines', methods:[ANY] },
-   { code:'02.2', ab:'SV',  name:'Boat seines', methods:[ANY] },
-   { code:'02.9', ab:'SX',  name:'Seine nets (nei)', methods:[ANY] } ]},
- { code:'03', name:'Trawls', gears:[
-   { code:'03.11', ab:'TBB', name:'Beam trawls', methods:[ANY] },
-   { code:'03.12', ab:'OTB', name:'Single boat bottom otter trawls', methods:[ANY] },
-   { code:'03.13', ab:'OTT', name:'Twin bottom otter trawls', methods:[ANY] },
-   { code:'03.14', ab:'OTP', name:'Multiple bottom otter trawls', methods:[ANY] },
-   { code:'03.15', ab:'PTB', name:'Bottom pair trawls', methods:[ANY] },
-   { code:'03.19', ab:'TB',  name:'Bottom trawls (nei)', methods:[ANY] },
-   { code:'03.21', ab:'OTM', name:'Single boat midwater otter trawls', methods:[ANY] },
-   { code:'03.22', ab:'PTM', name:'Midwater pair trawls', methods:[ANY] },
-   { code:'03.29', ab:'TM',  name:'Midwater trawls (nei)', methods:[ANY] },
-   { code:'03.3',  ab:'TSP', name:'Semipelagic trawls', methods:[ANY] },
-   { code:'03.9',  ab:'TX',  name:'Trawls (nei)', methods:[ANY] } ]},
- { code:'04', name:'Dredges', gears:[
-   { code:'04.1', ab:'DRB', name:'Towed dredges', methods:[ANY] },
-   { code:'04.2', ab:'DRH', name:'Hand dredges', methods:[ANY] },
-   { code:'04.3', ab:'HMD', name:'Mechanized dredges', methods:[ANY] },
-   { code:'04.9', ab:'DRX', name:'Dredges (nei)', methods:[ANY] } ]},
- { code:'05', name:'Lift nets', gears:[
-   { code:'05.1', ab:'LNP', name:'Portable lift nets', methods:[ANY] },
-   { code:'05.2', ab:'LNB', name:'Boat-operated lift nets', methods:[ANY] },
-   { code:'05.3', ab:'LNS', name:'Shore-operated stationary lift nets', methods:[ANY] },
-   { code:'05.9', ab:'LN',  name:'Lift nets (nei)', methods:[ANY] } ]},
- { code:'06', name:'Falling gear', gears:[
-   { code:'06.1', ab:'FCN', name:'Cast nets', methods:[ANY] },
-   { code:'06.2', ab:'FCO', name:'Cover pots / Lantern nets', methods:[ANY] },
-   { code:'06.9', ab:'FG',  name:'Falling gear (nei)', methods:[ANY] } ]},
- { code:'07', name:'Gillnets and entangling nets', gears:[
-   { code:'07.1', ab:'GNS', name:'Set gillnets (anchored)', methods:[ANY] },
-   { code:'07.2', ab:'GND', name:'Drift gillnets', methods:[ANY] },
-   { code:'07.3', ab:'GNC', name:'Encircling gillnets', methods:[ANY] },
-   { code:'07.4', ab:'GNF', name:'Fixed gillnets (on stakes)', methods:[ANY] },
-   { code:'07.5', ab:'GTR', name:'Trammel nets', methods:[ANY] },
-   { code:'07.6', ab:'GTN', name:'Combined gillnets-trammel nets', methods:[ANY] },
-   { code:'07.9', ab:'GEN', name:'Gillnets and entangling nets (nei)', methods:[ANY] } ]},
- { code:'08', name:'Traps', gears:[
-   { code:'08.1', ab:'FPN', name:'Stationary uncovered pound nets', methods:[ANY] },
-   { code:'08.2', ab:'FPO', name:'Pots', methods:[ANY] },
-   { code:'08.3', ab:'FYK', name:'Fyke nets', methods:[ANY] },
-   { code:'08.4', ab:'FSN', name:'Stow nets', methods:[ANY] },
-   { code:'08.5', ab:'FWR', name:'Barriers, fences, weirs, etc.', methods:[ANY] },
-   { code:'08.6', ab:'FAR', name:'Aerial traps', methods:[ANY] },
-   { code:'08.9', ab:'FIX', name:'Traps (nei)', methods:[ANY] } ]},
- { code:'09', name:'Hooks and lines', gears:[
-   { code:'09.1',  ab:'LHP', name:'Handlines and hand-operated pole-and-lines', methods:[ANY,'Pole-and-line, live bait','Pole-and-line, FAD-associated','Handline'] },
-   { code:'09.2',  ab:'LHM', name:'Mechanized lines and pole-and-lines', methods:[ANY,'Pole-and-line, live bait','Pole-and-line, FAD-associated'] },
-   { code:'09.31', ab:'LLS', name:'Set longlines', methods:[ANY] },
-   { code:'09.32', ab:'LLD', name:'Drifting longlines', methods:[ANY,'Deep-set','Shallow-set'] },
-   { code:'09.39', ab:'LL',  name:'Longlines (nei)', methods:[ANY] },
-   { code:'09.4',  ab:'LVT', name:'Vertical lines', methods:[ANY] },
-   { code:'09.5',  ab:'LTL', name:'Trolling lines', methods:[ANY] },
-   { code:'09.9',  ab:'LX',  name:'Hooks and lines (nei)', methods:[ANY] } ]},
- { code:'10', name:'Miscellaneous gear', gears:[
-   { code:'10.1', ab:'HAR', name:'Harpoons', methods:[ANY] },
-   { code:'10.2', ab:'MHI', name:'Hand implements (tongs, rakes, spears)', methods:[ANY] },
-   { code:'10.3', ab:'MPM', name:'Pumps', methods:[ANY] },
-   { code:'10.4', ab:'MEL', name:'Electric fishing', methods:[ANY] },
-   { code:'10.5', ab:'MPN', name:'Pushnets', methods:[ANY] },
-   { code:'10.6', ab:'MSP', name:'Scoopnets', methods:[ANY] },
-   { code:'10.7', ab:'MDR', name:'Drive-in nets', methods:[ANY] },
-   { code:'10.8', ab:'MDV', name:'Diving', methods:[ANY] },
-   { code:'10.9', ab:'MIS', name:'Gear (nei)', methods:[ANY] } ]},
- { code:'11', name:'Recreational fishing gear', gears:[
-   { code:'11.0', ab:'RG',  name:'Recreational fishing gear', methods:[ANY] } ]},
- { code:'99', name:'Gear not known', gears:[
-   { code:'99.0', ab:'NK',  name:'Gear not known', methods:[ANY] } ]}
-];
+const ANY = "Not specified";
+/* Built-in copy of ISSCFG rev.1, used only when smartuna.gear_types cannot be read. */
+const ISSCFG_FALLBACK = [{"code": "01", "name": "Surrounding nets", "desc": "Nets that catch fish by surrounding them from the sides and underneath. They are set around a school, then closed to stop the fish escaping. Purse seines are the main gear in industrial tuna fishing. Most are worked from one vessel, sometimes helped by a skiff.", "gears": [{"code": "01.1", "ab": "PS", "name": "Purse seines", "desc": "A long net set in a circle around a school, then closed at the bottom by pulling a purse line. It is the main gear for skipjack and yellowfin in industrial fleets. Sets can be made on free schools or on schools gathered under floating objects (FADs).", "methods": ["Not specified", "FAD-associated set", "Free-school set", "Log-associated set", "Other associated set"]}, {"code": "01.2", "ab": "LA", "name": "Surrounding nets without purse lines", "desc": "A surrounding net with no purse line, often called a lampara net. The lead line is hauled faster than the floats so the net forms a scoop. It is used mainly for small pelagic fish near the coast.", "methods": ["Not specified"]}, {"code": "01.9", "ab": "SUX", "name": "Surrounding nets (nei)", "desc": "Surrounding nets that are not identified more precisely. Use when it is known that a surrounding net was used, but not which type. 'nei' means not elsewhere included.", "methods": ["Not specified"]}]}, {"code": "02", "name": "Seine nets", "desc": "Long nets with wings and often a bag, hauled with ropes to herd fish into the net. They are worked from a beach or from a boat. Unlike purse seines, they have no purse line to close the bottom.", "gears": [{"code": "02.1", "ab": "SB", "name": "Beach seines", "desc": "A seine set from a small boat in a half circle and hauled back to the beach by people on shore. It catches fish living in shallow water near the coast. It is common in small-scale fisheries.", "methods": ["Not specified"]}, {"code": "02.2", "ab": "SV", "name": "Boat seines", "desc": "A seine set and hauled from a boat, with ropes used to herd fish towards the net. Danish and Scottish seines are well-known examples. It is used mostly for fish living near the bottom.", "methods": ["Not specified"]}, {"code": "02.9", "ab": "SX", "name": "Seine nets (nei)", "desc": "Seine nets that are not identified more precisely. Use when a seine was used but its type is not known. 'nei' means not elsewhere included.", "methods": ["Not specified"]}]}, {"code": "03", "name": "Trawls", "desc": "Cone-shaped nets towed through the water by one or two boats. They work on the seabed (bottom trawls), in open water (midwater trawls) or close to the bottom. Otter boards or a beam keep the mouth of the net open.", "gears": [{"code": "03.11", "ab": "TBB", "name": "Beam trawls", "desc": "A trawl held open by a rigid beam across its mouth, towed over the seabed. It is widely used for flatfish and shrimp. Chains in front of the net disturb fish out of the sediment.", "methods": ["Not specified"]}, {"code": "03.12", "ab": "OTB", "name": "Single boat bottom otter trawls", "desc": "A bottom trawl towed by one vessel, with otter boards spreading the net sideways. It is the most common bottom trawl worldwide. It targets fish and shellfish living on or near the seabed.", "methods": ["Not specified"]}, {"code": "03.13", "ab": "OTT", "name": "Twin bottom otter trawls", "desc": "Two bottom trawls towed side by side by one vessel. It covers a wider strip of seabed than a single trawl. It is used mostly for shrimp and Nephrops.", "methods": ["Not specified"]}, {"code": "03.14", "ab": "OTP", "name": "Multiple bottom otter trawls", "desc": "Three or more bottom trawls towed together by one vessel. It sweeps an even wider area for the same towing effort. It is used mainly in shrimp fisheries.", "methods": ["Not specified"]}, {"code": "03.15", "ab": "PTB", "name": "Bottom pair trawls", "desc": "A bottom trawl towed by two vessels, each pulling one side of the net. Distance between the boats keeps the mouth open, so no otter boards are needed. It allows a larger net than a single boat could tow.", "methods": ["Not specified"]}, {"code": "03.19", "ab": "TB", "name": "Bottom trawls (nei)", "desc": "Bottom trawls that are not identified more precisely. Use when a bottom trawl was used but its type is not known. 'nei' means not elsewhere included.", "methods": ["Not specified"]}, {"code": "03.21", "ab": "OTM", "name": "Single boat midwater otter trawls", "desc": "A trawl towed by one vessel through open water, above the seabed. Otter boards keep the net open and its depth is adjusted to the fish. It targets schooling pelagic species.", "methods": ["Not specified"]}, {"code": "03.22", "ab": "PTM", "name": "Midwater pair trawls", "desc": "A midwater trawl towed by two vessels. The space between the boats opens the net horizontally. It is used for pelagic fish such as herring, mackerel and sometimes tuna.", "methods": ["Not specified"]}, {"code": "03.29", "ab": "TM", "name": "Midwater trawls (nei)", "desc": "Midwater trawls that are not identified more precisely. Use when a midwater trawl was used but its type is not known. 'nei' means not elsewhere included.", "methods": ["Not specified"]}, {"code": "03.3", "ab": "TSP", "name": "Semipelagic trawls", "desc": "A trawl towed close to the seabed, with the doors or net only touching it lightly. It catches fish that live just above the bottom. It sits between bottom and midwater trawling.", "methods": ["Not specified"]}, {"code": "03.9", "ab": "TX", "name": "Trawls (nei)", "desc": "Trawls that are not identified more precisely. Use when it is known a trawl was used but not whether bottom, midwater or semipelagic. 'nei' means not elsewhere included.", "methods": ["Not specified"]}]}, {"code": "04", "name": "Dredges", "desc": "Rigid frames with a bag or basket, dragged over the seabed. They are used mainly for shellfish such as scallops, clams and oysters. They are towed by a vessel, worked by hand, or helped by water jets.", "gears": [{"code": "04.1", "ab": "DRB", "name": "Towed dredges", "desc": "A metal frame with a bag of rings or netting, towed over the seabed by a vessel. It is used mainly for scallops, clams and oysters. Teeth on the frame dig shellfish out of the sediment.", "methods": ["Not specified"]}, {"code": "04.2", "ab": "DRH", "name": "Hand dredges", "desc": "A small dredge pulled by hand or from a small boat, often in shallow water. It is used in small-scale shellfish fisheries. Catches are small and the gear is simple.", "methods": ["Not specified"]}, {"code": "04.3", "ab": "HMD", "name": "Mechanized dredges", "desc": "A dredge that uses water jets or suction to lift shellfish from the sediment. It is used mainly for clams and cockles buried in sand. Pumps on board the vessel power the gear.", "methods": ["Not specified"]}, {"code": "04.9", "ab": "DRX", "name": "Dredges (nei)", "desc": "Dredges that are not identified more precisely. Use when a dredge was used but its type is not known. 'nei' means not elsewhere included.", "methods": ["Not specified"]}]}, {"code": "05", "name": "Lift nets", "desc": "Horizontal nets lowered into the water and lifted out once fish have gathered over them. Lights or bait are often used to attract the catch. They can be hand-held, worked from a boat, or fixed on the shore.", "gears": [{"code": "05.1", "ab": "LNP", "name": "Portable lift nets", "desc": "A small lift net that one or two people can carry and handle. It is lowered into the water and lifted when fish or crabs are above it. It is used along shores, piers and rivers.", "methods": ["Not specified"]}, {"code": "05.2", "ab": "LNB", "name": "Boat-operated lift nets", "desc": "A large lift net worked from one or more boats, often with lights to attract fish at night. Stick-held dip nets and bagan rafts are common examples. It catches small pelagic fish and squid.", "methods": ["Not specified"]}, {"code": "05.3", "ab": "LNS", "name": "Shore-operated stationary lift nets", "desc": "A lift net fixed on the shore or on stakes, raised and lowered with a frame or pulley. Chinese fishing nets are a well-known example. It is used in estuaries and lagoons.", "methods": ["Not specified"]}, {"code": "05.9", "ab": "LN", "name": "Lift nets (nei)", "desc": "Lift nets that are not identified more precisely. Use when a lift net was used but its type is not known. 'nei' means not elsewhere included.", "methods": ["Not specified"]}]}, {"code": "06", "name": "Falling gear", "desc": "Gear that drops onto fish from above and traps them underneath. Cast nets thrown by hand are the most common type. It is mostly used in shallow water and small-scale fisheries.", "gears": [{"code": "06.1", "ab": "FCN", "name": "Cast nets", "desc": "A round net with weights on its edge, thrown by hand so it opens and falls over the fish. The edge is then pulled together to trap the catch. It is used in shallow water from the shore or small boats.", "methods": ["Not specified"]}, {"code": "06.2", "ab": "FCO", "name": "Cover pots / Lantern nets", "desc": "A basket or frame pushed down over fish in shallow water. The fisher then takes the fish out through an opening at the top. It is a traditional small-scale gear.", "methods": ["Not specified"]}, {"code": "06.9", "ab": "FG", "name": "Falling gear (nei)", "desc": "Falling gear that is not identified more precisely. Use when a falling gear was used but its type is not known. 'nei' means not elsewhere included.", "methods": ["Not specified"]}]}, {"code": "07", "name": "Gillnets and entangling nets", "desc": "Walls of netting that catch fish by the gills or tangle them in the mesh. They are anchored to the bottom, left to drift, or set around a school. Mesh size largely decides which fish are caught.", "gears": [{"code": "07.1", "ab": "GNS", "name": "Set gillnets (anchored)", "desc": "A gillnet anchored to the seabed so it stays in one place. Fish swimming into it get caught by the gills. It is used for many demersal species.", "methods": ["Not specified"]}, {"code": "07.2", "ab": "GND", "name": "Drift gillnets", "desc": "A gillnet left to drift with the current, at the surface or below it. It has been used for tuna and other pelagic fish. Large-scale drift nets are banned on the high seas by the UN.", "methods": ["Not specified"]}, {"code": "07.3", "ab": "GNC", "name": "Encircling gillnets", "desc": "A gillnet set around a school of fish. The fish get caught in the mesh as they try to escape. It is used mainly for small pelagic species.", "methods": ["Not specified"]}, {"code": "07.4", "ab": "GNF", "name": "Fixed gillnets (on stakes)", "desc": "A gillnet held in place by stakes, usually in shallow or tidal water. Fish are caught as the tide moves them along. It is common in estuaries and coastal flats.", "methods": ["Not specified"]}, {"code": "07.5", "ab": "GTR", "name": "Trammel nets", "desc": "A net made of three layers, a fine inner net between two coarser ones. Fish push the inner net through the outer mesh and become trapped in a pocket. It catches a wide range of sizes.", "methods": ["Not specified"]}, {"code": "07.6", "ab": "GTN", "name": "Combined gillnets-trammel nets", "desc": "A gillnet with a trammel net attached along its bottom. It catches fish swimming near the seabed and higher up at the same time. It is used in mixed coastal fisheries.", "methods": ["Not specified"]}, {"code": "07.9", "ab": "GEN", "name": "Gillnets and entangling nets (nei)", "desc": "Gillnets or entangling nets that are not identified more precisely. Use when the exact type is not known. 'nei' means not elsewhere included.", "methods": ["Not specified"]}]}, {"code": "08", "name": "Traps", "desc": "Fixed or movable structures that fish enter and cannot easily leave. They range from large pound nets and weirs to small baited pots. Most are left in place and checked at intervals.", "gears": [{"code": "08.1", "ab": "FPN", "name": "Stationary uncovered pound nets", "desc": "A large fixed net trap with a leader net that guides fish into an open enclosure. The catch is collected by lifting the enclosure. Traditional tuna traps (almadrabas) work on this idea.", "methods": ["Not specified"]}, {"code": "08.2", "ab": "FPO", "name": "Pots", "desc": "Small cages or baskets, usually baited, that animals enter but cannot easily leave. They are set on the seabed alone or in strings. They catch crabs, lobsters, octopus and some fish.", "methods": ["Not specified"]}, {"code": "08.3", "ab": "FYK", "name": "Fyke nets", "desc": "A bag net held open by hoops, with funnels inside and wings to guide fish in. It is set on the bottom in shallow water. It is used for eels and other fish in rivers and coastal areas.", "methods": ["Not specified"]}, {"code": "08.4", "ab": "FSN", "name": "Stow nets", "desc": "A bag net held in place against the current, from an anchored boat or stakes. The current pushes fish and shrimp into the net. It is used in rivers and tidal channels.", "methods": ["Not specified"]}, {"code": "08.5", "ab": "FWR", "name": "Barriers, fences, weirs, etc.", "desc": "Fixed structures of stakes, stones or netting that lead fish into a trap area. They are often built in tidal zones and rivers. They are among the oldest fishing methods.", "methods": ["Not specified"]}, {"code": "08.6", "ab": "FAR", "name": "Aerial traps", "desc": "Traps that catch fish jumping out of the water, such as rafts or nets above the surface. They are used for species like mullet that leap when disturbed. It is a small-scale, local gear.", "methods": ["Not specified"]}, {"code": "08.9", "ab": "FIX", "name": "Traps (nei)", "desc": "Traps that are not identified more precisely. Use when a trap was used but its type is not known. 'nei' means not elsewhere included.", "methods": ["Not specified"]}]}, {"code": "09", "name": "Hooks and lines", "desc": "Fish are caught by biting a baited hook or a lure. This group includes handlines, pole-and-line, longlines and trolling lines. Pole-and-line and longline are key gears for tuna.", "gears": [{"code": "09.1", "ab": "LHP", "name": "Handlines and hand-operated pole-and-lines", "desc": "Lines and poles worked by hand, each carrying one or a few hooks. Pole-and-line tuna fishing uses live bait to bring schools to the surface. It is selective and catches fish one by one.", "methods": ["Not specified", "Pole-and-line, live bait", "Pole-and-line, FAD-associated", "Handline"]}, {"code": "09.2", "ab": "LHM", "name": "Mechanized lines and pole-and-lines", "desc": "Lines and poles worked by machines such as reels or automatic jigging systems. It is used for squid jigging and some pole-and-line tuna fishing. It catches more fish for the same crew.", "methods": ["Not specified", "Pole-and-line, live bait", "Pole-and-line, FAD-associated"]}, {"code": "09.31", "ab": "LLS", "name": "Set longlines", "desc": "A main line with many baited hooks, anchored on or near the seabed. It is used for demersal fish such as cod, hake and toothfish. Lines can be several kilometres long.", "methods": ["Not specified"]}, {"code": "09.32", "ab": "LLD", "name": "Drifting longlines", "desc": "A long main line with thousands of baited hooks, left to drift near the surface or deeper. It targets tuna, swordfish and other large pelagic fish. Deep sets target bigeye tuna, shallow sets target swordfish.", "methods": ["Not specified", "Deep-set", "Shallow-set"]}, {"code": "09.39", "ab": "LL", "name": "Longlines (nei)", "desc": "Longlines that are not identified more precisely. Use when it is not known whether the longline was set or drifting. 'nei' means not elsewhere included.", "methods": ["Not specified"]}, {"code": "09.4", "ab": "LVT", "name": "Vertical lines", "desc": "Lines hanging straight down from a boat or float, with hooks at different depths. It is used for fish staying at a certain depth, for example near reefs or FADs. Small-scale tuna fisheries also use it.", "methods": ["Not specified"]}, {"code": "09.5", "ab": "LTL", "name": "Trolling lines", "desc": "Lines with lures or baited hooks towed behind a moving boat. It catches tuna, mackerel and other fast surface swimmers. It is common in both small-scale and sport fishing.", "methods": ["Not specified"]}, {"code": "09.9", "ab": "LX", "name": "Hooks and lines (nei)", "desc": "Hooks and lines that are not identified more precisely. Use when a hook-and-line gear was used but its type is not known. 'nei' means not elsewhere included.", "methods": ["Not specified"]}]}, {"code": "10", "name": "Miscellaneous gear", "desc": "Gear that does not fit the other groups. It covers harpoons, hand tools, pumps, electric fishing, pushnets, scoopnets and diving. Most of it is used in small-scale fisheries.", "gears": [{"code": "10.1", "ab": "HAR", "name": "Harpoons", "desc": "A spear thrown or fired at a single fish or marine animal. It is used for large species such as swordfish and some tunas. It is very selective.", "methods": ["Not specified"]}, {"code": "10.2", "ab": "MHI", "name": "Hand implements (tongs, rakes, spears)", "desc": "Simple tools used by hand, such as tongs, rakes, hooks and spears. They are used to collect shellfish, sea cucumbers and similar animals. It is mostly a small-scale activity.", "methods": ["Not specified"]}, {"code": "10.3", "ab": "MPM", "name": "Pumps", "desc": "Pumps that suck fish or shellfish out of the water or sediment. They can be used alone or together with other gear. Some fisheries pump catch directly from the net to the vessel.", "methods": ["Not specified"]}, {"code": "10.4", "ab": "MEL", "name": "Electric fishing", "desc": "An electric field stuns or guides fish so they can be caught. It is used mainly in fresh water and for scientific surveys. Many countries restrict it at sea.", "methods": ["Not specified"]}, {"code": "10.5", "ab": "MPN", "name": "Pushnets", "desc": "A net on a frame pushed forward by a person or a boat in shallow water. It catches shrimp and small fish. It is a simple, small-scale gear.", "methods": ["Not specified"]}, {"code": "10.6", "ab": "MSP", "name": "Scoopnets", "desc": "A net on a handle or frame used to scoop fish out of the water. It is also used to take fish out of other gear, such as a purse seine. It is a simple hand-held gear.", "methods": ["Not specified"]}, {"code": "10.7", "ab": "MDR", "name": "Drive-in nets", "desc": "Fish are frightened and driven into a net by noise, divers or boats. It is used around reefs and in shallow water. Groups of fishers often work it together.", "methods": ["Not specified"]}, {"code": "10.8", "ab": "MDV", "name": "Diving", "desc": "Divers collect the catch by hand or with simple tools. It is used for shellfish, sea cucumbers, sponges and lobsters. It may be done free diving or with breathing equipment.", "methods": ["Not specified"]}, {"code": "10.9", "ab": "MIS", "name": "Gear (nei)", "desc": "Gear that does not fit any listed category and is not identified more precisely. Use only when no other code applies. 'nei' means not elsewhere included.", "methods": ["Not specified"]}]}, {"code": "11", "name": "Recreational fishing gear", "desc": "Gear used for leisure or sport fishing rather than commercial catch. It is recorded as one group when the exact gear is not reported. Catches are usually small but can matter for some species.", "gears": [{"code": "11.0", "ab": "RG", "name": "Recreational fishing gear", "desc": "Any gear used for recreational or sport fishing. Use when the catch comes from leisure fishing rather than a commercial operation. The exact gear does not need to be recorded.", "methods": ["Not specified"]}]}, {"code": "99", "name": "Gear not known", "desc": "Use when the gear that caught the fish is not recorded. It keeps the record complete without guessing. Replace it with the real gear once the information is available.", "gears": [{"code": "99.0", "ab": "NK", "name": "Gear not known", "desc": "The gear used is not known or was not recorded. Use it rather than guessing a gear. Update the record once the real gear is known.", "methods": ["Not specified"]}]}];
+let ISSCFG = ISSCFG_FALLBACK;
 
 (function(){
   const $ = id => document.getElementById(id);
@@ -495,7 +445,7 @@ const ISSCFG = [
     q.value = ''; render(); setTimeout(()=>q.focus(), 0);
   }
   function close(focus){
-    gp.classList.remove('open'); trig.setAttribute('aria-expanded','false');
+    gp.classList.remove('open'); trig.setAttribute('aria-expanded','false'); hideTip();
     if(focus) trig.focus();
   }
   trig.addEventListener('click', () => gp.classList.contains('open') ? close() : open());
@@ -517,12 +467,12 @@ const ISSCFG = [
     return esc(text.slice(0,i)) + '<mark>' + esc(text.slice(i, i+term.length)) + '</mark>' + esc(text.slice(i+term.length));
   }
   function row(html, onPick, opts={}){
-    rows.push({ onPick, drill:!!opts.drill });
+    rows.push({ onPick, drill:!!opts.drill, tip:opts.tip || null });
     const i = rows.length - 1;
     return `<div class="gp-it${opts.sel?' sel':''}" role="option" data-i="${i}"${opts.sel?' aria-selected="true"':''}>${html}${opts.drill?GO:(opts.sel?TICK:'')}</div>`;
   }
   function render(dir){
-    rows = []; act = -1;
+    rows = []; act = -1; hideTip();
     const term = q.value.trim().toLowerCase();
     const crumb = $('gpCrumb');
     crumb.hidden = !!term || view.level === 1;
@@ -535,12 +485,12 @@ const ISSCFG = [
     else if(view.level === 1){
       html = ISSCFG.map((c,ci) => row(
         `<span class="code">${c.code}</span><span class="nm">${esc(c.name)}</span><span class="cnt2">${c.gears.length}</span>`,
-        () => go(2, ci, null, 'l'), { drill:true, sel: sel && sel.ci === ci })).join('');
+        () => go(2, ci, null, 'l'), { drill:true, sel: sel && sel.ci === ci, tip:[ci] })).join('');
     } else if(view.level === 2){
       html = ISSCFG[view.ci].gears.map((g,gi) => row(
         `<span class="code">${g.code}</span><span class="nm">${esc(g.name)}</span><span class="ab">${g.ab}</span>`,
         () => g.methods.length > 1 ? go(3, view.ci, gi, 'l') : pick(view.ci, gi, g.methods[0]),
-        { drill: g.methods.length > 1, sel: sel && sel.ci === view.ci && sel.gi === gi })).join('');
+        { drill: g.methods.length > 1, sel: sel && sel.ci === view.ci && sel.gi === gi, tip:[view.ci, gi] })).join('');
     } else {
       const g = ISSCFG[view.ci].gears[view.gi];
       html = g.methods.map(m => row(`<span class="nm">${esc(m)}</span>`, () => pick(view.ci, view.gi, m),
@@ -564,10 +514,10 @@ const ISSCFG = [
         if(gearHit) hits.push(row(
           `<span class="code">${hl(g.code,term)}</span><span class="nm">${hl(g.name,term)}</span><span class="ab">${hl(g.ab,term)}</span>`,
           () => g.methods.length > 1 ? go(3, ci, gi, 'l') : pick(ci, gi, g.methods[0]),
-          { drill: g.methods.length > 1, sel: sel && sel.ci === ci && sel.gi === gi }));
+          { drill: g.methods.length > 1, sel: sel && sel.ci === ci && sel.gi === gi, tip:[ci, gi] }));
         mHits.forEach(m => hits.push(row(
           `<span class="code">${g.code}</span><span class="nm">${hl(m,term)}<span class="sub">${esc(g.name)}</span></span>`,
-          () => pick(ci, gi, m), { sel: sel && sel.ci === ci && sel.gi === gi && sel.method === m })));
+          () => pick(ci, gi, m), { sel: sel && sel.ci === ci && sel.gi === gi && sel.method === m, tip:[ci, gi] })));
       });
       if(hits.length) out += `<div class="gp-grp">${c.code} ${esc(c.name.toUpperCase())}</div>` + hits.join('');
     });
@@ -575,6 +525,37 @@ const ISSCFG = [
   }
   list.addEventListener('click', e => { const it = e.target.closest('.gp-it'); if(it) rows[+it.dataset.i].onPick(); });
   list.addEventListener('mousemove', e => { const it = e.target.closest('.gp-it'); if(it && +it.dataset.i !== act) setAct(+it.dataset.i, true); });
+
+  /* ── hover popup (mouse only; disappears as soon as the pointer leaves) ── */
+  const tip = document.createElement('div'); tip.className = 'gp-tip'; tip.setAttribute('role','tooltip'); document.body.appendChild(tip);
+  let tipRow = null, tipTimer = null;
+  function hideTip(){ clearTimeout(tipTimer); tipRow = null; tip.classList.remove('show'); }
+  function showTip(el){
+    const r = rows[+el.dataset.i]; if(!r || !r.tip) return hideTip();
+    const c = ISSCFG[r.tip[0]], g = r.tip.length > 1 ? c.gears[r.tip[1]] : null;
+    const desc = g ? g.desc : c.desc;
+    if(!desc) return hideTip();
+    const n = g ? g.methods.filter(m => m !== ANY).length : c.gears.length;
+    tip.innerHTML = `<div class="th"><span class="c">${g ? g.code : c.code}</span>${g ? `<span class="a">${esc(g.ab)}</span>` : ''}</div>
+      <h4>${esc(g ? g.name : c.name)}</h4><p>${esc(desc)}</p>
+      <div class="tf">${g ? (n ? n + ' fishing method' + (n > 1 ? 's' : '') : 'No fishing methods') + ' &middot; ' + esc(c.name) : n + ' gear type' + (n > 1 ? 's' : '')}</div>`;
+    const m = $('gpMenu').getBoundingClientRect(), rr = el.getBoundingClientRect(), W = 290, gap = 10;
+    const right = m.right + gap + W <= innerWidth - 8;
+    if(!right && m.left - gap - W < 8) return hideTip();          // no room on either side
+    tip.classList.toggle('left', !right);
+    tip.style.left = (right ? m.right + gap : m.left - gap - W) + 'px';
+    const h = tip.offsetHeight;
+    tip.style.top = Math.max(8, Math.min(rr.top + rr.height/2 - 26, innerHeight - h - 8)) + 'px';
+    tip.classList.add('show');
+  }
+  list.addEventListener('mouseover', e => {
+    const it = e.target.closest('.gp-it'); if(!it || it === tipRow) return;
+    tipRow = it; clearTimeout(tipTimer);
+    tipTimer = setTimeout(() => { if(tipRow === it) showTip(it); }, tip.classList.contains('show') ? 60 : 280);
+  });
+  list.addEventListener('mouseleave', hideTip);
+  list.addEventListener('scroll', hideTip, { passive:true });
+  addEventListener('resize', hideTip);
   q.addEventListener('input', () => render());
 
   /* ── keyboard ── */
@@ -596,7 +577,7 @@ const ISSCFG = [
 
   /* ── selection ── */
   function pick(ci, gi, method){
-    sel = { ci, gi, method }; paint(); close(true);
+    sel = { ci, gi, method, code: ISSCFG[ci].gears[gi].code }; paint(); close(true);
     const c = ISSCFG[ci], g = c.gears[gi];
     gp.dispatchEvent(new CustomEvent('change', { bubbles:true, detail:{ group:c.code, group_name:c.name, code:g.code, abbreviation:g.ab, gear:g.name, method } }));
   }
@@ -643,6 +624,38 @@ const ISSCFG = [
     w.appendChild(t); setTimeout(() => t.remove(), 2200);
   }
   paint();
+
+  /* ── live list from smartuna.gear_groups / gear_types (falls back to the built-in copy) ── */
+  (async function loadList(){
+    const src = $('src');
+    try{
+      const db = window._sharedSupabase || (window._sharedSupabase = supabase.createClient('https://enbdaajcromxmhgcverp.supabase.co','sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5'));
+      const s = db.schema('smartuna');
+      const [gr, ty] = await Promise.all([
+        s.from('gear_groups').select('code,name,description,sort').eq('is_active', true).order('sort').order('code'),
+        s.from('gear_types').select('group_code,code,abbreviation,name,description,methods').eq('is_active', true).order('code')
+      ]);
+      if(gr.error || ty.error) throw (gr.error || ty.error);
+      if(!gr.data.length) throw new Error('gear list is empty');
+      ISSCFG = gr.data.map(c => ({ code:c.code, name:c.name, desc:c.description || '',
+        gears: ty.data.filter(t => t.group_code === c.code)
+          .sort((a,b) => parseFloat(a.code.split('.')[1].padEnd(2,'0')) - parseFloat(b.code.split('.')[1].padEnd(2,'0')))
+          .map(t => ({ code:t.code, ab:t.abbreviation, name:t.name, desc:t.description || '',
+                       methods: [ANY, ...(t.methods || []).filter(m => m && m !== ANY)] })) }))
+        .filter(c => c.gears.length);
+      src.className = 'src live'; src.innerHTML = '<i></i>Live list';
+      src.title = ty.data.length + ' gear types from Fishing gear master';
+    }catch(err){
+      console.warn('[gear] using built-in list:', err.message || err);
+      src.className = 'src fb'; src.innerHTML = '<i></i>Built-in list';
+      src.title = 'Could not read smartuna.gear_types: ' + (err.message || err);
+    }
+    // keep an early pick if it still exists in the loaded list
+    if(sel){ const code = sel.code, m = sel.method; sel = null;
+      ISSCFG.forEach((c,ci) => c.gears.forEach((g,gi) => { if(g.code === code) sel = { ci, gi, code, method: g.methods.includes(m) ? m : ANY }; })); }
+    paint();
+    if(gp.classList.contains('open')) render();
+  })();
 })();
 
 </script>
