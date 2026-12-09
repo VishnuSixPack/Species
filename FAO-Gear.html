@@ -358,7 +358,7 @@
 <main><div class="wrap grid">
   <section class="card rv">
     <h2>Pick a gear</h2>
-    <p class="hint">Browse group, then gear, then method. Or search by name, ISSCFG code or abbreviation (for example PS, 09.32, longline).</p>
+    <p class="hint">Pick a gear; gears with fishing methods open one more step. Search by name, ISSCFG code, abbreviation or category (for example PS, 09.32, longline, trawls).</p>
 
     <div class="gp" id="gp">
       <span class="gp-label" id="gpLabel">ISSCFG CLASSIFICATION</span>
@@ -381,7 +381,7 @@
           <span class="gp-path" id="gpPath"></span>
         </div>
         <div class="gp-list" id="gpList" role="listbox"></div>
-        <div class="gp-foot"><span>&uarr;&darr; move</span><span>&rarr; / Enter open</span><span>&larr; back</span></div>
+        <div class="gp-foot"><span>&uarr;&darr; move</span><span>Enter select</span><span>&rarr; methods</span><span>&larr; back</span></div>
       </div>
     </div>
 
@@ -441,7 +441,7 @@ let ISSCFG = ISSCFG_FALLBACK;
   function open(){
     gp.classList.add('open'); trig.setAttribute('aria-expanded','true');
     // reopen where the current selection sits, so changing the method is one click
-    view = sel ? { level:3, ci:sel.ci, gi:sel.gi } : { level:1, ci:null, gi:null };
+    view = sel && ISSCFG[sel.ci].gears[sel.gi].methods.length > 1 ? { level:3, ci:sel.ci, gi:sel.gi } : { level:1, ci:null, gi:null };
     q.value = ''; render(); setTimeout(()=>q.focus(), 0);
   }
   function close(focus){
@@ -455,8 +455,7 @@ let ISSCFG = ISSCFG_FALLBACK;
   /* ── navigation ── */
   function go(level, ci, gi, dir){ view = { level, ci, gi }; q.value = ''; render(dir); q.focus(); }
   function back(){
-    if(view.level === 3) go(2, view.ci, null, 'r');
-    else if(view.level === 2) go(1, null, null, 'r');
+    if(view.level === 3) go(1, null, null, 'r');
   }
   $('gpBack').addEventListener('click', back);
 
@@ -478,20 +477,12 @@ let ISSCFG = ISSCFG_FALLBACK;
     crumb.hidden = !!term || view.level === 1;
     if(!crumb.hidden){
       const c = ISSCFG[view.ci];
-      $('gpPath').textContent = c.code + ' ' + c.name + (view.level === 3 ? '  /  ' + c.gears[view.gi].ab + ' ' + c.gears[view.gi].name : '');
+      const g = c.gears[view.gi];
+      $('gpPath').textContent = g.code + ' ' + g.name + '  /  fishing method';
     }
     let html = '';
-    if(term) html = searchHtml(term);
-    else if(view.level === 1){
-      html = ISSCFG.map((c,ci) => row(
-        `<span class="code">${c.code}</span><span class="nm">${esc(c.name)}</span><span class="cnt2">${c.gears.length}</span>`,
-        () => go(2, ci, null, 'l'), { drill:true, sel: sel && sel.ci === ci, tip:[ci] })).join('');
-    } else if(view.level === 2){
-      html = ISSCFG[view.ci].gears.map((g,gi) => row(
-        `<span class="code">${g.code}</span><span class="nm">${esc(g.name)}</span><span class="ab">${g.ab}</span>`,
-        () => g.methods.length > 1 ? go(3, view.ci, gi, 'l') : pick(view.ci, gi, g.methods[0]),
-        { drill: g.methods.length > 1, sel: sel && sel.ci === view.ci && sel.gi === gi, tip:[view.ci, gi] })).join('');
-    } else {
+    if(term || view.level === 1) html = gearsHtml(term);
+    else {
       const g = ISSCFG[view.ci].gears[view.gi];
       html = g.methods.map(m => row(`<span class="nm">${esc(m)}</span>`, () => pick(view.ci, view.gi, m),
         { sel: sel && sel.ci === view.ci && sel.gi === view.gi && sel.method === m })).join('');
@@ -502,15 +493,16 @@ let ISSCFG = ISSCFG_FALLBACK;
     list.scrollTop = 0;
     if(rows.length) setAct(term ? 0 : Math.max(0, [...list.querySelectorAll('.gp-it')].findIndex(e => e.classList.contains('sel'))));
   }
-  // Search lists gears (not every gear x method pair); a method only appears when the query names it.
-  function searchHtml(term){
+  // One flat list of gears (categories are not a level). Search matches gear, code, abbreviation or
+  // category name; a fishing method appears as its own row only when the query names it.
+  function gearsHtml(term){
     let out = '';
     ISSCFG.forEach((c,ci) => {
       const groupHit = c.name.toLowerCase().includes(term) || c.code === term;
       const hits = [];
       c.gears.forEach((g,gi) => {
         const gearHit = groupHit || [g.name, g.code, g.ab].some(s => s.toLowerCase().includes(term));
-        const mHits = g.methods.filter(m => m !== ANY && m.toLowerCase().includes(term));
+        const mHits = term ? g.methods.filter(m => m !== ANY && m.toLowerCase().includes(term)) : [];
         if(gearHit) hits.push(row(
           `<span class="code">${hl(g.code,term)}</span><span class="nm">${hl(g.name,term)}</span><span class="ab">${hl(g.ab,term)}</span>`,
           () => g.methods.length > 1 ? go(3, ci, gi, 'l') : pick(ci, gi, g.methods[0]),
@@ -519,7 +511,7 @@ let ISSCFG = ISSCFG_FALLBACK;
           `<span class="code">${g.code}</span><span class="nm">${hl(m,term)}<span class="sub">${esc(g.name)}</span></span>`,
           () => pick(ci, gi, m), { sel: sel && sel.ci === ci && sel.gi === gi && sel.method === m, tip:[ci, gi] })));
       });
-      if(hits.length) out += `<div class="gp-grp">${c.code} ${esc(c.name.toUpperCase())}</div>` + hits.join('');
+      out += hits.join('');
     });
     return out;
   }
