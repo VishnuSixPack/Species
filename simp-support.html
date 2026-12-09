@@ -502,6 +502,8 @@
     .toggle input{display:none !important;}
 
     /* ── date picker ── */
+    .fish-sug{display:flex;align-items:center;gap:6px;margin-top:6px;padding:6px 10px;border:1px dashed var(--primary);border-radius:8px;background:rgba(26,111,219,.05);color:var(--text);font:inherit;font-size:12px;text-align:left;cursor:pointer;width:100%;}
+    .fish-sug:hover{background:rgba(26,111,219,.1);} .fish-sug svg{width:14px;height:14px;color:var(--primary);flex-shrink:0;} .fish-sug b{font-weight:500;}
     .f input.date-in{cursor:pointer;padding-right:40px;
       background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E");
       background-repeat:no-repeat;background-position:right 14px center;background-size:16px;}
@@ -1202,11 +1204,69 @@
   // ══════════════════════════════════════════
   const S = { role:'Importer of record', method:'Wild', filing:'Individual', harvests:[], trans:[], reproc:[], tab:'entry', open:{}, openX:{} };
   const newLine = () => ({ species:'', qty:'', unit:'kg', form:'' });
+  // Certified fisheries and farms come from SmarTuna's own Atlas modules:
+  // MSC Fisheries (msc_fisheries + msc_uocs + msc_vessels + msc_certificate_history) and ASC Farms (asc_farms).
+  const GEAR_WORDS = { PS:['purse seine','purse-seine','seine'], LLD:['longline','long line','long-line'], LLS:['longline','long line','long-line'],
+    LHP:['pole','handline','hand line','hand-operated'], LHM:['pole','handline','hand line','mechani'], LTL:['troll'], GND:['gillnet','gill net'], MIS:[] };
+  const lc = v => String(v || '').toLowerCase();
+  const faoNums = v => (String(v || '').match(/\b\d{2}\b/g) || []);
+  // Common and scientific names a species code goes by, to compare with the modules' free-text species
+  const spWords = code => [speciesName(code), speciesSci(code)].filter(Boolean).map(lc);
+  const textHasSpecies = (txt, code) => { const t = lc(txt); return spWords(code).some(w => w && (t.includes(w) || t.includes(w.replace(/ tuna$/, '')))); };
+  // Was a certificate valid on a date? Uses the certificate history when there is one, else certified since / expires.
+  function certValidOn(c, date){
+    if (!date) return null;
+    if (c.periods && c.periods.length) return c.periods.some(p => p.from && p.to && p.from <= date && date <= p.to && !/suspend|withdraw|expire/i.test(p.status || ''));
+    if (c.validFrom || c.validTo) return (!c.validFrom || c.validFrom <= date) && (!c.validTo || date <= c.validTo);
+    return null;
+  }
+  function fisheryOptions(i){
+    const h = S.harvests[i], wild = isWild(), codes = [...new Set(h.lines.map(l => l.species).filter(Boolean))];
+    const date = h.date || h.catchTo || '';
+    const imo = String(h.vesselId || '').replace(/\D/g, ''), vname = lc(h.vessel).trim();
+    const out = [];
+    if (wild) DATA.fisheries.forEach(f => {
+      let n = 0;
+      if (codes.length){ if (codes.some(c => textHasSpecies(f.speciesText, c))) n++; else return; }
+      if (h.gear && f.gearText){ const w = GEAR_WORDS[h.gear] || []; if (!w.length || w.some(x => lc(f.gearText).includes(x))) n++; else return; }
+      if (h.faoAreas.length && f.areas.length){ if (h.faoAreas.some(a => f.areas.includes(a))) n++; else return; }
+      const onList = f.vessels.some(v => (imo && v.imo === imo) || (vname && v.name === vname));
+      if (onList) n += 3;
+      const valid = certValidOn(f, date);
+      out.push({ ...f, _s:n + (/certified/i.test(f.status) ? 0.5 : 0), onList, valid,
+        sub:[f.cert, f.status, onList && 'vessel on its list', valid === false && 'not certified on ' + date, f.validTo && 'expires ' + f.validTo].filter(Boolean).join(' · ') });
+    });
+    else DATA.ascFarms.forEach(f => {
+      let n = 0;
+      if (codes.length && f.speciesText){ if (codes.some(c => textHasSpecies(f.speciesText, c))) n++; else return; }
+      if (h.farmState && f.country){ if (lc(f.country) === lc(h.farmState)) n++; else return; }
+      if (h.farmName && f.site && lc(h.farmName).includes(lc(f.site))) n += 2;
+      const valid = certValidOn(f, date);
+      out.push({ ...f, _s:n + (/^certified$/i.test(f.status) ? 0.5 : 0), valid,
+        sub:[f.cert, f.status, f.site, f.country, f.standard, valid === false && 'not valid on ' + date, f.validTo && 'valid until ' + f.validTo].filter(Boolean).join(' · ') });
+    });
+    return out.sort((a, b) => b._s - a._s || a.label.localeCompare(b.label));
+  }
+  // One clear best fit is offered as a one-click suggestion
+  function fisherySuggestion(i){
+    const h = S.harvests[i], key = isWild() ? 'fishery' : 'ascFarm'; if (h[key]) return null;
+    const wild = isWild(), enough = wild ? h.lines.some(l => l.species) && (h.gear && h.faoAreas.length || h.vessel) : h.lines.some(l => l.species) && (h.farmState || h.farmName);
+    if (!enough) return null;
+    const o = fisheryOptions(i), top = o[0]; if (!top) return null;
+    return o.filter(f => f._s === top._s).length === 1 ? top : null;
+  }
+  function useFishery(i, k){
+    const h = S.harvests[i], f = k === -1 ? fisherySuggestion(i) : fisheryOptions(i)[k]; if (!f) return;
+    if (isWild()){ h.fishery = f.label; if (f.cert) h.fisheryCert = f.cert; } else { h.ascFarm = f.label; if (f.cert) h.ascCert = f.cert; }
+    renderHarvests();
+  }
   function newHarvest(){
     return { catchDocId:'',
       // (2) wild capture
       flag:'', vessel:'', idPrefix:'IMO', vesselId:'', permit:'', permitNA:false, aggCount:'',
       faoAreas:[], eezZone:'beyond', eez:'', rfmo:'', localArea:'', gear:'',
+      catchFrom:'', catchTo:'', fishery:'', fisheryCert:'',
+      ascFarm:'', ascCert:'',
       // (3) farm raised
       farmState:'', farmLicense:'', farmLicenseNA:false, farmName:'', farmCount:'',
       // (4) receipt
@@ -1400,7 +1460,19 @@
         ${h.eezZone === 'within' ? fld(i,'eez','EEZ of coastal state',true, inpC(i,'eez','countries','Coastal state'), iso(i,'eez')) : ''}
         ${fld(i,'rfmo','RFMO (if applicable)',false, sel(i,'rfmo',RFMOS))}
         ${fld(i,'localArea','Local or RFMO fishing area',false, inp(i,'localArea','text','If the local authority uses its own areas'))}`;
-      const gear = fld(i,'gear','Fishing Gear',true, sel(i,'gear', GEAR.map(([c,l]) => [c, `FAO ${c} — ${l}`])));
+      const gear = fld(i,'gear','Fishing Gear',true, sel(i,'gear', GEAR.map(([c,l]) => [c, `FAO ${c} — ${l}`]), true));
+      // Fishing/catch dates: not on NOAA's model form, but needed to tie the catch to the trip and the vessel's authorization
+      const dates = `
+        ${fld(i,'catchFrom', agg ? 'Fishing/Catch Dates: first day' : 'Fishing/Catch Dates: trip start', false, inp(i,'catchFrom','date'))}
+        ${fld(i,'catchTo', agg ? 'Fishing/Catch Dates: last day' : 'Fishing/Catch Dates: trip end', false, inp(i,'catchTo','date'), 'Printed with the additional information at the foot of the certificate.')}
+        <div></div>`;
+      const sug = fisherySuggestion(i);
+      const certPick = (key, label, ph, certKey, certLabel, certPh, hint) => `
+        ${fld(i, key, label, false, `<input type="text" value="${esc(h[key])}" placeholder="${esc(ph)}" data-combo="fish:${i}" data-hi="${i}" data-hk="${key}" autocomplete="off" oninput="setH(${i},'${key}',this.value)" onchange="setH(${i},'${key}',this.value)"/>`
+          + (sug ? `<button type="button" class="fish-sug" onclick="useFishery(${i},-1)">${ic('check')}Matches: <b>${esc(sug.label)}</b>${sug.cert ? ' · ' + esc(sug.cert) : ''}</button>` : ''), hint, 'span2')}
+        ${fld(i, certKey, certLabel, false, inp(i, certKey, 'text', certPh, true))}`;
+      const fishery = certPick('fishery', 'Certified fishery (MSC)', 'Pick from the MSC Fisheries module or type', 'fisheryCert', 'MSC certificate code', 'MSC-F-…',
+        'From your MSC Fisheries module, matched by species, gear, FAO area and the vessel lists.');
       const sec2 = !wild ? '' : agg ? `
         <div class="hv-group"><div class="hv-group-title">${ic('ship')}(2) Wild capture fish products</div>
           <div class="grid c3">
@@ -1408,6 +1480,8 @@
             ${fld(i,'aggCount','Number of Deliveries/Vessels',true, inp(i,'aggCount','number'))}
             ${gear}
             ${area}
+            ${dates}
+            ${fishery}
           </div></div>` : `
         <div class="hv-group"><div class="hv-group-title">${ic('ship')}(2) Wild capture fish products</div>
           <div class="grid c3">
@@ -1420,18 +1494,24 @@
             ${gear}
             <div></div>
             ${area}
+            ${dates}
+            ${fishery}
           </div></div>`;
+      const ascFarm = wild ? '' : certPick('ascFarm', 'Certified farm (ASC)', 'Pick from the ASC Farms module or type', 'ascCert', 'ASC certificate number', 'ASC-…',
+        'From your ASC Farms module, matched by species, country and farm name.');
       const sec3 = wild ? '' : agg ? `
         <div class="hv-group"><div class="hv-group-title">${ic('fish')}(3) Farm raised fish products</div>
           <div class="grid c3">
             ${fld(i,'farmState','State of jurisdiction of aquaculture facility',true, inpC(i,'farmState','countries','Country or state'), iso(i,'farmState'), 'span2')}
             ${fld(i,'farmCount','Number of Deliveries',true, inp(i,'farmCount','number'))}
+            ${ascFarm}
           </div></div>` : `
         <div class="hv-group"><div class="hv-group-title">${ic('fish')}(3) Farm raised fish products</div>
           <div class="grid c3">
             ${fld(i,'farmState','State of jurisdiction',true, inpC(i,'farmState','countries','Country or state'), iso(i,'farmState'))}
             ${fld(i,'farmLicense','Facility License or Authorization',!h.farmLicenseNA, h.farmLicenseNA ? '<input type="text" value="License not applicable" disabled/>' : inp(i,'farmLicense','text','',true), naBox(i,'farmLicenseNA','No license required locally (license not applicable)'))}
             ${fld(i,'farmName','Name and Location of Aquaculture Facility',true, inp(i,'farmName','text','Facility name, town / region'))}
+            ${ascFarm}
           </div></div>`;
       const lineRows = h.lines.map((l, k) => {
         const lsp = SPECIES.find(s => s.code === l.species);
@@ -1645,9 +1725,16 @@
         need(h.faoAreas.length > 0, 'harvest', `${n}: Fishing/Catch Area (at least one FAO area)`, t('faoAreas'));
         if (h.eezZone === 'within'){ need(!!h.eez, 'harvest', `${n}: EEZ of coastal state`, t('eez')); checkIso('eez', 'EEZ'); }
         need(!!h.gear, 'harvest', `${n}: Fishing Gear`, t('gear'));
+        { const f = h.fishery && DATA.fisheries.find(x => x.label === h.fishery); const v = f && certValidOn(f, h.date);
+          if (v === false) issues.push({ tab:'harvest', level:'warn', text:`${n}: ${h.fishery} was not MSC certified on the landing date (${h.date}).`, target:t('fishery') }); }
+        if (!h.catchFrom || !h.catchTo) issues.push({ tab:'harvest', level:'warn', text:`${n}: Fishing/Catch Dates. Not on NOAA's form, but needed to match the catch to the trip and the vessel's authorization.`, target:t(h.catchFrom ? 'catchTo' : 'catchFrom') });
+        if (h.catchFrom && h.catchTo && h.catchFrom > h.catchTo) issues.push({ tab:'harvest', level:'err', text:`${n}: the fishing trip ends before it starts.`, target:t('catchTo') });
+        if (h.catchTo && h.date && h.catchTo > h.date) issues.push({ tab:'harvest', level:'err', text:`${n}: fishing ends after the Date of Landing/Transshipment.`, target:t('catchTo') });
         if (h.rfmo === 'CCSBT' && h.lines.some(l => l.species && l.species !== 'SBF'))
           issues.push({ tab:'harvest', level:'warn', text:`${n}: CCSBT manages southern bluefin only.`, target:t('rfmo') });
       } else {
+        { const f = h.ascFarm && DATA.ascFarms.find(x => x.label === h.ascFarm); const v = f && certValidOn(f, h.date);
+          if (v === false) issues.push({ tab:'harvest', level:'warn', text:`${n}: the ASC certificate ${f.cert || ''} was not valid on the date of removal (${h.date}).`, target:t('ascFarm') }); }
         need(!!h.farmState, 'harvest', `${n}: State of jurisdiction${agg ? ' of aquaculture facility' : ''}`, t('farmState')); checkIso('farmState', 'state of jurisdiction');
         if (agg){
           need(parseInt(h.farmCount) > 0, 'harvest', `${n}: Number of Deliveries`, t('farmCount'));
@@ -1821,9 +1908,11 @@
               : row('Flag State of vessel', [h.flag, isoOf(h.flag)].filter(Boolean).join(' · ')) + row('Name of Harvesting Vessel', h.vessel)
                 + row('Vessel Registration or Documentation Number', vesselIdText(h)) + row('Fishing Permit Number', h.permitNA ? 'License not applicable' : h.permit))
               + row('Fishing/Catch Area', catchArea(h)) + row('Fishing Gear', gearText(h.gear))
+              + row('Fishing/Catch Dates', catchDates(h)) + row('Certified fishery (MSC)', [h.fishery, h.fisheryCert].filter(Boolean).join(' · '))
             : (isAgg()
               ? row('State of jurisdiction of aquaculture facility', [h.farmState, isoOf(h.farmState)].filter(Boolean).join(' · ')) + row('Number of Deliveries', h.farmCount)
               : row('State of jurisdiction', [h.farmState, isoOf(h.farmState)].filter(Boolean).join(' · ')) + row('Facility License or Authorization', h.farmLicenseNA ? 'License not applicable' : h.farmLicense) + row('Name and Location of Aquaculture Facility', h.farmName))}
+          ${isWild() ? '' : row('Certified farm (ASC)', [h.ascFarm, h.ascCert].filter(Boolean).join(' · '))}
           ${row('Name of Recipient, Processor or Buyer', h.recipName)}
           ${row('Telephone / Email', [h.recipPhone, h.recipEmail].filter(Boolean).join(' · '))}
           ${row('Business Address', h.recipAddress)}
@@ -1945,7 +2034,7 @@
   // ══════════════════════════════════════════
   const SMARTUNA_URL = 'https://enbdaajcromxmhgcverp.supabase.co';
   const SMARTUNA_KEY = 'sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5';
-  const DATA = { companies:[], countries:[], vessels:[], speciesByCode:{}, loaded:false, error:null };
+  const DATA = { companies:[], countries:[], vessels:[], fisheries:[], ascFarms:[], speciesByCode:{}, loaded:false, error:null };
   DATA.forms = [...PRODUCT_FORMS.map(f => ({ label: f[1].replace(' — ', ' - '), sub:'NOAA landing code' })), ...PROCESSED_FORMS.map(x => ({ label:x }))];
   DATA.countries = [...new Map(Object.values(ISO).map(x => [x.code, x])).values()].map(x => ({ label:x.name, iso:x.code, sub:x.code })).sort((a, b) => a.label.localeCompare(b.label));
   const pick = (row, keys) => { for (const k of keys) if (row && row[k] != null && row[k] !== '') return row[k]; return ''; };
@@ -1982,8 +2071,26 @@
     DATA.loaded = true;
 
     const n = DATA.companies.length + DATA.countries.length + DATA.vessels.length + Object.keys(DATA.speciesByCode).length;
+    // MSC Fisheries and ASC Farms modules (Atlas)
+    const tbl = async (t, cols) => { try { const { data, error } = await db.from(t).select(cols || '*'); if (error) throw error; return data || []; } catch (e) { console.warn('[SIMP] ' + t + ':', e.message || e); return []; } };
+    const [mf, mu, mv, mh, af, cn] = await Promise.all([tbl('msc_fisheries'), tbl('msc_uocs'), tbl('msc_vessels', 'fishery_id,vessel_name,imo_number,flag_state,active'),
+      tbl('msc_certificate_history'), tbl('asc_farms'), tbl('countries', 'id,country')]);
+    DATA.fisheries = mf.map(f => {
+      const us = mu.filter(u => u.fishery_id === f.id);
+      return { id:f.id, label:f.fishery_name, cert:f.certificate_code || '', status:f.msc_status || '',
+        speciesText:[f.species, ...us.map(u => `${u.species_common || ''} ${u.species_sci || ''}`)].join(' | '),
+        gearText:[f.gear_type, ...us.map(u => u.gear_type)].filter(Boolean).join(' | '),
+        areas:[...new Set([f.fao_area, ...us.map(u => u.fao_area)].flatMap(faoNums))],
+        vessels:mv.filter(v => v.fishery_id === f.id && v.active !== false).map(v => ({ name:lc(v.vessel_name).trim(), imo:String(v.imo_number || '').replace(/\D/g, '') })),
+        validFrom:f.certified_since || '', validTo:f.cert_expires || '',
+        periods:mh.filter(x => x.fishery_id === f.id).map(x => ({ from:x.cert_from, to:x.cert_to, status:x.status, cert:x.certificate_code })) };
+    }).filter(f => f.label);
+    const cById = Object.fromEntries(cn.map(c => [String(c.id), c.country]));
+    DATA.ascFarms = af.map(f => ({ id:f.id, label:[f.company || f.name, f.cert_no].filter(Boolean).join(' - '), site:f.company ? f.name : '', cert:f.cert_no || '',
+      status:f.status || '', standard:f.standard || '', speciesText:f.species || '', country:cById[String(f.country_id)] || '',
+      validFrom:f.valid_from || '', validTo:f.valid_until || '' })).filter(f => f.label);
     if (!n) status('bad', results.some(r => r.status === 'rejected') ? 'Couldn\'t read SmarTuna data. Are you logged in?' : 'No SmarTuna records found. Type values in.');
-    else status('ok', `Linked: ${DATA.vessels.length} vessels · ${DATA.companies.length} companies · ${DATA.countries.length} countries`);
+    else status('ok', `Linked: ${DATA.vessels.length} vessels · ${DATA.companies.length} companies · ${DATA.countries.length} countries · ${DATA.fisheries.length} MSC fisheries · ${DATA.ascFarms.length} ASC farms`);
     if (!$('viewForm').classList.contains('hidden')) renderHarvests();
   }
 
@@ -1994,13 +2101,14 @@
   const markMatch = (text, q) => { if (!q) return esc(text); const i = text.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? esc(text) : esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length)); };
   function comboOpen(input){
     comboInput = input;
-    const src = DATA[input.dataset.combo] || [];
+    const fishI = /^fish:/.test(input.dataset.combo || '') ? +input.dataset.combo.slice(5) : null;
+    const src = fishI != null ? fisheryOptions(fishI) : (DATA[input.dataset.combo] || []);
     const q = input.value.trim().toLowerCase();
     comboItems = (q ? src.filter(x => x.label.toLowerCase().includes(q) || (x.sub || '').toLowerCase().includes(q) || (x.imo && x.imo.includes(q))) : src).slice(0, 40);
     comboHl = comboItems.length ? 0 : -1;
-    if (!DATA.loaded && !src.length && input.dataset.combo !== 'forms'){ comboPop.innerHTML = '<div class="combo-empty">Loading your SmarTuna data…</div>'; }
-    else if (!comboItems.length){ comboPop.innerHTML = `<div class="combo-empty">${src.length ? 'No match. You can keep what you typed.' : 'Nothing in SmarTuna yet. Type it in.'}</div>`; }
-    else comboPop.innerHTML = `<div class="combo-head">${COMBO_TITLES[input.dataset.combo] || ''}</div>` + comboItems.map((x, k) =>
+    if (!DATA.loaded && !src.length && input.dataset.combo !== 'forms' && fishI == null){ comboPop.innerHTML = '<div class="combo-empty">Loading your SmarTuna data…</div>'; }
+    else if (!comboItems.length){ comboPop.innerHTML = `<div class="combo-empty">${fishI != null ? (DATA.loaded ? (isWild() ? 'No fishery in the MSC Fisheries module fits this species, gear and area.' : 'No farm in the ASC Farms module fits this species and country.') : 'Loading the module…') : src.length ? 'No match. You can keep what you typed.' : 'Nothing in SmarTuna yet. Type it in.'}</div>`; }
+    else comboPop.innerHTML = `<div class="combo-head">${fishI != null ? (isWild() ? 'MSC Fisheries module · best fit first' : 'ASC Farms module · best fit first') : (COMBO_TITLES[input.dataset.combo] || '')}</div>` + comboItems.map((x, k) =>
       `<button type="button" class="combo-opt ${k === comboHl ? 'hl' : ''}" data-k="${k}"><span>${markMatch(x.label, q)}</span>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</button>`).join('');
     const r = input.getBoundingClientRect();
     const below = innerHeight - r.bottom > 220 || r.top < 240;
@@ -2020,6 +2128,11 @@
     comboClose();
     setInput(input, x.label);
     const kind = input.dataset.combo;
+    if (/^fish:/.test(kind || '')){
+      const h = S.harvests[+kind.slice(5)];
+      if (isWild()){ h.fishery = x.label; if (x.cert) h.fisheryCert = x.cert; } else { h.ascFarm = x.label; if (x.cert) h.ascCert = x.cert; }
+      renderHarvests(); return;
+    }
     if (input.id === 'exporterName'){
       if (x.country) setInput($('exporterCountry'), x.country);
       if (x.address) setInput($('exporterAddress'), x.address);
@@ -2077,7 +2190,7 @@
         facility:[85, 383, 190, 1],  date:   [284, 383, 160, 1],  port:     [450, 383, 272, 1],
       },
       rows: [426.4, 450.4, 474.4, 498.4, 522.4],
-      footer: 592,
+      extra: 581, footer: 601,
     },
     aggregated: {
       wild: [88.6, 102.4], farm: [88.6, 114.4],
@@ -2089,7 +2202,7 @@
         facility:[85, 417, 190, 1],  date:   [284, 417, 160, 1],  port:     [450, 417, 272, 1],
       },
       rows: [457.2, 481.2, 505.2, 529.2, 553.2],
-      footer: 598,
+      extra: 595, footer: 607,
     },
     transshipping: {
       wild: [358.2, 124.8], farm: [433.2, 124.8],
@@ -2158,6 +2271,11 @@
     }
   }
 
+  function catchDates(h){ const f = h.catchFrom, t = h.catchTo; return f && t ? (f === t ? f : `${f} to ${t}`) : f ? 'from ' + f : t ? 'to ' + t : ''; }
+  function extraInfo(h){
+    return (isWild() ? [catchDates(h) && 'Fishing/catch dates: ' + catchDates(h), h.fishery && 'MSC fishery: ' + h.fishery + (h.fisheryCert ? ' (' + h.fisheryCert + ')' : '')]
+      : [h.ascFarm && 'ASC farm: ' + h.ascFarm + (h.ascCert ? ' (' + h.ascCert + ')' : '')]).filter(Boolean).join('   |   ');
+  }
   function certValues(h){
     const wild = isWild();
     return {
@@ -2225,6 +2343,8 @@
           }
           if (l.form) put(formLabel(l.form), ROW_X.form[0], y, ROW_X.form[1], 1);
         });
+        const extra = extraInfo(h);
+        if (extra) put('Additional information: ' + extra, 72, L.extra, 650, 1) ;
         foot(L.footer, [`${certName()} ${i + 1} of ${S.harvests.length}`, ...ref].join('   |   '));
       }
       // Transshipping and reprocessing certificates
