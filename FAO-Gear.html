@@ -372,7 +372,7 @@
       <div class="gp-menu" id="gpMenu">
         <label class="gp-search">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input type="text" id="gpSearch" placeholder="Search gear, code or abbreviation" autocomplete="off" aria-controls="gpList">
+          <input type="text" id="gpSearch" placeholder="Search gear name, ISSCFG code or abbreviation" autocomplete="off" aria-controls="gpList">
           <kbd>Esc</kbd>
         </label>
         <div class="gp-crumb" id="gpCrumb" hidden>
@@ -493,27 +493,32 @@ let ISSCFG = ISSCFG_FALLBACK;
     list.scrollTop = 0;
     if(rows.length) setAct(term ? 0 : Math.max(0, [...list.querySelectorAll('.gp-it')].findIndex(e => e.classList.contains('sel'))));
   }
-  // One flat list of gears (categories are not a level). Search matches gear, code, abbreviation or
-  // category name; a fishing method appears as its own row only when the query names it.
+  // One flat list of gear names (categories are not a level; codes and abbreviations are hidden).
+  // Search still matches name, ISSCFG code, abbreviation or category. Exact code/abbreviation hits
+  // come first, then prefix hits, then the rest in ISSCFG order. A fishing method appears as its own
+  // row only when the query names it.
   function gearsHtml(term){
-    let out = '';
+    const items = [];
     ISSCFG.forEach((c,ci) => {
       const groupHit = c.name.toLowerCase().includes(term) || c.code === term;
-      const hits = [];
       c.gears.forEach((g,gi) => {
-        const gearHit = groupHit || [g.name, g.code, g.ab].some(s => s.toLowerCase().includes(term));
-        const mHits = term ? g.methods.filter(m => m !== ANY && m.toLowerCase().includes(term)) : [];
-        if(gearHit) hits.push(row(
-          `<span class="code">${hl(g.code,term)}</span><span class="nm">${hl(g.name,term)}</span><span class="ab">${hl(g.ab,term)}</span>`,
-          () => g.methods.length > 1 ? go(3, ci, gi, 'l') : pick(ci, gi, g.methods[0]),
-          { drill: g.methods.length > 1, sel: sel && sel.ci === ci && sel.gi === gi, tip:[ci, gi] }));
-        mHits.forEach(m => hits.push(row(
-          `<span class="code">${g.code}</span><span class="nm">${hl(m,term)}<span class="sub">${esc(g.name)}</span></span>`,
-          () => pick(ci, gi, m), { sel: sel && sel.ci === ci && sel.gi === gi && sel.method === m, tip:[ci, gi] })));
+        const code = g.code.toLowerCase(), ab = g.ab.toLowerCase(), nm = g.name.toLowerCase();
+        let rank = -1;
+        if(!term) rank = 3;
+        else if(code === term || ab === term) rank = 0;
+        else if(code.startsWith(term) || ab.startsWith(term)) rank = 1;
+        else if(nm.includes(term)) rank = 2;
+        else if(groupHit) rank = 3;
+        if(rank >= 0) items.push({ rank, html:`<span class="nm">${hl(g.name,term)}</span>`,
+          pick: () => g.methods.length > 1 ? go(3, ci, gi, 'l') : pick(ci, gi, g.methods[0]),
+          opts: { drill: g.methods.length > 1, sel: sel && sel.ci === ci && sel.gi === gi, tip:[ci, gi] } });
+        if(term) g.methods.filter(m => m !== ANY && m.toLowerCase().includes(term)).forEach(m => items.push({ rank:2,
+          html:`<span class="nm">${hl(m,term)}<span class="sub">${esc(g.name)}</span></span>`,
+          pick: () => pick(ci, gi, m), opts: { sel: sel && sel.ci === ci && sel.gi === gi && sel.method === m, tip:[ci, gi] } }));
       });
-      out += hits.join('');
     });
-    return out;
+    return items.map((x,i) => [x,i]).sort((a,b) => a[0].rank - b[0].rank || a[1] - b[1])
+                .map(([x]) => row(x.html, x.pick, x.opts)).join('');
   }
   list.addEventListener('click', e => { const it = e.target.closest('.gp-it'); if(it) rows[+it.dataset.i].onPick(); });
   list.addEventListener('mousemove', e => { const it = e.target.closest('.gp-it'); if(it && +it.dataset.i !== act) setAct(+it.dataset.i, true); });
@@ -587,7 +592,7 @@ let ISSCFG = ISSCFG_FALLBACK;
     }
     const c = ISSCFG[sel.ci], g = c.gears[sel.gi];
     txt.className = 'gp-val';
-    txt.innerHTML = `<span class="c">${g.code}</span><span class="t">${esc(g.name)}</span>${sel.method !== ANY ? `<span class="m">/ ${esc(sel.method)}</span>` : ''}`;
+    txt.innerHTML = `<span class="t">${esc(g.name)}</span>${sel.method !== ANY ? `<span class="m">/ ${esc(sel.method)}</span>` : ''}`;
     $('gpCode').value = g.code; $('gpMethod').value = sel.method === ANY ? '' : sel.method;
     const out = { isscfg_code:g.code, abbreviation:g.ab, gear:g.name, group:c.code + ' ' + c.name, fishing_method: sel.method === ANY ? null : sel.method };
     sum.innerHTML = `
