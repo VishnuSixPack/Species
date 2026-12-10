@@ -564,6 +564,7 @@
       <button class="btn" onclick="goEdit()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Edit shipment</button>
       <button class="btn" onclick="goCarbon()">Calculate Impact Footprint</button>
       <button class="btn btn-primary" id="btnFsma" style="display:none" onclick="goFsma()" title="Create FDA FSMA 204 traceability records from this shipment"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l1 3H8z"/><rect x="4" y="6" width="16" height="15" rx="2"/><path d="M8 11h8M8 15h5"/></svg>FSMA 204 records</button>
+      <button class="btn" id="btnSimp" style="display:none" onclick="goSimp()" title="Prepare the NOAA SIMP catch certificates for this shipment">NOAA SIMP</button>
       <button class="btn btn-primary" id="btnEuCatch" style="display:none" onclick="goEuCatch()">Create EU Catch document</button>
     </div>
   </div>
@@ -888,6 +889,7 @@ async function demoEnrich(db, sh, items, companies, rms){
 }
 
 /* U.S.-bound sample for the FSMA 204 demo — only loads with ?demo=fsma */
+const DEMO_CANNED = {"shipment": {"id": "demo-canned", "shipment_ref": "US-2026-00131", "shipment_date": "2026-07-26", "shipment_type": "Export", "transport_mode": "Sea", "status": "In-Transit", "stage": "actual", "exporter_name": "Ocean Fishery", "exporter_org_id": "co-of", "exporter_gln": "", "importer_name": "Bumble Bee Foods, LLC", "importer_org_id": "co-bb", "importer_gln": "", "country_of_export": "Thailand", "destination_country": "United States", "origin_name": "Laem Chabang", "destination_name": "Los Angeles", "transit_names": [], "exporter_is_processor": true, "processor_name": "Ocean Fishery", "processing_country": "Thailand", "container_no": "TCLU 602118 4", "seal_number": "OF-90231", "incoterms": "CFR", "load_type": "FCL", "container_type": "20' Dry (20GP)", "departure_planned": "2026-07-25", "departure_date": "2026-07-26", "on_board_date": "2026-07-26", "arrival_planned": "2026-08-21", "arrival_date": "2026-08-22", "container_discharge_date": "2026-08-23", "bl_date": "2026-07-26", "invoice_no": "OF-INV-26-0386", "invoice_date": "2026-07-26", "purchase_order_no": "BB-PO-8113", "notes_html": "<p>Sample canned shipment for the FSMA 204 demo. Canned tuna is shelf stable: no reefer.</p>"}, "legs": [{"leg_no": 1, "transport_mode": "Sea", "origin_name": "Laem Chabang", "destination_name": "Los Angeles", "departure_date": "2026-07-26", "arrival_date": "2026-08-23", "carrier_name": "COSCO", "document_type": "B/L No", "document_no": "COSU6402118730", "container_no": "TCLU 602118 4", "vessels": [{"role": "Mother", "vessel_name": "COSCO Rotterdam", "imo": "9516416", "voyage_no": "174S"}]}], "connected": [], "items": [{"id": "c1", "line_no": 1, "product_name": "Canned skipjack tuna, naturally smoked, in oil, 24 x 95 g (12040)", "species_name": "Skipjack Tuna", "product_form": "Canned in oil", "gtin": "", "number_of_packages": 294, "package_type": "trays", "gross_weight_kg": 926.1, "net_weight_kg": 670.32, "batches": [{"id": "k1", "shipment_item_id": "c1", "line_no": 1, "packages": 120, "batch_lot": "CPP1", "processing_date": "2026-06-20", "expiry_date": "2030-06-20", "raw_material_ref": "RM1", "raw_material_id": "rm1", "ref_type": "rm"}, {"id": "k2", "shipment_item_id": "c1", "line_no": 2, "packages": 80, "batch_lot": "CPP2", "processing_date": "2026-06-22", "expiry_date": "2030-06-22", "raw_material_ref": "RM2", "raw_material_id": "rm2", "ref_type": "rm"}, {"id": "k3", "shipment_item_id": "c1", "line_no": 3, "packages": 94, "batch_lot": "CPP3", "processing_date": "2026-06-24", "expiry_date": "2030-06-24", "raw_material_ref": "RM3", "raw_material_id": "rm3", "ref_type": "rm"}]}, {"id": "c2", "line_no": 2, "product_name": "Canned skipjack tuna, tomato & basil, in oil, 24 x 95 g (12042)", "species_name": "Skipjack Tuna", "product_form": "Canned in oil", "gtin": "", "number_of_packages": 588, "package_type": "trays", "gross_weight_kg": 1852.2, "net_weight_kg": 1340.64, "batches": [{"id": "k4", "shipment_item_id": "c2", "line_no": 1, "packages": 300, "batch_lot": "CPP4", "processing_date": "2026-06-27", "expiry_date": "2030-06-27", "raw_material_ref": "RM2", "raw_material_id": "rm2", "ref_type": "rm"}, {"id": "k5", "shipment_item_id": "c2", "line_no": 2, "packages": 288, "batch_lot": "CPP5", "processing_date": "2026-06-29", "expiry_date": "2030-06-29", "raw_material_ref": "RM4", "raw_material_id": "rm4", "ref_type": "rm"}]}]};
 const DEMO_FSMA = {"shipment": {"id": "demo-us", "shipment_ref": "US-2026-00120", "shipment_date": "2026-08-02", "shipment_type": "Export", "transport_mode": "Sea", "status": "In-Transit", "stage": "actual", "exporter_name": "Ocean Fishery", "exporter_org_id": "co-of", "exporter_gln": "", "importer_name": "Bumble Bee Foods, LLC", "importer_org_id": "co-bb", "importer_gln": "", "country_of_export": "Thailand", "destination_country": "United States", "origin_name": "Laem Chabang", "destination_name": "Los Angeles", "transit_names": [], "exporter_is_processor": true, "processor_name": "Ocean Fishery", "processing_country": "Thailand", "container_no": "MSCU 481220 7", "seal_number": "OF-88412", "incoterms": "CFR", "load_type": "FCL", "container_type": "40' Reefer (40RH)", "departure_planned": "2026-08-03", "departure_date": "2026-08-04", "on_board_date": "2026-08-04", "arrival_planned": "2026-08-26", "arrival_date": "2026-08-27", "container_discharge_date": "2026-08-28", "bl_date": "2026-08-04", "invoice_no": "INV-26-0412", "invoice_date": "2026-08-04", "purchase_order_no": "BB-PO-7781", "reefer_setpoint_c": -18, "notes_html": "<p>Sample shipment for the FSMA 204 demo. Reefer at <b>-18°C</b>.</p>"}, "legs": [{"leg_no": 1, "transport_mode": "Sea", "origin_name": "Laem Chabang", "destination_name": "Los Angeles", "departure_date": "2026-08-04", "arrival_date": "2026-08-28", "carrier_name": "MSC", "document_type": "B/L No", "document_no": "MSCULC260804", "container_no": "MSCU 481220 7", "vessels": [{"role": "Mother", "vessel_name": "MSC Aurora", "imo": "9839284", "voyage_no": "FA632E"}]}], "connected": [], "items": [{"id": "it1", "line_no": 1, "product_name": "Century Tuna", "species_name": "Yellowfin Tuna", "product_form": "", "gtin": "", "number_of_packages": 900, "package_type": "cartons", "gross_weight_kg": 18680, "net_weight_kg": 18000, "packaging_material": "", "packaging_weight_kg": 680, "batches": [{"id": "b1", "shipment_item_id": "it1", "line_no": 1, "packages": 400, "batch_lot": "CT-260728", "processing_date": "2026-07-28", "expiry_date": "2028-07-28", "raw_material_ref": "FMC2500526", "raw_material_id": "rmF", "ref_type": "rm"}, {"id": "b2", "shipment_item_id": "it1", "line_no": 2, "packages": 200, "batch_lot": "CT-260729", "processing_date": "2026-07-29", "expiry_date": "2028-07-29", "raw_material_ref": "FMC2500526", "raw_material_id": "rmF", "ref_type": "rm"}, {"id": "b3", "shipment_item_id": "it1", "line_no": 3, "packages": 300, "batch_lot": "CT-260730", "processing_date": "2026-07-30", "expiry_date": "2028-07-30", "raw_material_ref": "FMC2500526", "raw_material_id": "rmF", "ref_type": "rm"}]}]};
 
 /* =====================================================================
@@ -1217,18 +1219,27 @@ function isUS(c){ const n=normCountry(c); return !!n && US_NAMES.includes(n); }
 function isEU27(c){ const n=normCountry(c); return !!n && (n in EU27 || EU27_CODES.has(n.toUpperCase())); }
 function syncDestButtons(){
   const c = (SHIPMENT||{}).destination_country;
-  const f=$('btnFsma'), e=$('btnEuCatch');
+  const f=$('btnFsma'), e=$('btnEuCatch'), n=$('btnSimp');
   if(f) f.style.display = isUS(c) ? '' : 'none';
+  if(n) n.style.display = isUS(c) ? '' : 'none';
   if(e) e.style.display = isEU27(c) ? '' : 'none';
 }
 
 function goEdit(){    location.href = 'shipment-form.html' + (currentId()?('?id='+currentId()):''); }
 function goEuCatch(){ if(!isEU27((SHIPMENT||{}).destination_country)){ toast('EU Catch documents are only for shipments to an EU member state.'); return; } location.href = 'eu-catch-support.html?shipment=' + (currentId()||''); }
 function goCarbon(){  location.href = 'carbon-calculator.html?shipment=' + (currentId()||''); }
+/* NOAA SIMP: the canned demo opens a prepared sample filing; real shipments open the SIMP form */
+function goSimp(){
+  const demo = params().get('demo');
+  if(demo==='fsma-canned'){ location.href = 'simp-support.html?shipment=demo-canned'; return; }
+  if(!isUS((SHIPMENT||{}).destination_country)){ toast('SIMP is only for shipments imported into the United States.'); return; }
+  location.href = 'simp-support.html';
+}
 /* FSMA 204: the FSMA page reads this shipment, its lots and the raw materials or catch certificates behind them */
 function goFsma(){
   const demo = params().get('demo');
   if(demo==='fsma'){ location.href = 'fsma-support.html?shipment=demo'; return; }
+  if(demo==='fsma-canned'){ location.href = 'fsma-support.html?shipment=demo-canned'; return; }
   if(!isUS((SHIPMENT||{}).destination_country)){ toast('FSMA 204 records are only for shipments to the United States.'); return; }
   const id = currentId(); if(!id){ toast('Save the shipment first'); return; }
   location.href = 'fsma-support.html?shipment=' + encodeURIComponent(id);
@@ -1243,8 +1254,9 @@ async function load(){
   const id   = currentId();
   const demo = params().get('demo')==='1';
 
-  if(params().get('demo')==='fsma'){
-    SHIPMENT = DEMO_FSMA.shipment; ITEMS = DEMO_FSMA.items; LEGS = DEMO_FSMA.legs; CONNECTED = [];
+  if(params().get('demo')==='fsma' || params().get('demo')==='fsma-canned'){
+    const DM = params().get('demo')==='fsma-canned' ? DEMO_CANNED : DEMO_FSMA;
+    SHIPMENT = DM.shipment; ITEMS = DM.items; LEGS = DM.legs; CONNECTED = [];
     render();
     if (await demoEnrich(dbClient, SHIPMENT, ITEMS, null)) render();
     return;

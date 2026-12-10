@@ -961,6 +961,9 @@
     .plan-acts{display:flex;gap:10px;flex-wrap:wrap;}
     .ws-back{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);text-decoration:none;margin-bottom:6px;}
     .ws-back:hover{color:var(--teal-d,#0f766e);} .ws-back svg{width:14px;height:14px;}
+    .prov-list{display:flex;flex-direction:column;gap:8px;margin-top:12px;}
+    .prov-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;}
+    .prov-row b{display:block;font-size:13px;font-weight:500;} .prov-row small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;}
     .plan-card{display:flex;align-items:center;gap:16px;}
     .plan-card .pc-txt{flex:1;min-width:0;} .plan-card .pc-txt b{display:block;font-size:14px;font-weight:500;color:var(--text);}
     .plan-card .pc-txt small{display:block;font-size:12px;color:var(--muted);margin-top:3px;line-height:1.5;}
@@ -1058,7 +1061,11 @@
     .ch-step b{font-size:12.5px;font-weight:500;color:var(--text);line-height:1.35;}
     .ch-step span{font-size:11px;color:var(--muted);line-height:1.4;}
     .ch-step i{font-style:normal;margin-top:auto;padding-top:6px;font-size:10.5px;color:#0f766e;}
-    .ch-arr{display:none;} .ch-arr svg{width:14px;height:14px;}
+    .ch-arr{display:none;}
+    .canned-alert{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;margin:0 0 14px;border:1px solid #fecaca;border-left:4px solid var(--red);border-radius:12px;background:var(--red-soft);color:#991b1b;font-size:13px;line-height:1.55;}
+    .canned-alert svg{width:18px;height:18px;flex-shrink:0;margin-top:1px;color:var(--red);} .canned-alert b{font-weight:600;color:#7f1d1d;}
+    .ws-alert{margin:14px auto 0;max-width:calc(100% - 48px);}
+    .sp-none{grid-column:1/-1;padding:12px 14px;border:1px dashed var(--line);border-radius:10px;font-size:12.5px;color:var(--muted);} .ch-arr svg{width:14px;height:14px;}
     .lot-tag{display:inline-flex;align-items:center;margin-left:8px;padding:1px 7px;border-radius:999px;background:#e6f4f2;color:#0f766e;font-size:10.5px;font-weight:500;letter-spacing:.02em;vertical-align:1px;}
     .rl-head{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:20px 20px 14px;}
     .rl-head .rl-acts{display:flex;gap:6px;} .rl-head .rl-acts .btn{flex:1;justify-content:center;}
@@ -1357,6 +1364,7 @@
 
   <!-- ═══════════ WORKSPACE (full width) ═══════════ -->
   <div id="viewForm" class="hidden">
+    <div id="cannedBanner" class="canned-alert ws-alert hidden"></div>
     <nav class="stepbar">
       <div class="stepbar-steps">
         <button class="step" data-tab="firm" onclick="switchTab('firm')"><span class="step-dot">1</span><span class="step-txt"><b>Firm &amp; contact</b><small id="st-firm"></small></span></button>
@@ -1509,6 +1517,7 @@
         <div class="ws-split review-split">
           <div class="stack">
             <div class="panel-x plan-card" id="planCard"></div>
+            <div class="panel-x" id="provPanel"></div>
             <div class="panel-x">
               <div class="px-head"><span class="px-ico"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span><span class="lbl-tip">Prepare an FDA request<button type="button" class="info-tip" data-tip="<b>When FDA asks</b><p>During an outbreak, a recall or another threat to public health, FDA can ask for records as an electronic sortable spreadsheet within 24 hours. It usually asks about a product and a date range. Set the filter to match, then build the file.</p><p>Small firms may answer in another form: farms with $250,000 or less in yearly sales, and other firms with $1 million or less (3-year average). Records must still be kept.</p>">i</button></span></div>
               <div class="req-grid">
@@ -2278,6 +2287,7 @@
   let shipDbClient = null;
   const shipDb = () => { if (shipDbClient) return shipDbClient; if (!window.supabase || typeof SMARTUNA_URL === 'undefined') return null; try { shipDbClient = window.supabase.createClient(SMARTUNA_URL, SMARTUNA_KEY); } catch (e) { return null; } return shipDbClient; };
   // Sample shipment used by the demo (same record as shipment-detail.html?demo=fsma).
+  const SHIP_DEMO_CANNED = {"shipment": {"id": "demo-canned", "shipment_ref": "US-2026-00131", "shipment_date": "2026-07-26", "shipment_type": "Export", "transport_mode": "Sea", "status": "In-Transit", "stage": "actual", "exporter_name": "Ocean Fishery", "exporter_org_id": "co-of", "exporter_gln": "", "importer_name": "Bumble Bee Foods, LLC", "importer_org_id": "co-bb", "importer_gln": "", "country_of_export": "Thailand", "destination_country": "United States", "origin_name": "Laem Chabang", "destination_name": "Los Angeles", "transit_names": [], "exporter_is_processor": true, "processor_name": "Ocean Fishery", "processing_country": "Thailand", "container_no": "TCLU 602118 4", "seal_number": "OF-90231", "incoterms": "CFR", "load_type": "FCL", "container_type": "20' Dry (20GP)", "departure_planned": "2026-07-25", "departure_date": "2026-07-26", "on_board_date": "2026-07-26", "arrival_planned": "2026-08-21", "arrival_date": "2026-08-22", "container_discharge_date": "2026-08-23", "bl_date": "2026-07-26", "invoice_no": "OF-INV-26-0386", "invoice_date": "2026-07-26", "purchase_order_no": "BB-PO-8113", "notes_html": "<p>Sample canned shipment for the FSMA 204 demo. Canned tuna is shelf stable: no reefer.</p>"}, "legs": [{"leg_no": 1, "transport_mode": "Sea", "origin_name": "Laem Chabang", "destination_name": "Los Angeles", "departure_date": "2026-07-26", "arrival_date": "2026-08-23", "carrier_name": "COSCO", "document_type": "B/L No", "document_no": "COSU6402118730", "container_no": "TCLU 602118 4", "vessels": [{"role": "Mother", "vessel_name": "COSCO Rotterdam", "imo": "9516416", "voyage_no": "174S"}]}], "items": [{"id": "c1", "line_no": 1, "product_name": "Canned skipjack tuna, naturally smoked, in oil, 24 x 95 g (12040)", "species_name": "Skipjack Tuna", "product_form": "Canned in oil", "gtin": "", "number_of_packages": 294, "package_type": "trays", "gross_weight_kg": 926.1, "net_weight_kg": 670.32}, {"id": "c2", "line_no": 2, "product_name": "Canned skipjack tuna, tomato & basil, in oil, 24 x 95 g (12042)", "species_name": "Skipjack Tuna", "product_form": "Canned in oil", "gtin": "", "number_of_packages": 588, "package_type": "trays", "gross_weight_kg": 1852.2, "net_weight_kg": 1340.64}], "batches": [{"id": "k1", "shipment_item_id": "c1", "line_no": 1, "packages": 120, "batch_lot": "CPP1", "processing_date": "2026-06-20", "expiry_date": "2030-06-20", "raw_material_ref": "RM1", "raw_material_id": "rm1", "ref_type": "rm"}, {"id": "k2", "shipment_item_id": "c1", "line_no": 2, "packages": 80, "batch_lot": "CPP2", "processing_date": "2026-06-22", "expiry_date": "2030-06-22", "raw_material_ref": "RM2", "raw_material_id": "rm2", "ref_type": "rm"}, {"id": "k3", "shipment_item_id": "c1", "line_no": 3, "packages": 94, "batch_lot": "CPP3", "processing_date": "2026-06-24", "expiry_date": "2030-06-24", "raw_material_ref": "RM3", "raw_material_id": "rm3", "ref_type": "rm"}, {"id": "k4", "shipment_item_id": "c2", "line_no": 1, "packages": 300, "batch_lot": "CPP4", "processing_date": "2026-06-27", "expiry_date": "2030-06-27", "raw_material_ref": "RM2", "raw_material_id": "rm2", "ref_type": "rm"}, {"id": "k5", "shipment_item_id": "c2", "line_no": 2, "packages": 288, "batch_lot": "CPP5", "processing_date": "2026-06-29", "expiry_date": "2030-06-29", "raw_material_ref": "RM4", "raw_material_id": "rm4", "ref_type": "rm"}], "rms": [{"id": "rm1", "rm_ref": "RM1", "species_name": "Skipjack Tuna", "supplier_name": "", "first_receiver_name": "Ocean Fishery", "origin_country": "Papua New Guinea", "quantity_kg": 612500, "received_date": "2026-05-09", "catch_certificate_no": "SAMPLE-CC-PNG-0412", "product_form": "Whole Round"}, {"id": "rm2", "rm_ref": "RM2", "species_name": "Skipjack Tuna", "supplier_name": "", "first_receiver_name": "Ocean Fishery", "origin_country": "Kiribati", "quantity_kg": 540000, "received_date": "2026-05-14", "catch_certificate_no": "SAMPLE-CC-KIR-0377", "product_form": "Whole Round"}, {"id": "rm3", "rm_ref": "RM3", "species_name": "Skipjack Tuna", "supplier_name": "", "first_receiver_name": "Ocean Fishery", "origin_country": "Marshall Islands", "quantity_kg": 705300, "received_date": "2026-06-02", "catch_certificate_no": "SAMPLE-CC-MHL-0519", "product_form": "Whole Round"}, {"id": "rm4", "rm_ref": "RM4", "species_name": "Skipjack Tuna", "supplier_name": "", "first_receiver_name": "Ocean Fishery", "origin_country": "Micronesia", "quantity_kg": 498000, "received_date": "2026-06-10", "catch_certificate_no": "SAMPLE-CC-FSM-0233", "product_form": "Whole Round"}], "rmSpecies": [{"raw_material_id": "rm1", "species_name": "Skipjack Tuna", "afsis_3a_code": "SKJ", "quantity_kg": 612500}, {"raw_material_id": "rm2", "species_name": "Skipjack Tuna", "afsis_3a_code": "SKJ", "quantity_kg": 540000}, {"raw_material_id": "rm3", "species_name": "Skipjack Tuna", "afsis_3a_code": "SKJ", "quantity_kg": 705300}, {"raw_material_id": "rm4", "species_name": "Skipjack Tuna", "afsis_3a_code": "SKJ", "quantity_kg": 498000}], "catches": [{"raw_material_id": "rm1", "line_no": 1, "event_type": "Catch", "species_name": "Skipjack Tuna", "vessel_name": "Sample Pacific Star 1", "imo": "9000001", "flag_state": "Papua New Guinea", "gear_type": "Purse Seiner", "fao_area": "71", "catch_date_from": "2026-04-02", "catch_date_to": "2026-04-21", "quantity_kg": 612500, "trip_no": "PS1-2604"}, {"raw_material_id": "rm1", "line_no": 2, "event_type": "Landing", "vessel_name": "Sample Pacific Star 1", "imo": "9000001", "flag_state": "Papua New Guinea", "landing_port_name": "Bangkok", "landing_date": "2026-05-08", "quantity_kg": 612500}, {"raw_material_id": "rm2", "line_no": 1, "event_type": "Catch", "species_name": "Skipjack Tuna", "vessel_name": "Sample Ocean Harvest 2", "imo": "9000002", "flag_state": "Kiribati", "gear_type": "Purse Seiner", "fao_area": "71", "catch_date_from": "2026-04-10", "catch_date_to": "2026-04-28", "quantity_kg": 540000, "trip_no": "OH2-2604"}, {"raw_material_id": "rm2", "line_no": 2, "event_type": "Transshipment", "vessel_name": "Sample Frost 9", "imo": "9000009", "flag_state": "Panama", "transshipment_date": "2026-04-29", "quantity_kg": 540000}, {"raw_material_id": "rm2", "line_no": 3, "event_type": "Landing", "vessel_name": "Sample Frost 9", "imo": "9000009", "flag_state": "Panama", "landing_port_name": "Bangkok", "landing_date": "2026-05-13", "quantity_kg": 540000}, {"raw_material_id": "rm3", "line_no": 1, "event_type": "Catch", "species_name": "Skipjack Tuna", "vessel_name": "Sample Coral Bay 3", "imo": "9000003", "flag_state": "Marshall Islands", "gear_type": "Purse Seiner", "fao_area": "71", "catch_date_from": "2026-05-01", "catch_date_to": "2026-05-18", "quantity_kg": 705300, "trip_no": "CB3-2605"}, {"raw_material_id": "rm3", "line_no": 2, "event_type": "Landing", "vessel_name": "Sample Coral Bay 3", "imo": "9000003", "flag_state": "Marshall Islands", "landing_port_name": "Bangkok", "landing_date": "2026-06-01", "quantity_kg": 705300}, {"raw_material_id": "rm4", "line_no": 1, "event_type": "Catch", "species_name": "Skipjack Tuna", "vessel_name": "Sample Blue Horizon 4", "imo": "9000004", "flag_state": "Micronesia", "gear_type": "Purse Seiner", "fao_area": "71", "catch_date_from": "2026-05-05", "catch_date_to": "2026-05-24", "quantity_kg": 498000, "trip_no": "BH4-2605"}, {"raw_material_id": "rm4", "line_no": 2, "event_type": "Landing", "vessel_name": "Sample Blue Horizon 4", "imo": "9000004", "flag_state": "Micronesia", "landing_port_name": "Bangkok", "landing_date": "2026-06-09", "quantity_kg": 498000}], "ccs": [], "ccVessels": [], "companies": [{"id": "co-of", "company_name": "Ocean Fishery", "address": "", "city": "Samut Sakhon", "country": "Thailand", "phone": "", "contact_name": "Ana Dela Cruz", "contact_email": "qa@oceanfishery.example"}, {"id": "co-bb", "company_name": "Bumble Bee Foods, LLC", "address": "280 10th Avenue", "city": "San Diego", "state": "CA", "zip": "92101", "country": "United States", "phone": ""}]};
   const SHIP_DEMO = {"shipment": {"id": "demo-us", "shipment_ref": "US-2026-00120", "shipment_date": "2026-08-02", "shipment_type": "Export", "transport_mode": "Sea", "status": "In-Transit", "stage": "actual", "exporter_name": "Ocean Fishery", "exporter_org_id": "co-of", "exporter_gln": "", "importer_name": "Bumble Bee Foods, LLC", "importer_org_id": "co-bb", "importer_gln": "", "country_of_export": "Thailand", "destination_country": "United States", "origin_name": "Laem Chabang", "destination_name": "Los Angeles", "transit_names": [], "exporter_is_processor": true, "processor_name": "Ocean Fishery", "processing_country": "Thailand", "container_no": "MSCU 481220 7", "seal_number": "OF-88412", "incoterms": "CFR", "load_type": "FCL", "container_type": "40' Reefer (40RH)", "departure_planned": "2026-08-03", "departure_date": "2026-08-04", "on_board_date": "2026-08-04", "arrival_planned": "2026-08-26", "arrival_date": "2026-08-27", "container_discharge_date": "2026-08-28", "bl_date": "2026-08-04", "invoice_no": "INV-26-0412", "invoice_date": "2026-08-04", "purchase_order_no": "BB-PO-7781", "reefer_setpoint_c": -18, "notes_html": "<p>Sample shipment for the FSMA 204 demo. Reefer at <b>-18°C</b>.</p>"}, "legs": [{"leg_no": 1, "transport_mode": "Sea", "origin_name": "Laem Chabang", "destination_name": "Los Angeles", "departure_date": "2026-08-04", "arrival_date": "2026-08-28", "carrier_name": "MSC", "document_type": "B/L No", "document_no": "MSCULC260804", "container_no": "MSCU 481220 7"}], "items": [{"id": "it1", "line_no": 1, "product_name": "Century Tuna", "species_name": "Yellowfin Tuna", "product_form": "", "gtin": "", "number_of_packages": 900, "package_type": "cartons", "gross_weight_kg": 18680, "net_weight_kg": 18000, "packaging_material": "", "packaging_weight_kg": 680}], "batches": [{"id": "b1", "shipment_item_id": "it1", "line_no": 1, "packages": 400, "batch_lot": "CT-260728", "processing_date": "2026-07-28", "expiry_date": "2028-07-28", "raw_material_ref": "FMC2500526", "raw_material_id": "rmF", "ref_type": "rm"}, {"id": "b2", "shipment_item_id": "it1", "line_no": 2, "packages": 200, "batch_lot": "CT-260729", "processing_date": "2026-07-29", "expiry_date": "2028-07-29", "raw_material_ref": "FMC2500526", "raw_material_id": "rmF", "ref_type": "rm"}, {"id": "b3", "shipment_item_id": "it1", "line_no": 3, "packages": 300, "batch_lot": "CT-260730", "processing_date": "2026-07-30", "expiry_date": "2028-07-30", "raw_material_ref": "FMC2500526", "raw_material_id": "rmF", "ref_type": "rm"}], "rms": [{"id": "rmF", "rm_ref": "FMC2500526", "species_name": "Yellowfin Tuna", "supplier_name": "Piti Mahachai Cold Storage", "supplier_org_id": "co-pm", "origin_country": "Thailand", "quantity_kg": 29000, "received_date": "2026-07-26", "catch_certificate_no": "CC-2026-08790", "product_form": "Whole Round"}], "rmSpecies": [{"raw_material_id": "rmF", "species_name": "Yellowfin Tuna", "afsis_3a_code": "YFT", "quantity_kg": 29000}], "catches": [{"raw_material_id": "rmF", "line_no": 1, "event_type": "Catch", "species_name": "Yellowfin Tuna", "vessel_name": "Maria Lourdes", "imo": "8729461", "flag_state": "Philippines", "gear_type": "Purse Seiner", "fao_area": "71", "catch_date_from": "2026-07-02", "catch_date_to": "2026-07-09", "quantity_kg": 16000, "trip_no": "ML-2607-14"}, {"raw_material_id": "rmF", "line_no": 2, "event_type": "Catch", "species_name": "Yellowfin Tuna", "vessel_name": "Santa Cruz II", "imo": "9312244", "flag_state": "Philippines", "gear_type": "Purse Seiner", "fao_area": "71", "catch_date_from": "2026-07-04", "catch_date_to": "2026-07-11", "quantity_kg": 13000, "trip_no": "SC-2607-15"}, {"raw_material_id": "rmF", "line_no": 3, "event_type": "Transshipment", "vessel_name": "Sea Frost", "imo": "9187541", "flag_state": "Panama", "fao_area": "71", "transshipment_date": "2026-07-13", "quantity_kg": 29000, "notes": "At sea, from Maria Lourdes and Santa Cruz II"}, {"raw_material_id": "rmF", "line_no": 4, "event_type": "Landing", "vessel_name": "Sea Frost", "imo": "9187541", "flag_state": "Panama", "landing_port_name": "Bangkok", "landing_date": "2026-07-24", "quantity_kg": 29000}], "ccs": [], "ccVessels": [], "companies": [{"id": "co-of", "company_name": "Ocean Fishery", "address": "", "city": "Samut Sakhon", "country": "Thailand", "phone": ""}, {"id": "co-pm", "company_name": "Piti Mahachai Cold Storage", "address": "", "city": "Samut Sakhon", "country": "Thailand", "phone": ""}, {"id": "co-bb", "company_name": "Bumble Bee Foods, LLC", "address": "280 10th Avenue", "city": "San Diego", "state": "CA", "zip": "92101", "country": "United States", "phone": ""}]};
   /* Demo only: swap the sample firms and product for the real records in SmarTuna when this browser can read them.
      Matches by name: "ocean fishery" (exporter and processor), "piti" or "mahachai" (first land-based receiver and raw material supplier),
@@ -2316,6 +2326,7 @@
     $('shipSearch').value = '';
     openModal('shipModal');
     if (pre === 'demo' || pre === 'demo-us'){ pickShipment('demo-1'); return; }
+    if (pre === 'demo-canned'){ pickShipment('demo-canned'); return; }
     loadShipList(pre);
   }
   async function loadShipList(pre){
@@ -2340,7 +2351,7 @@
     if (SHIP.loading){ $('shipList').innerHTML = `<div class="ship-empty">Loading shipments…</div>`; return; }
     const q = ($('shipSearch').value || '').toLowerCase();
     const rows = SHIP.list.filter(x => !q || [x.shipment_ref, x.exporter_name, x.importer_name, x.destination_name, x.destination_country, ...(SHIP.items[x.id] || []).map(i => i.product_name)].join(' ').toLowerCase().includes(q));
-    const demo = `<button class="btn btn-sm" onclick="pickShipment('demo-1')">${ic('ship')}Try a sample shipment</button>`;
+    const demo = `<button class="btn btn-sm" onclick="pickShipment('demo-1')">${ic('ship')}Try a sample shipment</button> <button class="btn btn-sm" onclick="pickShipment('demo-canned')">${ic('ship')}Sample: canned tuna</button>`;
     if (!SHIP.list.length){
       $('shipList').innerHTML = `<div class="ship-empty">${state === 'offline' ? 'SmarTuna data isn\'t available here.' : state === 'error' ? 'Couldn\'t read your shipments. Are you signed in to SmarTuna?' : 'No shipments found in SmarTuna yet.'}<br/>${demo}</div>`; return;
     }
@@ -2353,7 +2364,8 @@
   }
   async function pickShipment(id){
     let B;
-    if (id === 'demo-1'){ B = JSON.parse(JSON.stringify(SHIP_DEMO)); SHIP.demo = true; await demoEnrich(shipDb(), B.shipment, B.items, B.companies, B.rms); }
+    if (id === 'demo-1' || id === 'demo-canned'){ B = JSON.parse(JSON.stringify(id === 'demo-canned' ? SHIP_DEMO_CANNED : SHIP_DEMO)); SHIP.demo = true; await demoEnrich(shipDb(), B.shipment, B.items, B.companies, B.rms);
+      if (id === 'demo-canned') B.rms.forEach(r => { if (r.first_receiver_name) r.first_receiver_name = B.shipment.processor_name || B.shipment.exporter_name; }); }
     else {
       const db = shipDb(); if (!db) return;
       $('shipList').innerHTML = `<div class="ship-empty">Reading shipment, lots, raw materials and catch certificates…</div>`;
@@ -2416,9 +2428,17 @@
     const f = rm.first_receiver_name || rm.supplier_name || '', me = [sh.exporter_name, sh.processor_name].filter(Boolean).map(x => x.toLowerCase());
     return f && !me.includes(f.toLowerCase()) && rmEvents(rm).catch.length ? f : '';
   }
+  // Canned / retorted product: the canning is a kill step (§ 1.1305(d)(3)), so the canned food itself needs no transformation or shipping records.
+  // Red notice shown wherever canned product records appear
+  const CANNED_TEXT = canner => `<b>Canned tuna is not required under FSMA 204.</b> This is a generated form for reference. Canning is a kill step, so canned tuna is exempt (21 CFR 1.1305(d)(3)). ${canner !== false ? 'The canner only has to keep the receiving record for the raw fish and the kill-step log. ' : ''}Importers, distributors and buyers of canned tuna keep nothing under this rule (§ 1.1305(d)(5)). Other FDA rules (low-acid canned food, FSVP, facility registration) still apply.`;
+  const isCannedItem = it => /\bcann|retort|\btin\b|in oil|in brine|in water|shelf[- ]stable|pouch/i.test(`${it.product_name || ''} ${it.product_form || ''} ${it.product_description || ''}`);
+  const allCanned = () => SHIP.bundle.items.length > 0 && SHIP.bundle.items.every(isCannedItem);
   function defaultShipOpts(){
     const B = SHIP.bundle, proc = !!(B.shipment.processor_name || B.shipment.exporter_is_processor), rm = B.rms.length > 0;
-    return SHIP.role === 'out' ? { ship:true, trans:proc && B.batches.length > 0, rmrecv:rm, flbr:!!flbrUpstream() } : { recv:true };
+    // Canned: generate the usual full set for reference (a red notice says it isn't required), plus the kill-step log that is
+    const landed = B.rms.some(r => (B.catches || []).some(c => c.raw_material_id === r.id)) && !flbrUpstream();
+    if (allCanned()) return SHIP.role === 'out' ? { ship:true, trans:proc && B.batches.length > 0, flbr:landed, rmrecv:rm && !landed, kill:B.batches.length > 0 } : { recv:true };
+    return SHIP.role === 'out' ? { ship:true, trans:proc && B.batches.length > 0, rmrecv:rm, flbr:!!flbrUpstream(), kill:proc && B.items.some(isCannedItem) } : { recv:true };
   }
   function shipBackToList(){ $('shipPick').classList.remove('hidden'); $('shipPlan').classList.add('hidden'); $('shipBack').classList.add('hidden'); $('shipGo').classList.add('hidden'); renderShipList(); }
   function setShipRole(r){ SHIP.role = r; SHIP.opts = defaultShipOpts(); renderShipPlan(); }
@@ -2439,7 +2459,7 @@
   // Build the plan without touching state, so the preview shows exactly what will be added.
   function buildShipPlan(){
     const B = SHIP.bundle, sh = B.shipment, O = SHIP.opts, out = SHIP.role === 'out';
-    const P = { locations:[], products:[], records:{}, notes:[] };
+    const P = { locations:[], products:[], records:{}, notes:[], killsteps:[] };
     const findLoc = (name, country) => S.locations.find(l => l.name.trim().toLowerCase() === String(name).trim().toLowerCase() && (!country || !l.country || l.country.toLowerCase() === String(country).toLowerCase()));
     const coById = Object.fromEntries((B.companies || []).map(c => [c.id, c]));
     const loc = (name, o) => { if (!name) return ''; const ex = findLoc(name, o.country) || P.locations.find(l => l.name.toLowerCase() === name.toLowerCase()); if (ex) return ex.id;
@@ -2460,7 +2480,12 @@
     if (out && (sh.stage ? sh.stage !== 'actual' : !sh.on_board_date)) P.notes.push(`${sh.shipment_ref} isn't marked as actually shipped yet${sh.stage ? ' (stage: ' + sh.stage + ')' : ''}, so the ship date is the ${sh.on_board_date ? 'actual' : sh.departure_date ? 'scheduled' : 'planned'} one. FSMA shipping records should show what really happened.`);
     if (!out && !sh.container_discharge_date) P.notes.push('No actual arrival date yet, so the receiving date is the scheduled arrival.');
     if (sh.destination_country && !/united states|^usa?$|u\.s\./i.test(sh.destination_country)) P.notes.push(`This shipment goes to ${sh.destination_country}. FSMA 204 covers food for the U.S. market, so these records may not be needed.`);
-    if (B.items.some(i => /\bcann|retort|tin\b|in oil|in brine|pouch.*shelf/i.test(`${i.product_name} ${i.product_form}`))) P.notes.push('Canned or retorted tuna has had a kill step, so it is exempt: keep the receiving record and the kill step record instead (§ 1.1305(d)(3)).');
+    const cannedItems = B.items.filter(isCannedItem);
+    if (cannedItems.length){
+      P.notes.push(out
+        ? `${cannedItems.length === B.items.length ? 'Every product here is' : cannedItems.length + ' of ' + B.items.length + ' products are'} canned. Canning is a kill step, so the canned food is exempt (§ 1.1305(d)(3)): only the receiving record for the raw fish and the kill-step log are required. The rest is generated for reference.`
+        : `${cannedItems.length === B.items.length ? 'Every product here is' : cannedItems.length + ' of ' + B.items.length + ' products are'} canned, so it was put through a kill step before you got it. You keep nothing under this rule for ${cannedItems.length === B.items.length ? 'it' : 'those'} (§ 1.1305(d)(5)).`);
+    }
     const itemById = Object.fromEntries(B.items.map(i => [i.id, i]));
     const itemProd = it => { const per = it.net_weight_kg && it.number_of_packages ? +(it.net_weight_kg / it.number_of_packages).toFixed(2) : ''; const sp = spCode(it.species_name);
       return prod(it.product_name, { species:sp, commodity:'Tuna', variety:it.species_name ? `${it.species_name}${sp ? ' (' + speciesSci(sp) + ')' : ''}` : '', size: per ? `${per} kg` : '', style: [it.product_form, it.package_type].filter(Boolean).join(', ') || 'Carton' }); };
@@ -2470,7 +2495,8 @@
     const rmProd = (rm, spName) => { const nm = spName || rm.species_name || 'Tuna', sp = spCode(nm); return prod(`${nm}, ${(rm.product_form || 'whole round').toLowerCase()} (raw material)`, { species:sp, commodity:'Tuna', variety:nm, size:'Bulk', style:rm.product_form || 'Whole round' }); };
     const sameSp = (a, b) => !!a && !!b && (spCode(a) && spCode(a) === spCode(b) || String(a).toLowerCase() === String(b).toLowerCase());
     const rmSpFor = (rm, it) => { const rows = rmSpp(rm); return (rows.find(r => sameSp(r.species_name, it.species_name)) || rows[0]).species_name; };
-    const supplier = rm => loc(rm.supplier_name, { kind:'supplier', country:rm.origin_country, org:rm.supplier_org_id || rm.supplier_id });
+    const supplier = rm => rm.supplier_name ? loc(rm.supplier_name, { kind:'supplier', country:rm.origin_country, org:rm.supplier_org_id || rm.supplier_id })
+      : (v => v ? loc(v, { kind:'vessel', country:rm.origin_country }) : '')(((B.catches || []).filter(c => c.raw_material_id === rm.id && c.vessel_name).pop() || {}).vessel_name);
     if (!B.batches.length) P.notes.push('This shipment has no batch lots yet, so lot codes use the product line instead. Add batches in SmarTuna for proper lot codes.');
     const groups = [];
     (B.batches.length ? B.batches : B.items.map((it, n) => ({ shipment_item_id:it.id, batch_lot:`${sh.shipment_ref || 'SHIP'}-${n + 1}`, packages:it.number_of_packages }))).forEach(b => {
@@ -2487,6 +2513,8 @@
     groups.filter(g => g.srcs.length > 1).forEach(g => P.notes.push(`Lot ${g.lot} was made from ${g.srcs.length} raw material lots (${g.srcs.map(x => x.ref).join(', ')}). They become ${g.srcs.length} inputs of one transformation.`));
     groups.forEach(g => {
       const it = g.it, pid = itemProd(it), q = g.hasPk ? String(g.pk) : String(it.net_weight_kg || ''), unit = g.hasPk ? (it.package_type || 'cartons') : 'kg';
+      const canned = isCannedItem(it);
+      if (out && O.kill && canned) (g.srcs.length ? g.srcs : [{ ref:'' }]).forEach(x => P.killsteps.push({ id:uid(), tlc:x.ref || g.lot, date:g.date || '', process:'Canning (retort)', loc:proc || exp, ref:g.lot, _prod:it.product_name }));
       if (out && O.ship) add('ship', { id:uid(), tlc:g.lot, qty:q, unit, prod:pid, to:imp, from:exp, date:shipDate, srcLoc:proc || exp, srcRef:'', refs:[mkRef(rt, rn), mkRef('Commercial invoice', sh.invoice_no)], _src:sh.shipment_ref });
       if (!out && O.recv) add('recv', { id:uid(), exempt:false, tlc:g.lot, qty:q, unit, prod:pid, prev:exp, at:imp, date:recvDate, srcLoc:proc || exp, srcRef:'', refs:[mkRef(rt, rn), mkRef('Commercial invoice', sh.invoice_no)], _src:sh.shipment_ref });
       if (out && O.trans && proc){
@@ -2494,7 +2522,7 @@
         if (!g.srcs.length) P.notes.push(`Lot ${g.lot} has no raw material or catch certificate linked, so its transformation has no input lot.`);
       }
     });
-    if (out && O.trans && proc && B.rms.length) P.notes.push('Transformation inputs show the raw material lot without a quantity: SmarTuna doesn\'t record how much of each raw material went into each batch. Add the kg used in each record.');
+    if (out && O.trans && proc && B.rms.length && groups.some(g => !isCannedItem(g.it))) P.notes.push('Transformation inputs show the raw material lot without a quantity: SmarTuna doesn\'t record how much of each raw material went into each batch. Add the kg used in each record.');
     B.rms.filter(rm => rmSpp(rm).length > 1).forEach(rm => { const used = groups.filter(g => g.srcs.some(x => x.rm === rm)).map(g => g.lot);
       P.notes.push(`Raw material ${rm.rm_ref} holds ${rmSpp(rm).map(r => r.species_name).join(' and ')} and feeds ${used.length} lot${used.length === 1 ? '' : 's'} (${used.join(', ')}). Each species gets its own receiving and landing record under the same lot code.`); });
     if (out && O.rmrecv) B.rms.forEach(rm => rmSpp(rm).forEach(r => add('recv', { id:uid(), exempt:false, tlc:rm.rm_ref, qty:String(r.quantity_kg ?? ''), unit:'kg', prod:rmProd(rm, r.species_name), prev:supplier(rm), at:proc || exp, date:rm.received_date || '', srcLoc:supplier(rm), srcRef:'',
@@ -2537,8 +2565,8 @@
       // are shown here because they become the first land-based receiver's "harvest date range and locations for the trip".
       ts && step('Transshipment at sea', `Reefer ${ts.vessel_name || ''}`.trim(), [`From ${e.catch.map(c => c.vessel_name).filter(Boolean).join(', ')}`, d(ts.transshipment_date || ts.event_date)].filter(x => x && x !== 'From ').join(' · ')),
       ld && step('Landing', ld.vessel_name ? `By ${ld.vessel_name}` : 'Landing', [ld.landing_port_name, d(ld.landing_date)].filter(Boolean).join(' · ')),
-      fl && step('First land-based receiver', fl, [`Lot ${rm.rm_ref}`, e.catch.length && `caught ${d(e.catch.map(c => c.catch_date_from).filter(Boolean).sort()[0])} – ${d(e.catch.map(c => c.catch_date_to).filter(Boolean).sort().pop())}, FAO ${[...new Set(e.catch.map(c => c.fao_area).filter(Boolean))].join(', ')}`].filter(Boolean).join(' · '), 'First land-based receiving'),
-      step('Processor', sh.processor_name || sh.exporter_name || '', (n => `${n} batch lot${n === 1 ? '' : 's'}`)(new Set(B.batches.map(b => b.batch_lot)).size), 'Receiving · Transformation · Shipping'),
+      fl && fl !== (sh.processor_name || sh.exporter_name) && step('First land-based receiver', fl, [`Lot ${rm.rm_ref}`, e.catch.length && `caught ${d(e.catch.map(c => c.catch_date_from).filter(Boolean).sort()[0])} – ${d(e.catch.map(c => c.catch_date_to).filter(Boolean).sort().pop())}, FAO ${[...new Set(e.catch.map(c => c.fao_area).filter(Boolean))].join(', ')}`].filter(Boolean).join(' · '), 'First land-based receiving'),
+      step(allCanned() && fl === (sh.processor_name || sh.exporter_name) ? 'Cannery (first land-based receiver)' : 'Processor', sh.processor_name || sh.exporter_name || '', (n => `${n} batch lot${n === 1 ? '' : 's'}`)(new Set(B.batches.map(b => b.batch_lot)).size), allCanned() ? (fl === (sh.processor_name || sh.exporter_name) ? 'First land-based receiving · Canning (kill step) · Shipping' : 'Receiving · Canning (kill step) · Shipping') : 'Receiving · Transformation · Shipping'),
       step('U.S. buyer', sh.importer_name || '', [sh.destination_name, d(sh.container_discharge_date || sh.arrival_date)].filter(Boolean).join(' · ')),
     ].filter(Boolean);
     return `<div class="add-sec">Supply chain</div><div class="chain" style="--chn:${steps.length > 4 ? 5 : Math.max(steps.length, 1)}">${steps.join(`<span class="ch-arr">${ic('right')}</span>`)}</div>`;
@@ -2547,13 +2575,14 @@
     const B = SHIP.bundle, sh = B.shipment, P = buildShipPlan(); SHIP.plan = P;
     const out = SHIP.role === 'out', up = out ? flbrUpstream() : '';
     const opt = (k, t, sub) => `<label class="sp-opt ${SHIP.opts[k] ? 'on' : ''}"><input type="checkbox" ${SHIP.opts[k] ? 'checked' : ''} onchange="toggleShipOpt('${k}')"/><span class="fk">${SHIP.opts[k] ? ic('check') : ''}</span><span><b>${t}</b><small>${sub}</small></span><em>${(P.records[{ ship:'ship', recv:'recv', trans:'trans', flbr:'flbr', rmrecv:'recv' }[k]] || []).filter(r => k === 'rmrecv' ? B.rms.some(m => m.rm_ref === r.tlc) : k === 'recv' ? !B.rms.some(m => m.rm_ref === r.tlc) : true).length || ''}</em></label>`;
-    const total = Object.values(P.records).reduce((s, a) => s + a.length, 0);
+    const total = Object.values(P.records).reduce((s, a) => s + a.length, 0) + P.killsteps.length;
     $('shipPick').classList.add('hidden'); $('shipPlan').classList.remove('hidden'); $('shipBack').classList.remove('hidden'); $('shipGo').classList.remove('hidden');
     $('shipGo').disabled = !total; $('shipGo').innerHTML = `${ic('check')}Create ${total} record${total !== 1 ? 's' : ''}`;
     $('shipPlan').innerHTML = `
       <div class="sp-head"><div><span class="sr-ref">${esc(sh.shipment_ref)}</span>${SHIP.demo ? '<span class="sp-demo">sample</span>' : ''}<b>${esc(B.items.map(i => i.product_name).join(', '))}</b>
         <small>${esc([sh.exporter_name, [sh.origin_name, sh.destination_name || sh.destination_country].filter(Boolean).join(' → '), sh.transport_mode].filter(Boolean).join(' · '))}</small></div>
         <div class="sp-stats"><span><b>${B.items.length}</b>product${B.items.length === 1 ? '' : 's'}</span><span><b>${new Set(B.batches.map(x => x.batch_lot)).size}</b>batch lot${new Set(B.batches.map(x => x.batch_lot)).size === 1 ? '' : 's'}</span><span><b>${B.rms.length}</b>raw material${B.rms.length === 1 ? '' : 's'}</span></div></div>
+      ${B.items.some(isCannedItem) ? `<div class="canned-alert">${ic('info')}<div>${CANNED_TEXT(SHIP.role === 'out')}</div></div>` : ''}
       ${chainStrip()}
       <div class="add-sec">Your firm's part in this shipment</div>
       <div class="seg sp-role"><button type="button" class="${out ? 'on' : ''}" onclick="setShipRole('out')">We processed and shipped it</button><button type="button" class="${!out ? 'on' : ''}" onclick="setShipRole('in')">We received it (importer)</button></div>
@@ -2561,13 +2590,15 @@
       <div class="sp-opts">${out ? [
         opt('ship', 'Shipping', 'One per batch lot: the batch number is the lot code, sent to the importer, with the bill of lading and invoice.'),
         sh.processor_name ? opt('trans', 'Transformation', `${esc(sh.processor_name)} turned the raw material into each batch lot.`) : '',
-        B.rms.length ? opt('flbr', 'First land-based receiving', up ? `${esc(up)} took the catch off the ${rmEvents(B.rms[0]).land.length ? 'reefer vessel' : 'vessel'} and assigned lot code ${esc(B.rms[0].rm_ref)}. Kept so the lot traces back to the vessels.` : 'From the catch events. Only if your firm took the fish straight off the vessel; replaces receiving from a supplier.') : '',
+        B.rms.length ? opt('flbr', 'First land-based receiving', allCanned() && !up ? 'The cannery took the frozen fish straight off the vessels: lot code = raw material ID, with the catch dates, FAO area and vessels.' : up ? `${esc(up)} took the catch off the ${rmEvents(B.rms[0]).land.length ? 'reefer vessel' : 'vessel'} and assigned lot code ${esc(B.rms[0].rm_ref)}. Kept so the lot traces back to the vessels.` : 'From the catch events. Only if your firm took the fish straight off the vessel; replaces receiving from a supplier.') : '',
+        B.items.some(isCannedItem) ? opt('kill', 'Kill-step log', `Canning (retort) of each batch lot, against the raw material lots it used. With the receiving records, this is all the canner keeps for canned tuna (§ 1.1305(d)(3)).`) : '',
         B.rms.length ? opt('rmrecv', 'Receiving of raw material', up ? `Lot ${esc(B.rms[0].rm_ref)} arriving at ${esc(sh.processor_name || sh.exporter_name)} from ${esc(B.rms[0].supplier_name)}, which stays the lot code source.` : 'The raw material arriving from your supplier, keeping its lot reference.') : ''].join('')
         : opt('recv', 'Receiving', 'One per batch lot, keeping the exporter\'s lot code and the processor as the lot code source.')}</div>
       <div class="sp-sum">
         <span>${ic('anchor')}<b>${P.locations.length}</b> new location${P.locations.length !== 1 ? 's' : ''}</span>
         <span>${ic('package')}<b>${P.products.length}</b> new product${P.products.length !== 1 ? 's' : ''}</span>
         ${Object.entries(P.records).map(([k, a]) => `<span>${ic(CTES[k].icon)}<b>${a.length}</b> ${CTES[k].name.toLowerCase()}</span>`).join('')}
+        ${P.killsteps.length ? `<span>${ic('check')}<b>${P.killsteps.length}</b> kill-step log entr${P.killsteps.length === 1 ? 'y' : 'ies'}</span>` : ''}
       </div>
       ${P.notes.length ? `<ul class="sp-notes">${P.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`;
   }
@@ -2589,8 +2620,9 @@
     set('recordsLocation', [pkx(co, ['address','street','street_address','address_line1']), pkx(co, ['city','town']), pkx(co, ['state','province','region']), pkx(co, ['country'])].filter(Boolean).join(', ') || (out ? sh.processor_name || sh.exporter_name : sh.importer_name));
     set('recordsHolder', pkx(co, ['contact_name','contact_person','primary_contact','qa_contact']));
     // Product forms on FDA's list, from the products in the shipment
-    const txt = B.items.map(i => `${i.product_name} ${i.product_form || ''}`).join(' ');
-    const forms = [/frozen/i.test(txt) && 'frozen', /fresh|chilled|refrigerat/i.test(txt) && 'fresh', /smoked/i.test(txt) && 'smoked', /\bcann|retort|in oil|in brine|tin\b/i.test(txt) && 'canned'].filter(Boolean);
+    // Forms on FDA's list come from the products that are not canned: "smoked" in a canned product's name is still canned (shelf-stable), not smoked finfish
+    const txt = B.items.filter(i => !isCannedItem(i)).map(i => `${i.product_name} ${i.product_form || ''}`).join(' ');
+    const forms = [/frozen/i.test(txt) && 'frozen', /fresh|chilled|refrigerat/i.test(txt) && 'fresh', /smoked/i.test(txt) && 'smoked', B.items.some(isCannedItem) && 'canned'].filter(Boolean);
     if (forms.length) S.forms = forms;
     // Suggested tracking events: exactly the ones this shipment needs records for, in the order they happen
     const kinds = Object.keys(S.records).filter(k => CTES[k] && !CTES[k].custom && (recs(k).length || (P.records[k] || []).length || S.ctes.includes(k) && Object.keys(P.records).every(x => !(P.records[x] || []).length)));
@@ -2620,6 +2652,8 @@
       a.forEach(r => { recs(k).push(r); n++; });
       first = first || k;
     });
+    (P.killsteps || []).forEach(k => { if (!S.plan.killsteps.some(x => x.tlc === k.tlc && x.ref === k.ref)){ const { _prod, ...row } = k; S.plan.killsteps.push(row); n++; } });
+    if ((P.killsteps || []).length){ S.exempt.canning = true; if (!first) first = 'recv'; }
     fillFromShipment(P);
     closeModal('shipModal');
     renderLanding();
@@ -2627,7 +2661,7 @@
     // From the landing page (or the shipment page link): start at Firm & contact so the filled steps can be walked through in order
     if ($('viewForm').classList.contains('hidden')){ S.tab = 'firm'; startForm(); }
     else { $('cteLabel').textContent = S.ctes.map(x => CTES[x].short).join(', '); renderLibrary(); switchTab('records'); }
-    toast(`Created ${n} record${n !== 1 ? 's' : ''} from ${SHIP.bundle.shipment.shipment_ref}. Fill in what's flagged.`);
+    toast(`Created ${n} record${n !== 1 ? 's' : ''}${(P.killsteps || []).length ? ` (${P.killsteps.length} in the kill-step log)` : ''} from ${SHIP.bundle.shipment.shipment_ref}. Fill in what's flagged.`);
   }
   // Deep link from the shipment page: fsma-support.html?shipment=<id or ref>
   (function(){ const pre = new URLSearchParams(location.search).get('shipment'); if (pre) setTimeout(() => openShipImport(pre), 400); })();
@@ -3292,7 +3326,11 @@
     return { issues, score: total ? Math.round(ok / total * 100) : 0 };
   }
   const scoreColour = (score, errs) => !errs ? 'var(--green)' : score >= 70 ? 'var(--amber)' : 'var(--red)';
+  // Canned product in this form: red notice at the top
+  const hasCanned = () => S.forms.includes('canned') || S.products.some(p => isCannedItem({ product_name:p.name, product_form:p.style || '' }));
+  function renderCannedBanner(){ const el = $('cannedBanner'); if (!el) return; const on = hasCanned(); el.classList.toggle('hidden', !on); if (on) el.innerHTML = `${ic('info')}<div>${CANNED_TEXT(true)}</div>`; }
   function refresh(){
+    renderCannedBanner();
     const { issues, score } = collectIssues();
     const errs = issues.filter(x => x.level === 'err'), warns = issues.filter(x => x.level === 'warn');
     ['firm','library','records'].forEach(tab => {
@@ -3364,7 +3402,7 @@
       <div class="pc-acts"><button class="btn btn-sm" onclick="switchTab('plan')">View or edit</button>${last && !dirty ? '' : `<button class="btn btn-sm btn-primary" onclick="savePlanVersion()">${ic('check')}Approve</button>`}</div>`;
   }
   function renderReview(){
-    autoPlan(); renderPlanCard();
+    autoPlan(); renderPlanCard(); renderProvide();
     const { issues, score } = collectIssues(); window.__issues = issues;
     const errs = issues.filter(i => i.level === 'err'), warns = issues.filter(i => i.level === 'warn');
     $('reviewRing').innerHTML = ring(score, scoreColour(score, errs.length), 64);
@@ -3574,7 +3612,8 @@
         ['FDA Food Traceability Rule (21 CFR Part 1, Subpart S): electronic sortable spreadsheet'], [],
         ['Firm', val('firmName')], ['FDA Food Facility Registration No.', val('firmFfrn')],
         ['Traceability point of contact', [val('pocName'), val('pocPhone'), val('pocEmail')].filter(Boolean).join(' · ')],
-        ['Prepared', new Date().toLocaleString()], ['Records included', filt || 'All records'], [],
+        ['Prepared', new Date().toLocaleString()], ['Records included', filt || 'All records'],
+        ...(hasCanned() ? [[], ['NOTE: CANNED TUNA', 'Not required under FSMA 204: canning is a kill step (21 CFR 1.1305(d)(3)). Generated for reference. Required for the canner: receiving records for the raw fish and the Kill Step Log tab. Importers and buyers keep nothing (§ 1.1305(d)(5)).']] : []), [],
         ['Tab', 'Rows'],
       ];
       groups.forEach(([k, list]) => {
@@ -3583,6 +3622,12 @@
         XLSX.utils.book_append_sheet(wb, buildSheet(XLSX, def, rows), def.name);
         counts.push([def.name + (def.own ? ' (your own event, not an FDA Critical Tracking Event)' : ''), rows.length]);
       });
+      if (S.plan.killsteps.length){
+        const ks = S.plan.killsteps.map(k => [k.tlc, fmtDate(k.date), k.process, (locById(k.loc) || {}).name || '', k.ref]);
+        const wsK = XLSX.utils.aoa_to_sheet([['Kill-step log (21 CFR 1.1305(d)(3)(ii))'], ['Traceability Lot Code of the food received', 'Date the kill step was applied', 'Kill step', 'Location', 'Record or batch no.'], ...ks]);
+        wsK['!cols'] = [{ wch:30 }, { wch:16 }, { wch:22 }, { wch:34 }, { wch:24 }];
+        XLSX.utils.book_append_sheet(wb, wsK, 'Kill Step Log'); counts.push(['Kill Step Log (exemption record, § 1.1305(d)(3))', ks.length]);
+      }
       if (!counts.length){ toast('No records match. Add records or widen the filter.'); return; }
       summary.push(...counts, [], ['Dates are mm/dd/yyyy. Location and product descriptions are split into separate columns, following FDA\'s template.'], ['See the Glossary tab for our lot code format, units, abbreviations and codes.']);
       XLSX.utils.book_append_sheet(wb, glossarySheet(XLSX, groups.flatMap(([, l]) => l)), 'Glossary');
@@ -3594,6 +3639,42 @@
       toast(`Spreadsheet ready: ${counts.map(c => `${c[1]} ${c[0]}`).join(', ')}`);
     } catch (e) { console.error('[FSMA] export', e); toast(e.message || 'Could not build the spreadsheet'); }
     finally { btns.forEach((b, k) => { b.disabled = false; b.innerHTML = labels[k]; }); }
+  }
+
+  // ── Information you must PROVIDE to the next firm (FDA: shipping KDEs are "maintain and provide"; harvesting and cooling KDEs go to the initial packer).
+  // One file per recipient, without the reference document columns, which FDA says you only maintain.
+  const PROVIDE = { ship:'to', harv:'to', cool:'to' };
+  function provideGroups(){
+    const by = {};
+    Object.entries(PROVIDE).forEach(([k, f]) => { if (!S.ctes.includes(k)) return; recs(k).forEach(r => { const id = r[f]; if (!id) return; (by[id] = by[id] || { loc:locById(id), recs:{} }).recs[k] = [...(by[id].recs[k] || []), r]; }); });
+    return Object.entries(by).filter(([, g]) => g.loc);
+  }
+  function renderProvide(){
+    const el = $('provPanel'); if (!el) return;
+    const G = provideGroups();
+    if (!G.length){ el.classList.add('hidden'); return; } el.classList.remove('hidden');
+    el.innerHTML = `<div class="px-head" style="margin-bottom:6px"><span class="px-ico">${ic('right')}</span>Send to your customers</div><p class="px-sub">FDA requires you to give the next firm the lot codes and shipping details for what you send them (21 CFR 1.1340(b)). One file per customer, without reference documents.</p>
+      <div class="prov-list">${G.map(([id, g]) => { const n = Object.values(g.recs).reduce((a, l) => a + l.length, 0);
+        const lots = [...new Set(Object.values(g.recs).flat().map(r => r.tlc).filter(Boolean))];
+        return `<div class="prov-row"><div><b>${esc(g.loc.name)}</b><small>${n} record${n === 1 ? '' : 's'}${lots.length ? ' · ' + esc(lots.slice(0, 4).join(', ')) + (lots.length > 4 ? ` +${lots.length - 4}` : '') : ''}</small></div><button class="btn btn-sm" onclick="exportProvide('${id}')">${ic('download')}File for ${esc(g.loc.name.split(/[ ,]/)[0])}</button></div>`; }).join('')}</div>`;
+  }
+  async function exportProvide(id){
+    const g = provideGroups().find(([x]) => x === id); if (!g) return; const [, G] = g;
+    try {
+      const XLSX = await loadXlsx(), wb = XLSX.utils.book_new();
+      const sum = [['Traceability information for ' + G.loc.name], ['Provided under the FDA Food Traceability Rule (21 CFR Part 1, Subpart S)'], [],
+        ['From', val('firmName')], ['Phone', val('pocPhone')], ['Traceability contact', [val('pocName'), val('pocEmail')].filter(Boolean).join(' · ')], ['Prepared', new Date().toLocaleString()], []];
+      Object.entries(G.recs).forEach(([k, list]) => {
+        const base = SHEETS[k], keep = base.cols.map((c, i) => !/^Reference Document/.test(c[1]) && i).filter(i => i !== false);
+        const def = { name:base.name, cols:keep.map(i => base.cols[i]), rows:r => base.rows(r).map(row => keep.map(i => row[i])) };
+        XLSX.utils.book_append_sheet(wb, buildSheet(XLSX, def, list.flatMap(def.rows)), def.name);
+        sum.push([def.name, list.length + ' record' + (list.length === 1 ? '' : 's')]);
+      });
+      sum.push([], ['Dates are mm/dd/yyyy. Keep this with your receiving records: your receiving record needs these lot codes and the lot code source.']);
+      const ws0 = XLSX.utils.aoa_to_sheet(sum); ws0['!cols'] = [{ wch:28 }, { wch:70 }]; XLSX.utils.book_append_sheet(wb, ws0, 'Summary'); wb.SheetNames.unshift(wb.SheetNames.pop());
+      XLSX.writeFile(wb, `FSMA204-for-${G.loc.name.replace(/[^\w-]+/g,'_')}-${new Date().toISOString().slice(0, 10)}.xlsx`);
+      toast('File ready for ' + G.loc.name);
+    } catch (e) { console.error('[FSMA] provide', e); toast(e.message || 'Could not build the file'); }
   }
 
   // ══════════════════════════════════════════
