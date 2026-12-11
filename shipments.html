@@ -1317,12 +1317,27 @@ const REFS = { portByLabel:new Map(), portById:new Map(), ports:[], countryByNam
                productByLabel:new Map(), productById:new Map(), orgByLabel:new Map(), orgById:new Map(), orgByName:new Map() };
 const portLabel = p => [p.main_port_name, p.country].filter(Boolean).join(", ") + (p.un_locode ? ` (${p.un_locode})` : "");
 const productLabel = p => p ? `${p.gtin ? p.gtin+" — " : ""}${p.name||""}` : "";
+/* Party directory: companies + cold storages + warehouses (smartuna.v_party_directory).
+   Falls back to companies only until smartuna_patch_warehouse.sql has been run. */
+const PARTY_KIND = {company:"", cold_storage:"Cold storage", warehouse:"Warehouse"};
+async function fetchParties(){
+  try{
+    const rows = await fetchAll(()=>smt().from("v_party_directory").select("kind,id,name,gln,country,code,created_at").order("name").order("id"));
+    return rows.map(r=>({id:r.id, kind:r.kind, company_name:r.name, gln:r.gln, country:r.country, company_code:r.code, created_at:r.created_at}));
+  }catch(e){
+    console.warn("Party directory unavailable, using companies only:", e && e.message || e);
+    try{
+      const rows = await fetchAll(()=>SB.from("companies").select("id,company_name,gln,country,company_code,created_at").order("company_name").order("id"));
+      return rows.map(r=>({...r, kind:"company"}));
+    }catch(e2){ console.warn("Lookup:", e2 && e2.message || e2); return []; }
+  }
+}
 async function loadRefs(){
   const [lookups, incos, terms, orgs, countries, ports, products] = await Promise.all([
     fetchAll(()=>smt().from("lookup_values").select("list_key,value,sub,sort_order").eq("is_active", true).order("list_key").order("sort_order").order("value")),
     q(smt().from("incoterms").select("*")),
     q(smt().from("payment_terms").select("*")),
-    fetchAll(()=>SB.from("companies").select("id,company_name,gln,country,company_code,created_at").order("company_name").order("id")),
+    fetchParties(),
     fetchAll(()=>SB.from("countries").select("id,country").order("country")),
     fetchAll(()=>SB.from("ports").select("id,main_port_name,alternate_port_name,un_locode,country").order("main_port_name").order("id")),
     fetchAll(()=>smt().from("v_products").select("id,gtin,name,internal_id").order("name").order("id"))
@@ -1338,12 +1353,14 @@ async function loadRefs(){
   /* Organisation module: label = company name (+ code or country when two share a name) */
   const nameCount = {}; orgs.forEach(o=>{ const k = (o.company_name||"").trim().toLowerCase(); nameCount[k] = (nameCount[k]||0)+1; });
   OPT.orgs = orgs.filter(o=>(o.company_name||"").trim()).map(o=>{
-    const name = o.company_name.trim(), k = name.toLowerCase();
-    const label = nameCount[k]>1 ? `${name} (${o.company_code || o.country || o.id.slice(0,6)})` : name;
-    const row = {id:o.id, name, label, gln:(o.gln||"").trim(), country:o.country||""};
-    REFS.orgByLabel.set(label, row); REFS.orgById.set(o.id, row);
-    if(!REFS.orgByName.has(k)) REFS.orgByName.set(k, row);      /* first by created date, same as the import */
-    return o.country ? {value:label, sub:o.country} : label;
+    const name = o.company_name.trim(), k = name.toLowerCase(), kind = o.kind || "company", kl = PARTY_KIND[kind] || "";
+    const label = nameCount[k]>1 ? `${name} (${kl ? kl + (o.country ? ", " + o.country : "") : (o.company_code || o.country || o.id.slice(0,6))})` : name;
+    /* only companies carry an org id (the *_org_id columns point at companies); cold storages and warehouses are kept by name + GLN */
+    const row = {id: kind==="company" ? o.id : null, facilityId: kind==="company" ? null : o.id, kind, name, label, gln:(o.gln||"").trim(), country:o.country||""};
+    REFS.orgByLabel.set(label, row); if(kind==="company") REFS.orgById.set(o.id, row);
+    if(!REFS.orgByName.has(k)) REFS.orgByName.set(k, row);
+    const sub = [kl, o.country].filter(Boolean).join(" · ");
+    return sub ? {value:label, sub} : label;
   });
   OPT.countries = countries.map(c=>c.country); countries.forEach(c=>{ REFS.countryByName.set(c.country, c.id); REFS.countryById.set(c.id, c.country); });
   REFS.ports = ports;

@@ -460,6 +460,7 @@
   .sg-ask .box{background:var(--white);border-radius:20px;padding:24px;width:440px;max-width:100%;box-shadow:0 30px 80px rgba(16,24,40,.25);animation:up .3s var(--ease)}
   .sg-ask h3{margin:0 0 6px;font-size:19px;font-weight:300!important}
   .sg-ask p{margin:0 0 18px;font-size:13px;color:var(--muted);line-height:1.6}
+  .fac-tag{font-family:var(--mono);font-size:10.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 7px;margin-left:4px;white-space:nowrap}
   .sg-ask .row{display:flex;justify-content:flex-end;gap:8px}
   @media (max-width:760px){ .sg-s{display:none} .sg-line{margin:0 6px} .sg-act{margin-left:0;width:100%} }
 </style>
@@ -492,6 +493,7 @@
           <div class="nav-dropdown">
             <a href="Species.html" class="nav-dropdown-item">Species</a>
             <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
+            <a href="warehouse-list.html" class="nav-dropdown-item">Warehouse</a>
             <a href="port-list.html" class="nav-dropdown-item">Ports</a>
             <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
             <a href="country.html" class="nav-dropdown-item">Country</a>
@@ -931,6 +933,32 @@ function cellLink(label, raw, href){
   return '<div><div class="fld-label">'+esc(label)+'</div><div class="fld-value">'+val+'</div></div>';
 }
 
+/* Party cell. Companies link to the Organisation page by id. Cold storages and warehouses are saved by
+   name only (the *_org_id columns point at companies), so they are matched by name in smartuna.v_party_directory
+   and link to their own module, with a small tag. */
+const FACILITY = { cold_storage:{label:'Cold storage', page:'cold-storage-detail.html'}, warehouse:{label:'Warehouse', page:'warehouse-detail.html'} };
+let PARTY_DIR = null;
+function partyCell(label, name, orgId){
+  if(orgId) return cellLink(label, name, 'organisation.html?id='+orgId);
+  const f = name && PARTY_DIR ? PARTY_DIR.get(String(name).trim().toLowerCase()) : null;
+  if(!f) return cellLink(label, name, null);
+  const k = FACILITY[f.kind];
+  return '<div><div class="fld-label">'+esc(label)+'</div><div class="fld-value"><a class="fld-link" href="'+k.page+'?id='+encodeURIComponent(f.id)+'">'+esc(name)+'</a>'
+    +' <span class="fac-tag">'+k.label+'</span></div></div>';
+}
+async function loadPartyDir(){
+  if(!dbClient || !SHIPMENT) return;
+  const names = [SHIPMENT.exporter_name, SHIPMENT.importer_name, SHIPMENT.processor_name].filter(Boolean);
+  const ids = [SHIPMENT.exporter_org_id, SHIPMENT.importer_org_id, SHIPMENT.processor_org_id];
+  if(!names.length || ids.every(Boolean)) return;
+  try{
+    const {data, error} = await dbClient.schema('smartuna').from('v_party_directory').select('kind,id,name').in('kind',['cold_storage','warehouse']).in('name', names);
+    if(error) throw error;
+    PARTY_DIR = new Map((data||[]).map(r=>[String(r.name).trim().toLowerCase(), r]));
+    if(PARTY_DIR.size) render();
+  }catch(e){ /* directory not installed yet: names stay as plain text */ }
+}
+
 function cell(label, raw, kind, pkgType){
   let val = raw;
   if(Array.isArray(raw))      val = raw.length ? raw.join(', ') : null;
@@ -992,9 +1020,9 @@ function render(){
   $('pills').innerHTML='<div class="pill"><div class="pill-label">Route</div><div class="pill-value">'+esc(s.origin_name||'—')+' \u2192 '+esc(s.destination_name||'—')+'</div><div class="pill-sub">'+LEGS.length+' leg'+(LEGS.length===1?'':'s')+' \u00b7 '+(s.load_type||'FCL')+'</div></div><div class="pill"><div class="pill-label">Mode</div><div class="pill-value">'+mode.icon+' '+esc(s.transport_mode||'—')+'</div><div class="pill-sub">'+(vesselCount?vesselCount+' vessel(s)':'')+'</div></div><div class="pill"><div class="pill-label">Container</div><div class="pill-value">'+esc(s.container_no||'—')+'</div><div class="pill-sub">'+esc(s.container_type||'')+'</div></div><div class="pill"><div class="pill-label">Packages</div><div class="pill-value">'+(fmtNum(totalPkg)||'—')+'</div><div class="pill-sub">'+ITEMS.length+' product'+(ITEMS.length===1?'':'s')+'</div></div><div class="pill"><div class="pill-label">Status</div><div class="pill-value"><span class="badge '+cls+'">'+esc(s.status||'Draft')+'</span></div></div>';
   var cc=$('connCard');if(cc)cc.innerHTML=CONNECTED.length?CONNECTED.map(function(c){return '<div class="tally ok" style="cursor:pointer;margin-bottom:12px;" onclick="location.href=\'shipment-detail.html?id='+encodeURIComponent(c.id)+'\'"><b>'+esc(c.shipment_ref||'')+'</b> ('+esc(c.transport_mode||'')+': '+esc(c.origin_name||'')+' \u2192 '+esc(c.destination_name||'')+') \u00b7 '+esc(c.status||'')+'</div>';}).join(''):'';
   var partyHtml='';
-  partyHtml+=cellLink('Exporter',s.exporter_name,s.exporter_org_id?'organisation.html?id='+s.exporter_org_id:null);
+  partyHtml+=partyCell('Exporter',s.exporter_name,s.exporter_org_id);
   partyHtml+=cell('Country of Export',s.country_of_export);
-  partyHtml+=cellLink('Importer',s.importer_name,s.importer_org_id?'organisation.html?id='+s.importer_org_id:null);
+  partyHtml+=partyCell('Importer',s.importer_name,s.importer_org_id);
   partyHtml+=cell('Destination Country',s.destination_country);
   partyHtml+=cell('Incoterms',s.incoterms);
   var pg=$('partyGrid'); if(pg) pg.innerHTML=partyHtml;
@@ -1054,7 +1082,7 @@ function render(){
     }).join('');
   }
   var pg2=$('procGrid');if(pg2)pg2.innerHTML=(s.exporter_is_processor?'<div class="tally ok" style="margin-bottom:14px;">Exporter is also the processor</div>':'')+
-    cellLink('Processor',s.processor_name,s.processor_org_id?'organisation.html?id='+s.processor_org_id:null)+
+    partyCell('Processor',s.processor_name,s.processor_org_id)+
     cell('Processing Country',s.processing_country)+cell('Container Type',s.container_type);
   renderGrid('trackGrid',[['Invoice No','invoice_no'],['Invoice Date','invoice_date','date'],['Purchase Order','purchase_order_no'],['On-Board Date','on_board_date','date'],['Container Discharge','container_discharge_date','date']],s);
   renderGrid('finGrid',[['L/C No','lc_no'],['L/C Issue','lc_issue_date','date'],['L/C Due','lc_due_date','date'],['L/C Bank','lc_bank']],s);
@@ -1304,6 +1332,7 @@ async function load(){
     ITEMS    = (items||[]).map(it => ({...it, batches: byItem[it.id] || []}));
     render();
     paintStage();
+    loadPartyDir();
   }catch(err){
     console.error('Shipment load failed:', err);
     document.querySelector('.wrap').innerHTML =
