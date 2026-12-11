@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Supply chain map · SmarTuna concept</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="sc-blue-logo.png">
+<style>
+
+  @font-face{font-family:'Bitsumis';src:url('BITSUMIS.TTF') format('truetype');font-weight:normal;font-style:normal;font-display:swap}
+  :root{
+    --accent:#2f6fed; --accent-soft:rgba(47,111,237,.10); --accent-line:#cddcf8;
+    --ink:#14161a; --muted:#6b7380; --faint:#9aa1ad; --line:#e6e8ec; --line2:#eef0f3; --page:#f6f7f9; --white:#fff;
+    --mono:Consolas,"SFMono-Regular",Menlo,monospace;
+    --ok:#178a4c; --ok-bg:#e8f6ee; --ok-line:#c7e8d4;
+    --low:#2f6fed; --low-bg:#edf3fe; --low-line:#cddcf8;
+    --med:#b7791f; --med-bg:#fdf4e3; --med-line:#f1dcae;
+    --crit:#d64545; --crit-bg:#fdeceb; --crit-line:#f5c9c6;
+    --ease:cubic-bezier(.16,1,.3,1); --spring:cubic-bezier(.34,1.56,.64,1);
+  }
+  *{box-sizing:border-box}
+  html,body{overflow-x:clip}
+  body{margin:0;font-family:Poppins,system-ui,sans-serif;font-weight:400;font-size:14px;font-synthesis:none;color:var(--ink);background:var(--page);line-height:1.55;-webkit-font-smoothing:antialiased}
+  b,strong,h1,h2,h3,h4,th,[style*="font-weight"]{font-weight:400!important}
+  a{color:inherit;text-decoration:none}
+  button,input,select,textarea{font:inherit;color:inherit}
+  .wrap{max-width:1680px;margin:0 auto;padding:0 clamp(16px,3vw,48px)}
+  .mono{font-family:var(--mono)}
+  .hidden{display:none!important}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* shared pieces */
+  .eyebrow{font-family:var(--mono);font-size:12px;color:var(--accent);letter-spacing:.04em;display:flex;align-items:center;gap:10px}
+  .lbl{font-family:var(--mono);font-size:11px;color:var(--faint);letter-spacing:.03em}
+  .card{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:18px 20px;min-width:0}
+  .card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+  .btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:var(--white);font-size:13px;font-weight:300;color:var(--ink);white-space:nowrap;cursor:pointer;transition:border-color .2s,color .2s,background .2s,transform .2s,box-shadow .2s}
+  .btn svg{flex:none}
+  .btn:hover{border-color:var(--accent);color:var(--accent)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(47,111,237,.25)}
+  .btn.primary:hover{background:#2560d6;color:#fff;transform:translateY(-1px)}
+  .btn:disabled{opacity:.55;cursor:not-allowed;transform:none}
+  .btn:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .badge{font-family:var(--mono);font-size:10.5px;padding:1px 8px;border-radius:999px;border:1px solid;line-height:1.5}
+  .badge.new{color:var(--accent);border-color:var(--accent-line);background:#f3f7ff}
+  .badge.beta{color:#9a6a12;border-color:#efdcae;background:#fdf7e7}
+  .cnt{font-family:var(--mono);font-size:10.5px;min-width:18px;height:18px;padding:0 6px;border-radius:999px;background:var(--accent);color:#fff;display:inline-grid;place-items:center}
+
+  .mri-status-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border-radius:999px;font-size:12px;border:1px solid transparent;white-space:nowrap}
+  .mri-status-pill .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+  .mri-status-pill.transparent{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+  .mri-status-pill.low{background:var(--low-bg);color:var(--low);border-color:var(--low-line)}
+  .mri-status-pill.medium{background:var(--med-bg);color:var(--med);border-color:var(--med-line)}
+  .mri-status-pill.critical{background:var(--crit-bg);color:var(--crit);border-color:var(--crit-line)}
+  .kde-weight{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;font-family:var(--mono);font-size:10.5px;border:1px solid transparent;white-space:nowrap}
+  .kde-weight.w5{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+  .kde-weight.w10{background:var(--low-bg);color:var(--low);border-color:var(--low-line)}
+  .kde-weight.w30{background:var(--med-bg);color:var(--med);border-color:var(--med-line)}
+  .kde-weight.w50{background:var(--crit-bg);color:var(--crit);border-color:var(--crit-line)}
+
+  .rv{animation:up .55s var(--ease) both;animation-delay:calc(var(--i,0) * 50ms)}
+  @keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .toast-wrap{position:fixed;right:20px;bottom:20px;z-index:3000;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+  .toast{display:flex;align-items:center;gap:10px;background:var(--ink);color:#fff;padding:11px 16px;border-radius:12px;font-size:13px;font-weight:300;box-shadow:0 14px 34px rgba(16,24,40,.2);animation:up .3s var(--ease)}
+  .toast i{width:8px;height:8px;border-radius:50%;background:#4ade80;flex:none}
+  .toast.error i{background:#f87171}
+
+  @media (prefers-reduced-motion:reduce){ *{transition:none!important;animation:none!important} }
+
+  .sc-wm{display:inline-flex;flex-direction:column;align-items:flex-start;line-height:1}
+  .sc-wm-top{font-family:'Bitsumis',sans-serif;font-size:17px;letter-spacing:.04em;text-transform:uppercase;line-height:1;color:var(--ink)}
+  .sc-wm-top span{color:var(--accent)}
+  .sc-wm-sub{font-family:'Bitsumis',sans-serif;font-size:8px;letter-spacing:.32em;text-transform:uppercase;color:#6b7380;margin-top:2px}
+  .topbar{position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:20px;padding:10px 28px;background:rgba(255,255,255,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  .topbar-brand{display:flex;align-items:center;gap:8px;flex-shrink:0;line-height:1.1}
+  .topbar-brand img{width:28px;height:28px;object-fit:contain}
+  .topbar-nav{flex:1;display:flex;justify-content:center;min-width:0}
+  .nav-pill{display:inline-flex;align-items:center;gap:2px;background:var(--white);border:1px solid var(--line);border-radius:999px;padding:4px}
+  .topbar .nav-item{display:flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:300;color:#6b7380;white-space:nowrap;transition:background .15s,color .15s}
+  .topbar .nav-item img,.topbar .nav-item svg{width:15px;height:15px;object-fit:contain;opacity:.45;flex-shrink:0}
+  .topbar .nav-item:hover{background:#f3f6fb;color:var(--ink)}
+  .topbar .nav-item:hover img,.topbar .nav-item:hover svg{opacity:1}
+  .topbar .nav-item.active{background:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(47,111,237,.28)}
+  .topbar .nav-item.active img{filter:brightness(0) invert(1);opacity:1}
+  .topbar .nav-item.active svg{opacity:1}
+  .topbar .nav-item-wrap{position:relative}
+  .topbar .nav-item-wrap::after{content:'';position:absolute;top:100%;left:0;width:100%;height:12px}
+  .topbar .nav-dropdown{display:none;position:absolute;top:calc(100% + 8px);left:0;background:var(--white);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(16,24,40,.12);min-width:160px;z-index:500;padding:6px}
+  .topbar .nav-item-wrap:hover .nav-dropdown{display:block}
+  .topbar .nav-dropdown-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;font-size:13px;font-weight:300;color:var(--ink);border-radius:8px;white-space:nowrap;cursor:pointer;position:relative;transition:background .15s}
+  .topbar .nav-dropdown-item:hover{background:#f6f7f9;color:var(--accent)}
+  .topbar .nav-dropdown-sub{display:block;visibility:hidden;opacity:0;position:absolute;left:100%;top:0;margin-left:6px;transform:translateX(-4px);background:var(--white);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(16,24,40,.12);min-width:160px;padding:6px;z-index:501;transition:opacity .15s ease,transform .15s ease,visibility 0s linear .35s}
+  .topbar .nav-dropdown-sub::before{content:"";position:absolute;top:-10px;bottom:-10px;left:-16px;width:16px}
+  .topbar .nav-dropdown-item:hover > .nav-dropdown-sub,.topbar .nav-dropdown-item:focus-within > .nav-dropdown-sub{visibility:visible;opacity:1;transform:none;transition-delay:0s}
+  .topbar .nav-dropdown-item:has(> .nav-dropdown-sub:hover){background:#f6f7f9;color:var(--accent)}
+  .topbar .tag-new,.topbar .tag-beta{font-size:9px;padding:1px 7px;border-radius:999px}
+  .topbar .tag-new{color:#2f6fed;background:#eef3fc} .topbar .tag-beta{color:#a9721f;background:#fdf3df}
+  #devNav[hidden]{display:none!important}
+  .topbar-right{display:flex;align-items:center;gap:10px;flex-shrink:0}
+  .search-pill{display:flex;align-items:center;gap:8px;background:var(--white);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:12px;font-weight:300;color:#b3bac6;min-width:150px;cursor:text}
+  .notif-btn{width:36px;height:36px;border-radius:50%;background:var(--white);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;flex-shrink:0}
+  .notif-btn img{width:17px;height:17px;object-fit:contain;opacity:.65}
+  .notif-dot{position:absolute;top:5px;right:5px;width:8px;height:8px;background:#e63946;border-radius:50%;border:2px solid #fff}
+  .avatar-wrap{position:relative;flex-shrink:0}
+  .avatar-btn{width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;flex-shrink:0}
+  .avatar-btn img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+  .avatar-menu{display:none;position:absolute;top:calc(100% + 8px);right:0;background:var(--white);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(16,24,40,.12);min-width:176px;overflow:hidden;z-index:999}
+  .avatar-menu.open{display:block;animation:drop .18s ease}
+  @keyframes drop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  .avatar-menu-name{padding:11px 15px 7px;font-family:var(--mono);font-size:11.5px;color:#6b7380;border-bottom:1px solid var(--line)}
+  .avatar-menu a{display:flex;align-items:center;gap:8px;padding:9px 15px;font-size:13px;font-weight:300;color:var(--ink)}
+  .avatar-menu a:hover{background:#f6f7f9;color:var(--accent)}
+  .avatar-menu button{width:100%;padding:9px 15px;background:none;border:0;border-top:1px solid var(--line);text-align:left;font-size:13px;font-weight:300;color:#e63946;cursor:pointer}
+  .avatar-menu button:hover{background:#fff0f1}
+  @media (max-width:1280px){ .search-pill{display:none} }
+  @media (max-width:1080px){ .topbar-nav{visibility:hidden} }
+  @media (max-width:600px){ .topbar{padding:10px 16px} .topbar-nav{display:none} .topbar{justify-content:space-between} }
+
+  .phead{background:linear-gradient(180deg,#eef3fc 0%,var(--page) 100%);border-bottom:1px solid var(--line2)}
+  .crumbs{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:12px;color:var(--faint)}
+  .crumbs a{color:var(--muted);display:inline-flex;align-items:center;gap:6px;transition:color .2s}
+  .crumbs a:hover{color:var(--accent)}
+  main{padding:18px 0 56px}
+
+  /* buttons used by script.js / detail.js markup */
+  .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(47,111,237,.22)}
+  .btn-primary:hover{background:#2560d6;color:#fff}
+  .btn-secondary{background:var(--white)}
+  .btn-danger{color:var(--crit);border-color:var(--crit-line);background:var(--crit-bg)}
+  .btn-danger:hover{color:#fff;background:var(--crit);border-color:var(--crit)}
+
+  .skeleton{height:14px;border-radius:8px;background:linear-gradient(90deg,#eceff3 25%,#f6f7f9 50%,#eceff3 75%);background-size:200% 100%;animation:shimmer 1.4s infinite}
+  .skeleton.w-60{width:60%} .skeleton.w-40{width:40%} .skeleton.w-80{width:80%} .skeleton.w-100{width:100%}
+  @keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+  .skeleton-row td{padding:14px 16px}
+  .empty-state{text-align:center;padding:44px 20px;color:var(--muted)}
+  .empty-state .empty-icon{width:48px;height:48px;border-radius:14px;background:var(--page);color:var(--faint);display:grid;place-items:center;margin:0 auto 12px;font-size:0}
+  .empty-state p{margin:0;font-size:14.5px;color:var(--ink)}
+  .empty-state small{font-size:12.5px;font-weight:300}
+  .text-muted{color:var(--muted)} .text-sm{font-size:12px} .text-mono{font-family:var(--mono)}
+
+  /* confirm + soft delete */
+  .confirm-overlay{display:none;position:fixed;inset:0;z-index:2100;background:rgba(20,22,26,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:20px}
+  .confirm-overlay.open{display:flex}
+  .confirm-box,.sd-box{background:var(--white);border-radius:18px;padding:28px;max-width:400px;width:100%;text-align:center;box-shadow:0 30px 80px rgba(16,24,40,.25);animation:up .3s var(--ease)}
+  .confirm-box h3,.sd-box h3{margin:0 0 6px;font-size:17px;font-weight:300}
+  .confirm-box p,.sd-box p{margin:0 0 18px;font-size:13px;font-weight:300;color:var(--muted);line-height:1.6}
+  .confirm-actions{display:flex;gap:8px;justify-content:center}
+  .sd-overlay{display:none;position:fixed;inset:0;z-index:2000;background:rgba(20,22,26,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:20px}
+  .sd-icon{width:52px;height:52px;border-radius:50%;background:var(--crit-bg);color:var(--crit);display:grid;place-items:center;margin:0 auto 12px}
+  .sd-row{display:flex;gap:8px}
+  .sd-col{display:flex;flex-direction:column;gap:8px}
+  .sd-row .btn,.sd-col .btn{justify-content:center;width:100%}
+  .btn-solid-danger{background:var(--crit);border-color:var(--crit);color:#fff}
+  .btn-solid-danger:hover{background:#c23a3a;color:#fff;border-color:#c23a3a}
+  .btn-line-danger{color:var(--crit);border-color:var(--crit-line)}
+  .btn-line-danger:hover{color:#fff;background:var(--crit);border-color:var(--crit)}
+
+  #toast-container{position:fixed;bottom:20px;right:20px;z-index:3000;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+  #toast-container .toast{padding:11px 16px;border-radius:12px;font-size:13px;font-weight:300;color:#fff;background:var(--ink)}
+  .toast-success,.toast.success{border-left:3px solid #4ade80} .toast-error,.toast.error{border-left:3px solid #f87171}
+
+  body{background:#e9ebee}
+  main.scm{padding:18px clamp(12px,2vw,28px) 24px}
+  .app{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:0;height:calc(100vh - 100px);min-height:620px;background:#dfe2e6;border-radius:30px;padding:10px;box-shadow:0 30px 70px rgba(16,24,40,.14)}
+
+  /* ── map panel ── */
+  .mp{position:relative;border-radius:24px;overflow:hidden;background:#0d1320;isolation:isolate}
+  #map{position:absolute;inset:0;background:#0d1320}
+  .leaflet-container{font-family:Poppins,system-ui,sans-serif;background:#0d1320}
+  .leaflet-control-attribution{font-size:9.5px!important;background:rgba(0,0,0,.35)!important;color:rgba(255,255,255,.7)!important;border-radius:8px 0 0 0}
+  .leaflet-control-attribution a{color:rgba(255,255,255,.85)!important}
+  .mp.light,.mp.light #map,.mp.light .leaflet-container{background:#dfe6ee}
+  .mp.light .leaflet-control-attribution{background:rgba(255,255,255,.7)!important;color:#6b7380!important}
+  .mp.light .leaflet-control-attribution a{color:#2f6fed!important}
+  .shade{position:absolute;inset:0;pointer-events:none;z-index:400;background:linear-gradient(180deg,rgba(6,10,18,.55) 0%,rgba(6,10,18,0) 26%,rgba(6,10,18,0) 74%,rgba(6,10,18,.45) 100%)}
+  .mp.light .shade{background:linear-gradient(180deg,rgba(255,255,255,.65) 0%,rgba(255,255,255,0) 24%,rgba(255,255,255,0) 80%,rgba(255,255,255,.4) 100%)}
+  .ov{position:absolute;z-index:600}
+  .ov-tl{top:22px;left:26px;color:#fff;max-width:46%}
+  .mp.light .ov-tl{color:var(--ink)}
+  .ov-tl .brand{font-size:19px;letter-spacing:-.01em}
+  .ov-tl h1{font-size:clamp(24px,2.2vw,32px);font-weight:300!important;margin:26px 0 4px;letter-spacing:-.02em;line-height:1.1}
+  .ov-tl p{margin:0;font-size:12.5px;opacity:.78;font-weight:300}
+  .ov-tc{top:20px;left:50%;transform:translateX(-50%)}
+  .ov-tr{top:20px;right:20px;display:flex;gap:8px}
+  .ov-bl{bottom:20px;left:22px}
+  .ov-br{bottom:22px;right:20px;display:flex;flex-direction:column;gap:8px}
+  .glass{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#fff}
+  .mp.light .glass{background:rgba(255,255,255,.82);border-color:rgba(20,22,26,.08);color:var(--ink);box-shadow:0 8px 22px rgba(16,24,40,.08)}
+  .rb{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;cursor:pointer;transition:background .2s,transform .2s;position:relative}
+  .rb:hover{background:rgba(255,255,255,.3);transform:translateY(-1px)}
+  .mp.light .rb:hover{background:#fff}
+  .rb .bdg{position:absolute;top:-3px;right:-3px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#fff;color:var(--ink);font-family:var(--mono);font-size:10px;display:grid;place-items:center}
+  .seg{position:relative;display:inline-flex;border-radius:999px;padding:4px;gap:0}
+  .seg button{position:relative;z-index:1;border:0;background:none;color:inherit;font:inherit;font-size:12.5px;font-weight:300;padding:7px 15px;border-radius:999px;cursor:pointer;opacity:.85;transition:color .25s,opacity .25s}
+  .seg button.on{color:var(--ink);opacity:1}
+  .seg .pill{position:absolute;top:4px;bottom:4px;left:4px;border-radius:999px;background:#fff;transition:transform .35s var(--ease),width .35s var(--ease);box-shadow:0 4px 12px rgba(0,0,0,.12)}
+  .mp.light .seg button.on{color:#fff} .mp.light .seg .pill{background:var(--accent)}
+  .chip-km{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;font-size:12.5px;font-weight:300}
+  .chip-km b{font-family:var(--mono);font-weight:400}
+
+  /* markers */
+  .mk{width:34px;height:34px;border-radius:50%;background:#fff;display:grid;place-items:center;color:var(--ink);box-shadow:0 6px 16px rgba(0,0,0,.28);position:relative;transition:transform .25s var(--spring)}
+  .mk svg{width:16px;height:16px}
+  .mk .n{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--accent);color:#fff;font-family:var(--mono);font-size:9.5px;display:grid;place-items:center;border:2px solid #fff}
+  .mk.catch .n{background:#0e9aa7} .mk.end .n{background:#f5a524}
+  .mk.end{background:#f5a524;color:#fff;width:40px;height:40px;box-shadow:0 0 0 6px rgba(245,165,36,.25),0 8px 20px rgba(0,0,0,.3)}
+  .mk.end::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid rgba(245,165,36,.7);animation:ping 2s var(--ease) infinite}
+  @keyframes ping{0%{transform:scale(.9);opacity:1}100%{transform:scale(1.6);opacity:0}}
+  .mk.sel{transform:scale(1.18)}
+  .mk.dim{opacity:.55}
+  .leaflet-div-icon{background:none;border:0}
+  .route{stroke-linecap:round;stroke-linejoin:round}
+  .flow{stroke-dasharray:2 14;stroke-linecap:round;animation:flow 1.2s linear infinite}
+  @keyframes flow{to{stroke-dashoffset:-16}}
+  .seaflow{stroke-dasharray:6 8;animation:flow2 1.6s linear infinite}
+  @keyframes flow2{to{stroke-dashoffset:-28}}
+
+  /* floating info card */
+  .pop{position:absolute;z-index:700;width:280px;background:#fff;color:var(--ink);border-radius:22px;padding:16px 18px 14px;box-shadow:0 20px 50px rgba(0,0,0,.28);transform:translate(-50%,calc(-100% - 26px));pointer-events:auto;transition:opacity .2s}
+  .pop[hidden]{display:none}
+  .pop::after{content:"";position:absolute;left:50%;bottom:-9px;width:18px;height:18px;background:#fff;transform:translateX(-50%) rotate(45deg);border-radius:3px}
+  .pop .ph{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .pop h3{margin:0;font-size:16px;font-weight:400;line-height:1.25}
+  .pop .kind{font-family:var(--mono);font-size:10.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+  .pop .kind i{width:6px;height:6px;border-radius:50%;background:#f5a524}
+  .pop .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:12px 0 0;font-size:12.5px;font-weight:300}
+  .pop .kv span{font-family:var(--mono);font-size:10.5px;color:var(--faint);padding-top:2px}
+  .pop .lots{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+  .pop .pf{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}
+  .pop .pf a{font-size:12.5px;color:var(--accent)}
+  .pop .x{position:absolute;bottom:-50px;left:calc(50% - 90px);width:36px;height:36px;border-radius:50%;display:grid;place-items:center;cursor:pointer}
+  .lot{font-family:var(--mono);font-size:11px;padding:2px 9px;border-radius:999px;background:var(--page);border:1px solid var(--line);color:var(--ink);white-space:nowrap}
+  .lot.hit{background:#fff3dc;border-color:#f3d39a;color:#8a5a00}
+
+  /* empty state */
+  .empty-ov{position:absolute;inset:0;z-index:650;display:grid;place-items:center;padding:20px}
+  .empty-ov[hidden]{display:none}
+  .ecard{width:min(440px,100%);border-radius:24px;padding:26px;text-align:center}
+  .ecard h2{margin:0 0 6px;font-size:24px;font-weight:300!important}
+  .ecard p{margin:0 0 16px;font-size:13px;opacity:.82;font-weight:300}
+  .ecard .tries{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  .ecard .tries button{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:inherit;border-radius:999px;padding:6px 14px;font:inherit;font-size:12.5px;cursor:pointer;font-family:var(--mono)}
+  .ecard .tries button:hover{background:#fff;color:var(--ink)}
+
+  /* ── side panel ── */
+  .side{display:flex;flex-direction:column;min-width:0;padding:10px 14px 4px 22px;overflow:hidden}
+  .s-top{display:flex;gap:10px;align-items:center;position:relative}
+  .s-search{flex:1;display:flex;align-items:center;gap:9px;height:46px;padding:0 8px 0 16px;background:#fff;border-radius:999px;color:var(--faint);box-shadow:0 1px 0 rgba(0,0,0,.02);transition:box-shadow .2s}
+  .s-search:focus-within{box-shadow:0 0 0 4px var(--accent-soft)}
+  .s-search input{flex:1;border:0;outline:0;background:none;font-size:13px;font-weight:300;color:var(--ink);min-width:0}
+  .s-search input::placeholder{color:#a3aab5}
+  .s-search button{height:32px;padding:0 14px;border-radius:999px;border:0;background:var(--accent);color:#fff;font:inherit;font-size:12.5px;cursor:pointer}
+  .sugg{position:absolute;left:0;right:0;top:52px;background:#fff;border-radius:16px;box-shadow:0 18px 40px rgba(16,24,40,.14);z-index:20;padding:6px;max-height:300px;overflow:auto}
+  .sugg[hidden]{display:none}
+  .sugg div{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;cursor:pointer;font-size:13px;font-weight:300}
+  .sugg div:hover,.sugg div.act{background:var(--page)}
+  .sugg div span:first-child{font-family:var(--mono)}
+  .sugg div span:last-child{color:var(--faint);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .s-body{flex:1;overflow:auto;margin:14px -10px 0 0;padding-right:10px;scrollbar-width:thin}
+  .s-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin:10px 0 6px}
+  .s-head h2{margin:0;font-size:24px;font-weight:300!important;letter-spacing:-.015em;line-height:1.15}
+  .s-head .sub{font-size:12.5px;color:var(--muted);font-weight:300;margin-top:4px}
+  .lot-big{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:4px 12px;border-radius:999px;background:#f5a524;color:#fff;font-family:var(--mono);font-size:12px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:16px 0}
+  .stats div{background:#fff;border-radius:16px;padding:10px 12px}
+  .stats b{display:block;font-size:19px;font-weight:300;font-variant-numeric:tabular-nums;line-height:1.2}
+  .stats span{font-family:var(--mono);font-size:10px;color:var(--faint)}
+  .oc{background:#fff;border-radius:22px;padding:16px 18px;position:relative}
+  .oc .t{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:13px;font-weight:300}
+  .oc .t .dt{font-family:var(--mono);font-size:11px;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+  .oc .line{position:relative;height:30px;margin:12px 4px 4px}
+  .oc .line::before{content:"";position:absolute;left:0;right:0;top:50%;height:2px;background:#f5a524;border-radius:2px}
+  .oc .line i{position:absolute;top:50%;width:9px;height:9px;border-radius:50%;border:2px solid #f5a524;background:#fff;transform:translate(-50%,-50%)}
+  .oc .line i:first-child{left:0} .oc .line i:last-of-type{left:100%}
+  .oc .line em{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;background:#f5a524;color:#fff;display:grid;place-items:center}
+  .oc .ends{display:flex;justify-content:space-between;gap:10px;font-size:13px}
+  .oc .ends span:last-child{text-align:right}
+  .sec{display:flex;justify-content:space-between;align-items:center;margin:20px 0 10px}
+  .sec h3{margin:0;font-size:18px;font-weight:300!important}
+  .sec h3 small{font-family:var(--mono);font-size:11px;color:var(--faint);margin-left:4px}
+  .stage{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;background:#1d2026;color:#fff;border-radius:18px;padding:14px 16px;margin-bottom:8px;cursor:pointer;position:relative;overflow:hidden;transition:transform .2s var(--ease),box-shadow .2s}
+  .stage::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,transparent 0 22px,rgba(255,255,255,.035) 22px 23px),repeating-linear-gradient(25deg,transparent 0 30px,rgba(255,255,255,.03) 30px 31px);pointer-events:none}
+  .stage:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(16,24,40,.22)}
+  .stage.sel{box-shadow:0 0 0 2px #f5a524}
+  .stage.light{background:#fff;color:var(--ink)} .stage.light::before{display:none}
+  .stage .d{font-size:14px;line-height:1.25;position:relative}
+  .stage .d small{display:block;font-family:var(--mono);font-size:10px;opacity:.6;margin-top:4px}
+  .stage .b{position:relative;min-width:0}
+  .stage .k{display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10.5px;opacity:.7}
+  .stage .k svg{width:13px;height:13px}
+  .stage .tt{font-size:13.5px;margin:3px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stage .tr{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;margin-top:9px;font-size:12px;font-weight:300}
+  .stage .tr .ln{position:relative;height:2px;background:#f5a524;border-radius:2px}
+  .stage .tr .ln::before,.stage .tr .ln::after{content:"";position:absolute;top:50%;width:7px;height:7px;border-radius:50%;background:#f5a524;transform:translateY(-50%)}
+  .stage .tr .ln::before{left:-2px} .stage .tr .ln::after{right:-2px}
+  .stage .tr .ln b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-family:var(--mono);font-size:10px;font-weight:400;background:#2c3038;padding:1px 8px;border-radius:999px;white-space:nowrap}
+  .stage.light .tr .ln b{background:var(--page)}
+  .stage .tr span{max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stage .lots{display:flex;flex-wrap:wrap;gap:4px;margin-top:9px}
+  .stage .lot{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.15);color:#fff}
+  .stage .lot.hit{background:#f5a524;border-color:#f5a524;color:#fff}
+  .stage.light .lot{background:var(--page);border-color:var(--line);color:var(--ink)}
+  .xf{display:flex;align-items:center;gap:10px;background:#fff7e8;border:1px dashed #f3d39a;color:#7a5200;border-radius:16px;padding:10px 14px;margin-bottom:8px;font-size:12.5px;font-weight:300;cursor:pointer}
+  .xf svg{flex:none}
+  .xf b{font-family:var(--mono);font-weight:400}
+  .note{font-size:12px;color:var(--muted);font-weight:300;background:#fff;border-radius:14px;padding:10px 12px;margin-top:8px;display:flex;gap:8px}
+  .note svg{flex:none;margin-top:2px;color:var(--faint)}
+  .s-empty{color:var(--muted);font-size:13px;font-weight:300;padding:30px 6px;text-align:center}
+  .demo-tag{font-family:var(--mono);font-size:10px;color:var(--med);border:1px solid var(--med-line);background:var(--med-bg);border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:3px}
+  .sk{height:12px;border-radius:6px;background:linear-gradient(90deg,#e6e8ec,#f1f3f5,#e6e8ec);background-size:200% 100%;animation:skl 1.2s linear infinite;margin:10px 0}
+  @keyframes skl{to{background-position:-200% 0}}
+
+  @media (max-width:1100px){ .app{grid-template-columns:1fr;height:auto} .mp{height:62vh;min-height:420px} .side{padding:16px 6px 6px} .s-body{overflow:visible} }
+  @media (max-width:560px){ .stats{grid-template-columns:repeat(2,1fr)} .ov-tl{max-width:70%} .ov-tc{top:auto;bottom:20px;left:auto;right:76px;transform:none} }
+
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+
+  <!-- TOP BAR (same as home-logged-in.html) -->
+  <div class="topbar">
+    <a href="home-logged-in.html" class="topbar-brand">
+      <img src="sc-blue-logo.png" alt="SmarTuna"/>
+      <span class="sc-wm"><span class="sc-wm-top">Smar<span>Tuna</span></span><span class="sc-wm-sub">concept</span></span>
+    </a>
+    <div class="topbar-nav">
+      <div class="nav-pill">
+        <a href="home-logged-in.html" class="nav-item"><img src="home.png" alt=""/>Home</a>
+        <div class="nav-item-wrap">
+          <a href="modules.html#my-studio" class="nav-item"><img src="my-studio.png" alt=""/>My Studio</a>
+          <div class="nav-dropdown">
+            <a href="product-list.html" class="nav-dropdown-item">Product</a>
+            <a href="evidence-list.html" class="nav-dropdown-item">Evidence</a>
+            <a href="raw-material-list.html" class="nav-dropdown-item">Raw Materials</a>
+            <a href="shipment-list.html" class="nav-dropdown-item">Shipments</a>
+            <a href="organisation.html" class="nav-dropdown-item">Your Company</a>
+            <a href="#" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('carbon-calculator-home.html','Carbon Footprint Calculator','carbon-icon.png','Carbon','green');">Carbon Calculator</a>
+            <a href="modules.html#my-studio" class="nav-dropdown-item" style="border-top:1px solid #e8eaf0;margin-top:4px;color:#1a6fdb;">See all My Studio</a>
+          </div>
+        </div>
+        <div class="nav-item-wrap">
+          <a href="modules.html#atlas" class="nav-item"><img src="atlas.png" alt=""/>Atlas</a>
+          <div class="nav-dropdown">
+            <a href="Species.html" class="nav-dropdown-item">Species</a>
+            <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
+            <a href="warehouse-list.html" class="nav-dropdown-item">Warehouse</a>
+            <a href="port-list.html" class="nav-dropdown-item">Ports</a>
+            <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
+            <a href="country.html" class="nav-dropdown-item">Country</a>
+            <div class="nav-dropdown-item" style="position:relative;">
+              Others <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+              <div class="nav-dropdown-sub">
+                <a href="#" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('fishery.html','MSC Fishery Module')">MSC Fisheries</a>
+                <a href="#" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('asc-farms.html','ASC Farm Standard Module','ASC_ecolabel.png','ASC')">ASC Farms</a>
+              </div>
+            </div>
+            <a href="modules.html#atlas" class="nav-dropdown-item" style="border-top:1px solid #e8eaf0;margin-top:4px;color:#1a6fdb;">See all Atlas</a>
+          </div>
+        </div>
+        <div class="nav-item-wrap">
+          <a href="modules.html#features" class="nav-item active">Features</a>
+          <div class="nav-dropdown">
+            <a href="smartuna-ai.html" class="nav-dropdown-item">SmarTuna A.I <span class="tag-new">New</span></a>
+            <a href="smartuna-assistant.html" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('smartuna-assistant.html','SmarTuna Assistant');">SmarTuna Assistant <span class="tag-beta">Beta</span></a>
+            <div class="nav-dropdown-item" style="position:relative;">
+              Compliance <span style="font-size:11px;color:#6b7280;">&rsaquo;</span>
+              <div class="nav-dropdown-sub">
+                <a href="eu-catch-support.html" class="nav-dropdown-item">EU CATCH Form</a>
+                <a href="simp-support.html" class="nav-dropdown-item">NOAA SIMP <span class="tag-new">New</span></a>
+                <a href="fsma-support.html" class="nav-dropdown-item">FSMA Act 204 <span class="tag-new">New</span></a>
+              </div>
+            </div>
+            <a href="load-planner-home.html" class="nav-dropdown-item">Load Planner</a>
+            <a href="supply-chain-map.html" class="nav-dropdown-item">Supply Chain Map <span class="tag-new">New</span></a>
+            <a href="modules.html#features" class="nav-dropdown-item" style="border-top:1px solid #e8eaf0;margin-top:4px;color:#1a6fdb;">See all Features</a>
+          </div>
+        </div>
+        <a href="modules.html#messages" class="nav-item"><img src="messages.png" alt=""/>Messages</a>
+        <a href="modules.html#reports" class="nav-item"><img src="report.png" alt=""/>Reports</a>
+        <a href="modules.html#support" class="nav-item"><img src="support.png" alt=""/>Support</a>
+        <a href="developer.html" class="nav-item" id="devNav" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="8 6 2 12 8 18"/><polyline points="16 6 22 12 16 18"/></svg>Developer</a>
+        <script>try{if(localStorage.getItem('smartuna_dev_unlocked')==='1')document.getElementById('devNav').hidden=false;}catch(e){}</script>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="search-pill">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        Search here...
+      </div>
+      <div class="notif-btn"><img src="notification.png" alt=""/><div class="notif-dot"></div></div>
+      <div class="avatar-wrap">
+        <div class="avatar-btn" id="navAvatar" onclick="toggleNavDropdown()" role="button" tabindex="0" aria-label="Account menu"></div>
+        <div class="avatar-menu" id="navDropdown">
+          <div class="avatar-menu-name" id="navFirstName">Hello!</div>
+          <span id="navEmail" hidden></span>
+          <a href="profile.html"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>Profile</a>
+          <button onclick="handleLogout()">Logout</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<main class="scm">
+ <div class="app rv">
+  <section class="mp" id="mp">
+    <div id="map"></div>
+    <div class="shade"></div>
+    <div class="ov ov-tl">
+      <div class="brand">Supply chain</div>
+      <h1 id="mTitle">Trace a lot</h1>
+      <p id="mSub">From catch to the batch you search, and no further.</p>
+    </div>
+    <div class="ov ov-tc"><div class="seg glass" id="layerSeg"><span class="pill"></span>
+      <button type="button" data-l="sat" class="on">Satellite</button><button type="button" data-l="map">Map</button></div></div>
+    <div class="ov ov-tr">
+      <div class="rb glass" id="btnFit" title="Show the whole chain"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></div>
+      <div class="rb glass" id="btnShare" title="Copy a link to this trace"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></div>
+    </div>
+    <div class="ov ov-bl"><span class="chip-km glass" id="kmChip" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span id="kmTxt"></span></span></div>
+    <div class="ov ov-br">
+      <div class="rb glass" id="zIn" title="Zoom in"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></div>
+      <div class="rb glass" id="zOut" title="Zoom out"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></div>
+      <div class="rb glass" id="zEnd" title="Go to the searched lot"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></div>
+    </div>
+    <div class="pop" id="pop" hidden></div>
+    <div class="empty-ov" id="emptyOv">
+      <div class="ecard glass">
+        <h2>Trace a batch or lot</h2>
+        <p>Search a lot code to see every step behind it: the catch, landing, raw material, each shipment and every processing step.</p>
+        <div class="tries" id="tries"></div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="s-top">
+      <form class="s-search" id="sForm" autocomplete="off">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="q" placeholder="Search a batch / lot code, e.g. BT001" aria-label="Batch or lot code">
+        <button type="submit">Trace</button>
+      </form>
+      <div class="sugg" id="sugg" hidden></div>
+    </div>
+    <div class="s-body" id="sBody">
+      <div class="s-empty">Type a lot code above, or pick one of the samples on the map.</div>
+    </div>
+  </aside>
+ </div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+(function(){
+  const URL_='https://enbdaajcromxmhgcverp.supabase.co', KEY_='sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5';
+  const db = window._sharedSupabase || (window._sharedSupabase = supabase.createClient(URL_, KEY_));
+  window.toggleNavDropdown = function(){ document.getElementById('navDropdown').classList.toggle('open'); };
+  window.handleLogout = async function(){ await db.auth.signOut(); window.location.href = 'login.html'; };
+  document.addEventListener('click', e => { if (!e.target.closest('.topbar-right')) document.getElementById('navDropdown')?.classList.remove('open'); });
+  window.addEventListener('load', async () => {
+    const { data: { session } } = await db.auth.getSession();
+    if (!session) return;
+    const { data: p } = await db.from('profiles').select('first_name,last_name,avatar_color,photo_url').eq('id', session.user.id).single();
+    const email = session.user.email || '';
+    const first = p?.first_name || email.split('@')[0];
+    const initials = (first.charAt(0) + (p?.last_name ? p.last_name.charAt(0) : '')).toUpperCase();
+    const av = document.getElementById('navAvatar');
+    if (p?.photo_url) { av.innerHTML = `<img src="${p.photo_url}" alt="" style="width:100%;height:100%;object-fit:cover">`; av.style.background = 'transparent'; }
+    else { av.textContent = initials; av.style.background = p?.avatar_color || '#2f6fed'; }
+    document.getElementById('navEmail').textContent = email;
+    document.getElementById('navFirstName').textContent = `Hello, ${first}`;
+  });
+})();
+</script>
+<script>
+
+(function(){
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => String(s || '').trim().toLowerCase();
+const P = new URLSearchParams(location.search);
+const DEMO = P.get('demo') === '1';
+const db = window.supabase ? (window._sharedSupabase || (window._sharedSupabase = supabase.createClient('https://enbdaajcromxmhgcverp.supabase.co','sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5'))) : null;
+const SV = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const IC = {
+  catch: SV('<path d="M3 17h18l-2 3H5z"/><path d="M12 17V4"/><path d="M12 5l6 9h-6"/>'),
+  transship: SV('<path d="M2 18h9l-1.5 2.5h-6z"/><path d="M13 18h9l-1.5 2.5h-6z"/><path d="M9 7l2 2-2 2M15 7l-2 2 2 2"/>'),
+  landing: SV('<path d="M3 20h18"/><path d="M6 20V9l6-4 6 4v11"/><path d="M10 20v-5h4v5"/>'),
+  rm: SV('<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>'),
+  transform: SV('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'),
+  Sea: SV('<path d="M2 20c2 1.2 4 1.2 6 0s4-1.2 6 0 4 1.2 6 0"/><path d="M4 16.5 5 11h14l1 5.5"/><path d="M9 11V6.5h6V11"/>'),
+  Air: SV('<path d="M17.8 19.2L16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>'),
+  Road: SV('<rect x="1" y="6" width="14" height="10" rx="1"/><path d="M15 9h4l3 3v4h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>'),
+  Rail: SV('<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 10h14M9 21l-2-4M15 21l2-4"/>'),
+  port: SV('<circle cx="12" cy="5" r="2"/><path d="M12 7v14M5 13a7 7 0 0 0 14 0M8 11h8"/>'),
+  lot: SV('<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/>'),
+};
+/* FAO major fishing areas: rough centroids, used when a catch has no position of its own */
+const FAO = {'18':[75,0],'21':[45,-55],'27':[58,-10],'31':[18,-70],'34':[12,-22],'37':[37,16],'41':[-38,-50],'47':[-25,8],'48':[-60,-35],
+  '51':[-10,58],'57':[-15,95],'58':[-58,70],'61':[35,150],'67':[50,-145],'71':[5,140],'77':[10,-120],'81':[-35,175],'87':[-25,-95],'88':[-65,-140]};
+
+/* ───────────────────────── data sources ───────────────────────── */
+/* Live: reads with the signed-in user's rights (RLS), so each organisation sees what it may see. */
+const LIVE = {
+  async batches(codes){
+    if(!codes.length) return [];
+    const or = codes.map(c => `batch_lot.ilike.${String(c).replace(/[,()*%]/g,'')}`).join(',');
+    const { data, error } = await db.from('shipment_batches').select('*').or(or);
+    if(error) throw error; return data || [];
+  },
+  async rmsByRef(refs){ if(!refs.length) return [];
+    const or = refs.map(c => `rm_ref.ilike.${String(c).replace(/[,()*%]/g,'')}`).join(',');
+    const { data } = await db.from('raw_materials').select('*').or(or); return data || []; },
+  async rms(ids){ if(!ids.length) return []; const { data } = await db.from('raw_materials').select('*').in('id', ids); return data || []; },
+  async catches(ids){ if(!ids.length) return []; const { data } = await db.from('raw_material_catches').select('*').in('raw_material_id', ids).order('line_no'); return data || []; },
+  async shipments(ids){ if(!ids.length) return []; const { data } = await db.from('shipments').select('*').in('id', ids).is('deleted_at', null); return data || []; },
+  async legs(ids){ if(!ids.length) return []; const { data } = await db.from('shipment_legs').select('*').in('shipment_id', ids).order('leg_no'); return data || []; },
+  async vessels(ids){ if(!ids.length) return []; const { data } = await db.from('shipment_vessels').select('*').in('shipment_id', ids); return data || []; },
+  async items(ids){ if(!ids.length) return []; const { data } = await db.from('shipment_items').select('*').in('id', ids); return data || []; },
+  async ports(ids, names){
+    const out = [];
+    if(ids.length){ const { data } = await db.from('ports').select('id,main_port_name,country,latitude,longitude').in('id', ids); out.push(...(data||[])); }
+    const left = names.filter(n => !out.some(p => norm(p.main_port_name) === norm(n)));
+    if(left.length){
+      const or = left.map(n => `main_port_name.ilike.${String(n).replace(/[,()*%]/g,'')}`).join(',');
+      const { data } = await db.from('ports').select('id,main_port_name,country,latitude,longitude').or(or); out.push(...(data||[]));
+    }
+    return out;
+  },
+  async suggest(q){
+    const { data } = await db.from('shipment_batches').select('batch_lot,shipment_id').ilike('batch_lot', String(q).replace(/[%*]/g,'') + '%').limit(30);
+    const seen = new Map(); (data||[]).forEach(r => { if(r.batch_lot && !seen.has(norm(r.batch_lot))) seen.set(norm(r.batch_lot), r.batch_lot); });
+    return [...seen.values()].slice(0, 8).map(c => ({ code:c, sub:'Batch / lot' }));
+  },
+};
+
+/* Sample chain: catch in the Western Central Pacific -> General Santos -> Laem Chabang (lot BT001)
+   -> processed in Thailand into precooked loins (BMY001) -> Port Klang -> Rotterdam. */
+const D = {
+  rms:[{ id:'rm1', rm_ref:'RM-000005', name:'Skipjack trip, July', source_type:'Wild Capture', supplier_name:'GenSan Fishing Coop', origin_country:'Philippines',
+         received_date:'2026-07-14', quantity_kg:18000, fishery_name:'PNA Western & Central Pacific skipjack', species_name:'Skipjack Tuna' }],
+  catches:[
+    { raw_material_id:'rm1', line_no:1, event_type:'Catch', vessel_name:'Maria Lourdes', imo:'8729461', flag_state:'Philippines', fao_area:'71', gear_type:'Purse seine',
+      catch_date_from:'2026-07-02', catch_date_to:'2026-07-11', quantity_kg:10000, latitude:3.4, longitude:131.2, landing_port_name:'General Santos', landing_port_id:'p1', landing_date:'2026-07-13' },
+    { raw_material_id:'rm1', line_no:2, event_type:'Catch', vessel_name:'Santa Cruz II', imo:'9312244', flag_state:'Philippines', fao_area:'71', gear_type:'Pole and line',
+      catch_date_from:'2026-07-04', catch_date_to:'2026-07-12', quantity_kg:8000, latitude:6.9, longitude:128.4, landing_port_name:'General Santos', landing_port_id:'p1', landing_date:'2026-07-14' }],
+  ports:[
+    { id:'p1', main_port_name:'General Santos', country:'Philippines', latitude:6.09, longitude:125.15 },
+    { id:'p2', main_port_name:'Laem Chabang', country:'Thailand', latitude:13.08, longitude:100.88 },
+    { id:'p3', main_port_name:'Port Klang', country:'Malaysia', latitude:3.0, longitude:101.39 },
+    { id:'p4', main_port_name:'Rotterdam', country:'Netherlands', latitude:51.95, longitude:4.14 }],
+  shipments:[
+    { id:'s1', shipment_ref:'SH-2026-0101', shipment_date:'2026-07-18', transport_mode:'Sea', status:'Delivered', exporter_name:'GenSan Fishing Coop', importer_name:'Siam Tuna Processing',
+      origin_name:'General Santos', destination_name:'Laem Chabang', origin_port_id:'p1', destination_port_id:'p2', departure_date:'2026-07-19', arrival_date:'2026-07-27', container_no:'MSCU 482917 3' },
+    { id:'s2', shipment_ref:'SH-2026-0144', shipment_date:'2026-08-06', transport_mode:'Sea', status:'Delivered', exporter_name:'Siam Tuna Processing', importer_name:'Klang Seafood Hub',
+      processor_name:'Siam Tuna Processing', processing_country:'Thailand',
+      origin_name:'Laem Chabang', destination_name:'Port Klang', origin_port_id:'p2', destination_port_id:'p3', departure_date:'2026-08-07', arrival_date:'2026-08-10', container_no:'TCLU 602118 4' },
+    { id:'s3', shipment_ref:'EU-2026-0190', shipment_date:'2026-08-14', transport_mode:'Sea', status:'In-Transit', exporter_name:'Klang Seafood Hub', importer_name:'Van der Berg Seafood BV',
+      origin_name:'Port Klang', destination_name:'Rotterdam', origin_port_id:'p3', destination_port_id:'p4', departure_date:'2026-08-15', arrival_date:'2026-09-08', container_no:'MAEU 771204 9', previous_shipment_id:null }],
+  legs:[
+    { shipment_id:'s1', leg_no:1, transport_mode:'Sea', origin_name:'General Santos', destination_name:'Laem Chabang', origin_port_id:'p1', destination_port_id:'p2', departure_date:'2026-07-19', arrival_date:'2026-07-27', carrier_name:'MSC', document_no:'MSCUGS719201' },
+    { shipment_id:'s2', leg_no:1, transport_mode:'Sea', origin_name:'Laem Chabang', destination_name:'Port Klang', origin_port_id:'p2', destination_port_id:'p3', departure_date:'2026-08-07', arrival_date:'2026-08-10', carrier_name:'Evergreen', document_no:'EGLV0807332' },
+    { shipment_id:'s3', leg_no:1, transport_mode:'Sea', origin_name:'Port Klang', destination_name:'Rotterdam', origin_port_id:'p3', destination_port_id:'p4', departure_date:'2026-08-15', arrival_date:'2026-09-08', carrier_name:'Maersk', document_no:'MAEU15082611' }],
+  vessels:[
+    { shipment_id:'s1', leg_no:1, role:'Mother', vessel_name:'MSC Ambition', imo:'9776418' },
+    { shipment_id:'s2', leg_no:1, role:'Mother', vessel_name:'Ever Lucid', imo:'9850551' },
+    { shipment_id:'s3', leg_no:1, role:'Mother', vessel_name:'Maersk Kalmar', imo:'9632129' }],
+  items:[
+    { id:'i1', shipment_id:'s1', product_name:'Frozen whole round skipjack', species_name:'Skipjack Tuna', product_form:'Frozen whole round', net_weight_kg:18000 },
+    { id:'i2', shipment_id:'s2', product_name:'Precooked skipjack loins', species_name:'Skipjack Tuna', product_form:'Precooked loin, frozen', net_weight_kg:8100 },
+    { id:'i3', shipment_id:'s3', product_name:'Precooked skipjack loins', species_name:'Skipjack Tuna', product_form:'Precooked loin, frozen', net_weight_kg:8100 }],
+  batches:[
+    { id:'b1', shipment_id:'s1', shipment_item_id:'i1', batch_lot:'BT001', packages:900, processing_date:'2026-07-15', raw_material_ref:'RM-000005', raw_material_id:'rm1', ref_type:'rm' },
+    { id:'b2', shipment_id:'s1', shipment_item_id:'i1', batch_lot:'BT002', packages:300, processing_date:'2026-07-16', raw_material_ref:'RM-000005', raw_material_id:'rm1', ref_type:'rm' },
+    { id:'b3', shipment_id:'s2', shipment_item_id:'i2', batch_lot:'BMY001', packages:540, processing_date:'2026-08-02', raw_material_ref:'BT001', raw_material_id:null, ref_type:'lot' },
+    { id:'b4', shipment_id:'s3', shipment_item_id:'i3', batch_lot:'BMY001', packages:540, processing_date:'2026-08-02', raw_material_ref:'BT001', raw_material_id:null, ref_type:'lot' }],
+};
+const DEMO_SRC = {
+  async batches(codes){ const s = new Set(codes.map(norm)); return D.batches.filter(b => s.has(norm(b.batch_lot))); },
+  async rmsByRef(refs){ const s = new Set(refs.map(norm)); return D.rms.filter(r => s.has(norm(r.rm_ref))); },
+  async rms(ids){ return D.rms.filter(r => ids.includes(r.id)); },
+  async catches(ids){ return D.catches.filter(c => ids.includes(c.raw_material_id)); },
+  async shipments(ids){ return D.shipments.filter(s => ids.includes(s.id)); },
+  async legs(ids){ return D.legs.filter(l => ids.includes(l.shipment_id)); },
+  async vessels(ids){ return D.vessels.filter(v => ids.includes(v.shipment_id)); },
+  async items(ids){ return D.items.filter(i => ids.includes(i.id)); },
+  async ports(ids, names){ return D.ports.filter(p => ids.includes(p.id) || names.some(n => norm(n) === norm(p.main_port_name))); },
+  async suggest(q){ const s = new Map(); D.batches.forEach(b => { if(norm(b.batch_lot).startsWith(norm(q))) s.set(b.batch_lot, b.batch_lot); });
+    return [...s.values()].map(c => ({ code:c, sub:'Sample lot' })); },
+};
+const SRC = DEMO || !db ? DEMO_SRC : LIVE;
+
+/* ───────────────────────── trace (upstream only) ─────────────────────────
+   A lot's sources, from its shipment_batches row:
+     raw_material_id (ref_type 'rm')          -> raw material, its catches and landing
+     raw_material_ref naming another lot code -> processed from that lot (e.g. BMY001 <- BT001)
+     previous_shipment_id on its shipment     -> earlier leg of the same journey
+   Lots made later FROM the searched lot are never read, so a search for BT001 stops at BT001. */
+async function trace(code){
+  const T = { code, batches:new Map(), shipIds:new Set(), rmIds:new Set(), links:[], searched:new Set() };
+  let frontier = [code], depth = 0;
+  while(frontier.length && depth++ < 10){
+    frontier.forEach(c => T.searched.add(norm(c)));
+    const bs = await SRC.batches(frontier);
+    const next = new Set(), refs = new Set();
+    for(const b of bs){
+      if(T.batches.has(b.id)) continue;
+      T.batches.set(b.id, b); T.shipIds.add(b.shipment_id);
+      if(b.raw_material_id && b.ref_type !== 'cc') T.rmIds.add(b.raw_material_id);
+      else if(b.raw_material_ref && b.ref_type !== 'cc'){
+        const r = b.raw_material_ref.trim();
+        if(norm(r) !== norm(b.batch_lot)){ refs.add(r); if(!T.searched.has(norm(r))) next.add(r); T.links.push({ from:r, to:b.batch_lot, batch:b }); }
+      }
+    }
+    // a ref might be a raw material number typed in by hand
+    if(refs.size){ (await SRC.rmsByRef([...refs])).forEach(r => { T.rmIds.add(r.id); T.links = T.links.filter(l => norm(l.from) !== norm(r.rm_ref) || (l.rm = r)); }); }
+    frontier = [...next];
+  }
+  T.links = T.links.filter(l => !l.rm);
+  // earlier legs of the same journey
+  let ships = await SRC.shipments([...T.shipIds]);
+  for(let i = 0; i < 6; i++){
+    const prev = ships.map(s => s.previous_shipment_id).filter(id => id && !ships.some(x => x.id === id));
+    if(!prev.length) break;
+    ships = ships.concat(await SRC.shipments(prev));
+  }
+  T.ships = ships;
+  const sids = ships.map(s => s.id);
+  const [legs, vessels, items, rms, catches] = await Promise.all([
+    SRC.legs(sids), SRC.vessels(sids), SRC.items([...new Set([...T.batches.values()].map(b => b.shipment_item_id).filter(Boolean))]),
+    SRC.rms([...T.rmIds]), SRC.catches([...T.rmIds])]);
+  Object.assign(T, { legs, vessels, items, rms, catches });
+  const pIds = new Set(), pNames = new Set();
+  ships.forEach(s => { [s.origin_port_id, s.destination_port_id].forEach(x => x && pIds.add(x)); [s.origin_name, s.destination_name].forEach(x => x && pNames.add(x)); });
+  legs.forEach(l => { [l.origin_port_id, l.destination_port_id].forEach(x => x && pIds.add(x)); [l.origin_name, l.destination_name].forEach(x => x && pNames.add(x)); });
+  catches.forEach(c => { [c.landing_port_id, c.departure_port_id].forEach(x => x && pIds.add(x)); c.landing_port_name && pNames.add(c.landing_port_name); });
+  T.ports = await SRC.ports([...pIds], [...pNames]);
+  return T;
+}
+
+/* ───────────────────────── build stages ───────────────────────── */
+function portOf(T, id, name){
+  const p = (id && T.ports.find(x => x.id === id)) || (name && T.ports.find(x => norm(x.main_port_name) === norm(name)));
+  const lat = p && p.latitude != null ? +p.latitude : null, lng = p && p.longitude != null ? +p.longitude : null;
+  return { name: (p && p.main_port_name) || name || '', country: p ? p.country : '', lat, lng, ok: lat != null && lng != null && !isNaN(lat) && !isNaN(lng) };
+}
+const dOf = s => s ? new Date(s) : null;
+const fmt = s => { const d = dOf(s); return d && !isNaN(d) ? d.toLocaleDateString('en-GB', { day:'2-digit', month:'short' }) : ''; };
+const fmtY = s => { const d = dOf(s); return d && !isNaN(d) ? d.toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' }) : ''; };
+const kg = v => v == null || v === '' ? '' : Number(v).toLocaleString('en-GB') + ' kg';
+
+function build(T){
+  const st = [];
+  const lotsOf = sid => [...T.batches.values()].filter(b => b.shipment_id === sid);
+  // catch, transshipment and landing events for every raw material
+  for(const rm of T.rms){
+    const evs = T.catches.filter(c => c.raw_material_id === rm.id);
+    const lands = new Map();
+    evs.forEach((c, i) => {
+      const isT = /trans/i.test(c.event_type || '');
+      let lat = c.latitude != null ? +c.latitude : null, lng = c.longitude != null ? +c.longitude : null, approx = false;
+      if((lat == null || isNaN(lat)) && FAO[String(c.fao_area || '').split('.')[0]]){ [lat, lng] = FAO[String(c.fao_area).split('.')[0]]; approx = true; }
+      st.push({ id:'c-' + rm.id + '-' + i, kind: isT ? 'transship' : 'catch',
+        title: isT ? (c.carrier_vessel_name || 'Transshipment') : (c.vessel_name || 'Catch'),
+        sub: isT ? ['Transshipment', c.transship_where].filter(Boolean).join(' · ') : ['Catch', c.fao_area ? 'FAO ' + c.fao_area : '', c.gear_type].filter(Boolean).join(' · '),
+        date: isT ? c.transfer_date : c.catch_date_from, dateEnd: isT ? c.transfer_date_to : c.catch_date_to,
+        at: lat != null ? { lat, lng, name: approx ? 'FAO area ' + c.fao_area + ' (approx.)' : (c.fao_area ? 'FAO ' + c.fao_area : 'At sea'), approx } : null,
+        rm, fields: isT ? [['Carrier', c.carrier_vessel_name], ['IMO', c.carrier_imo], ['Flag', c.carrier_flag_state], ['Where', c.transship_where], ['Observer', c.observer_name]]
+                        : [['Vessel', c.vessel_name], ['IMO', c.imo], ['Flag', c.flag_state], ['FAO area', c.fao_area], ['Gear', c.gear_type], ['Quantity', kg(c.quantity_kg)]],
+        href: DEMO ? null : 'raw-material-detail.html?id=' + encodeURIComponent(rm.id), hrefLbl:'Open raw material' });
+      if(!isT && (c.landing_port_id || c.landing_port_name)){
+        const p = portOf(T, c.landing_port_id, c.landing_port_name), k = norm(p.name);
+        const L = lands.get(k) || { p, date:c.landing_date, vessels:[], from:[] };
+        L.vessels.push(c.vessel_name); L.from.push('c-' + rm.id + '-' + i);
+        if(c.landing_date && (!L.date || c.landing_date > L.date)) L.date = c.landing_date;
+        lands.set(k, L);
+      }
+    });
+    lands.forEach((L, k) => st.push({ id:'l-' + rm.id + '-' + k, kind:'landing', title:L.p.name || 'Landing', sub:'Landing' + (L.p.country ? ' · ' + L.p.country : ''),
+      date:L.date, at: L.p.ok ? { lat:L.p.lat, lng:L.p.lng, name:L.p.name } : null, from:L.from, rm,
+      fields:[['Port', L.p.name], ['Country', L.p.country], ['Vessels', L.vessels.filter(Boolean).join(', ')]] }));
+    st.push({ id:'rm-' + rm.id, kind:'rm', title: rm.rm_ref || 'Raw material', sub: [rm.name, rm.supplier_name].filter(Boolean).join(' · ') || 'Raw material',
+      date: rm.received_date, at:null, rm, listOnly:true,
+      fields:[['Supplier', rm.supplier_name], ['Origin', rm.origin_country], ['Fishery', rm.fishery_name], ['Quantity', kg(rm.quantity_kg)]],
+      href: DEMO ? null : 'raw-material-detail.html?id=' + encodeURIComponent(rm.id), hrefLbl:'Open raw material' });
+  }
+  // shipments, oldest first, one stage per leg
+  const ships = T.ships.slice().sort((a, b) => String(a.departure_date || a.shipment_date || '').localeCompare(String(b.departure_date || b.shipment_date || '')));
+  for(const s of ships){
+    let legs = T.legs.filter(l => l.shipment_id === s.id);
+    if(!legs.length) legs = [{ leg_no:1, transport_mode:s.transport_mode, origin_name:s.origin_name, destination_name:s.destination_name, origin_port_id:s.origin_port_id,
+                               destination_port_id:s.destination_port_id, departure_date:s.departure_date || s.shipment_date, arrival_date:s.arrival_date }];
+    const lots = lotsOf(s.id);
+    legs.forEach((l, li) => {
+      const a = portOf(T, l.origin_port_id, l.origin_name), b = portOf(T, l.destination_port_id, l.destination_name);
+      const ves = T.vessels.filter(v => v.shipment_id === s.id && (v.leg_no || 1) === (l.leg_no || 1)).map(v => v.vessel_name).filter(Boolean);
+      st.push({ id:'s-' + s.id + '-' + li, kind:'shipment', mode: l.transport_mode || s.transport_mode || 'Sea', ship:s,
+        title: s.shipment_ref || 'Shipment', sub: [s.exporter_name, s.importer_name].filter(Boolean).join(' → '),
+        date: l.departure_date || s.departure_date || s.shipment_date, dateEnd: l.arrival_date || s.arrival_date,
+        a, b, lots,
+        fields:[['Exporter', s.exporter_name], ['Importer', s.importer_name], ['Carrier', l.carrier_name], ['Document', l.document_no], ['Vessel', ves.join(', ')], ['Container', l.container_no || s.container_no]],
+        href: DEMO ? null : 'shipment-detail.html?id=' + encodeURIComponent(s.id), hrefLbl:'Open shipment' });
+    });
+  }
+  // processing steps: lot -> new lot
+  for(const lk of T.links){
+    const childShip = T.ships.find(s => s.id === lk.batch.shipment_id);
+    const parent = [...T.batches.values()].find(b => norm(b.batch_lot) === norm(lk.from));
+    const parentShip = parent && T.ships.find(s => s.id === parent.shipment_id);
+    let at = null;
+    if(parentShip){ const p = portOf(T, parentShip.destination_port_id, parentShip.destination_name); if(p.ok) at = { lat:p.lat, lng:p.lng, name:p.name }; }
+    if(!at && childShip){ const p = portOf(T, childShip.origin_port_id, childShip.origin_name); if(p.ok) at = { lat:p.lat, lng:p.lng, name:p.name }; }
+    if(st.some(x => x.kind === 'transform' && norm(x.fromLot) === norm(lk.from) && norm(x.toLot) === norm(lk.to))) continue;
+    st.push({ id:'x-' + lk.batch.id, kind:'transform', fromLot:lk.from, toLot:lk.to, title:'Processed into ' + lk.to,
+      sub: [childShip && (childShip.processor_name || childShip.exporter_name), childShip && childShip.processing_country].filter(Boolean).join(' · ') || 'Processing',
+      date: lk.batch.processing_date || (childShip && childShip.shipment_date), at, listOnly: !at,
+      fields:[['From lot', lk.from], ['To lot', lk.to], ['Processor', childShip && (childShip.processor_name || childShip.exporter_name)], ['Processed', fmtY(lk.batch.processing_date)]] });
+  }
+  const pri = { catch:0, transship:1, landing:2, rm:3, transform:5, shipment:4 };
+  st.sort((x, y) => String(x.date || '9999').localeCompare(String(y.date || '9999')) || pri[x.kind] - pri[y.kind]);
+  return st;
+}
+
+/* ───────────────────────── map ───────────────────────── */
+const map = L.map('map', { zoomControl:false, worldCopyJump:false, attributionControl:true, minZoom:2, zoomSnap:.25 }).setView([10, 110], 3);
+const LAYERS = {
+  sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom:17, attribution:'Imagery © Esri, Maxar, Earthstar Geographics' }),
+  map: L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { maxZoom:18, subdomains:'abcd', attribution:'© OpenStreetMap contributors © CARTO' }),
+};
+let layerKey = 'sat'; LAYERS.sat.addTo(map);
+window.SCM_MAP = map;   /* handy for debugging from the console */
+const G = L.layerGroup().addTo(map);
+let STAGES = [], MARK = new Map(), SEL = null, END = null, CUR = null;
+
+function segPill(){ const seg = $('layerSeg'), on = seg.querySelector('.on'), p = seg.querySelector('.pill'); p.style.width = on.offsetWidth + 'px'; p.style.transform = `translateX(${on.offsetLeft - 4}px)`; }
+$('layerSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if(!b || b.dataset.l === layerKey) return;
+  map.removeLayer(LAYERS[layerKey]); layerKey = b.dataset.l; LAYERS[layerKey].addTo(map);
+  $('layerSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  $('mp').classList.toggle('light', layerKey === 'map'); segPill(); paintRoutes();
+});
+(document.fonts ? document.fonts.ready : Promise.resolve()).then(segPill); segPill();
+$('zIn').onclick = () => map.zoomIn(); $('zOut').onclick = () => map.zoomOut();
+$('zEnd').onclick = () => { if(END) select(END, true); };
+$('btnFit').onclick = fitAll;
+$('btnShare').onclick = async () => { try{ await navigator.clipboard.writeText(location.href); toast('Link copied'); }catch(e){ toast('Copy failed', true); } };
+
+/* unwrap longitudes so a route across the date line stays continuous */
+function unwrap(pts){ const out = []; let prev = null;
+  for(const [la, ln] of pts){ let x = ln; if(prev != null){ while(x - prev > 180) x -= 360; while(x - prev < -180) x += 360; } out.push([la, x]); prev = x; }
+  return out; }
+function arc(a, b, bend){
+  const [[la1, ln1], [la2, ln2]] = unwrap([[a.lat, a.lng], [b.lat, b.lng]]);
+  const dx = ln2 - ln1, dy = la2 - la1, len = Math.hypot(dx, dy) || 1;
+  const k = (bend == null ? .18 : bend) * len, cx = (ln1 + ln2) / 2 - dy / len * k, cy = (la1 + la2) / 2 + dx / len * k;
+  const pts = []; for(let i = 0; i <= 48; i++){ const t = i / 48, u = 1 - t; pts.push([u*u*la1 + 2*u*t*cy + t*t*la2, u*u*ln1 + 2*u*t*cx + t*t*ln2]); }
+  return pts;
+}
+/* Sea lanes: a small graph of straits and capes so long sea legs follow real routes (Malacca, Suez, Panama, Good Hope...) */
+const SEA = { SG:[1.2,104], MAL:[6,97.5], SL:[5.5,80.5], ARA:[13,60], BAB:[12.6,43.4], RS:[20,38.5], SUZ:[29.9,32.6], PS:[31.6,32.4],
+  MDE:[34,25], MDC:[37.2,11.5], GIB:[36,-5.8], FIN:[43.5,-10.5], USH:[48.7,-5.8], DOV:[51,1.6], NS:[54.2,4], SCS:[12,112], LUZ:[20.5,121.2],
+  ECS:[27,124], JPN:[33,136], NP:[40,180], HAW:[21,-157], USW:[33,-121], PNP:[7,-79.6], PNA:[9.6,-79.8], CAR:[15,-74], FLS:[24.4,-80.5],
+  USE:[38.5,-72], ATL:[36,-40], CV:[15,-24], GG:[1,1], CGH:[-35.6,19.5], MOZ:[-18,41.5], INS:[-20,70], AUW:[-32,112.5], JAV:[-5.5,110],
+  CEL:[5,123.5], SULU:[8.2,121.3], BAS:[6.75,122.05], BAL:[7.7,117.1], SCSS:[6,109], GOT:[9,102.5], MAK:[-2.5,118], GAL:[-2,-90], CHL:[-22,-74], TAS:[-38,155], CORAL:[-15,155], NZ:[-36,178] };
+const SEA_E = 'SG-MAL MAL-SL SL-ARA ARA-BAB BAB-RS RS-SUZ SUZ-PS PS-MDE MDE-MDC MDC-GIB GIB-FIN FIN-USH USH-DOV DOV-NS SG-SCS SCS-LUZ LUZ-ECS ECS-JPN JPN-NP NP-USW NP-HAW HAW-USW SG-JAV JAV-MAK MAK-CEL CEL-BAS BAS-SULU SULU-BAL BAL-SCSS SCSS-SG SCSS-SCS SCSS-GOT GOT-SG BAL-SCS CEL-LUZ CEL-HAW CEL-CORAL USW-PNP PNP-PNA PNA-CAR CAR-FLS FLS-USE USE-ATL ATL-USH ATL-GIB CAR-ATL GIB-CV CV-GG GG-CGH CGH-MOZ MOZ-ARA MOZ-INS INS-SL INS-AUW AUW-JAV CGH-INS PNP-GAL GAL-CHL USW-GAL GAL-HAW CORAL-TAS TAS-NZ NZ-HAW CORAL-NZ AUW-TAS CV-ATL'.split(' ').map(e => e.split('-'));
+function hav(a, b){ const R = 6371, r = Math.PI / 180, h = Math.sin((b[0]-a[0])*r/2)**2 + Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin((b[1]-a[1])*r/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+function seaPath(a, b){
+  const A = [a.lat, a.lng], B = [b.lat, b.lng];
+  if(hav(A, B) < 1800) return null;
+  const near = p => Object.keys(SEA).sort((x, y) => hav(p, SEA[x]) - hav(p, SEA[y]))[0];
+  const s0 = near(A), s1 = near(B); if(s0 === s1) return null;
+  const adj = {}; SEA_E.forEach(([x, y]) => { const d = hav(SEA[x], SEA[y]); (adj[x] = adj[x] || []).push([y, d]); (adj[y] = adj[y] || []).push([x, d]); });
+  const dist = { [s0]:0 }, prev = {}, todo = new Set(Object.keys(SEA));
+  while(todo.size){ let u = null; todo.forEach(k => { if(dist[k] != null && (u == null || dist[k] < dist[u])) u = k; }); if(u == null || u === s1) break; todo.delete(u);
+    (adj[u] || []).forEach(([v, d]) => { if(dist[v] == null || dist[u] + d < dist[v]){ dist[v] = dist[u] + d; prev[v] = u; } }); }
+  if(dist[s1] == null) return null;
+  const chain = [s1]; while(chain[0] !== s0) chain.unshift(prev[chain[0]]);
+  // drop the first/last lane point when the port is already past it
+  const P = [A, ...chain.map(k => SEA[k]), B];
+  if(P.length > 3 && hav(A, P[2]) < hav(P[1], P[2])) P.splice(1, 1);
+  if(P.length > 3 && hav(B, P[P.length - 3]) < hav(P[P.length - 2], P[P.length - 3])) P.splice(P.length - 2, 1);
+  return smooth(unwrap(P));
+}
+function smooth(P){ // Catmull-Rom through the lane points
+  const out = [];
+  for(let i = 0; i < P.length - 1; i++){
+    const p0 = P[i - 1] || P[i], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2] || P[i + 1];
+    for(let t = 0; t < 1; t += 1 / 14){ const t2 = t*t, t3 = t2*t;
+      out.push([0, 1].map(k => .5 * (2*p1[k] + (-p0[k] + p2[k])*t + (2*p0[k] - 5*p1[k] + 4*p2[k] - p3[k])*t2 + (-p0[k] + 3*p1[k] - 3*p2[k] + p3[k])*t3))); }
+  }
+  out.push(P[P.length - 1]); return out;
+}
+function km(pts){ let d = 0; for(let i = 1; i < pts.length; i++){ const [a, b] = [pts[i-1], pts[i]], R = 6371, r = Math.PI / 180;
+  const h = Math.sin((b[0]-a[0])*r/2)**2 + Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin((b[1]-a[1])*r/2)**2; d += 2*R*Math.asin(Math.sqrt(h)); } return d; }
+
+function marker(at, kind, n, stage){
+  const html = `<div class="mk ${kind}">${IC[kind === 'end' ? 'lot' : kind] || IC.port}${n ? `<span class="n">${n}</span>` : ''}</div>`;
+  const m = L.marker([at.lat, at.lng], { icon:L.divIcon({ html, className:'', iconSize:[40,40], iconAnchor:[20,20] }), riseOnHover:true, keyboard:true, title:stage.title });
+  m.on('click', () => select(stage, false)); m.addTo(G); MARK.set(stage.id, m); return m;
+}
+let ROUTES = [];
+function paintRoutes(){
+  const light = layerKey === 'map';
+  ROUTES.forEach(r => r.forEach((l, i) => l.setStyle(i === 0 ? { color: light ? 'rgba(20,22,26,.12)' : 'rgba(255,255,255,.18)' } : {})));
+}
+
+function draw(T){
+  G.clearLayers(); MARK.clear(); ROUTES = []; CUR = T;
+  STAGES = build(T);
+  const light = layerKey === 'map';
+  let total = 0, last = null, pts = [];
+  const add = (path, opts) => { const base = L.polyline(path, { color: light ? 'rgba(20,22,26,.12)' : 'rgba(255,255,255,.18)', weight:7, className:'route' }).addTo(G);
+    const line = L.polyline(path, opts).addTo(G); ROUTES.push([base, line]); pts.push(...path); total += km(path); return line; };
+  // catches/transshipments to their landing ports (dashed, teal)
+  STAGES.filter(s => s.kind === 'landing' && s.at).forEach(L_ => (L_.from || []).forEach(fid => {
+    const c = STAGES.find(x => x.id === fid); if(c && c.at) add(arc(c.at, L_.at, .12), { color:'#5fd4dc', weight:2.5, className:'route seaflow' });
+  }));
+  // landing -> first shipment origin
+  const firstShip = STAGES.find(s => s.kind === 'shipment');
+  STAGES.filter(s => s.kind === 'landing' && s.at).forEach(L_ => { if(firstShip && firstShip.a.ok && Math.hypot(L_.at.lat - firstShip.a.lat, L_.at.lng - firstShip.a.lng) > .3) add(arc(L_.at, firstShip.a, .1), { color:'#9fb4d0', weight:2, dashArray:'4 6', className:'route' }); });
+  // shipment legs (solid + moving dots)
+  STAGES.filter(s => s.kind === 'shipment').forEach(s => {
+    if(!(s.a.ok && s.b.ok)) return;
+    const path = ((s.mode || 'Sea') === 'Sea' && seaPath(s.a, s.b)) || arc(s.a, s.b, s.mode === 'Road' ? .05 : .2), col = s.mode === 'Air' ? '#a98bff' : s.mode === 'Road' ? '#f5a524' : '#4d8dff';
+    s.km = km(path); add(path, { color:col, weight:3.5, className:'route' });
+    L.polyline(path, { color:'#fff', weight:3.5, className:'route flow', opacity:.95 }).addTo(G);
+    s.path = path;
+  });
+  // markers: catches, landings, transforms, ports
+  let ci = 0;
+  STAGES.forEach(s => {
+    if(s.kind === 'catch' || s.kind === 'transship'){ if(s.at) marker(s.at, s.kind === 'catch' ? 'catch' : 'transship', ++ci, s); }
+    else if(s.kind === 'landing' && s.at) marker(s.at, 'landing', null, s);
+    else if(s.kind === 'transform' && s.at) marker(s.at, 'transform', null, s);
+  });
+  const ports = new Map();
+  STAGES.filter(s => s.kind === 'shipment').forEach(s => [s.a, s.b].forEach((p, j) => { if(p.ok){ const k = p.lat.toFixed(2) + ',' + p.lng.toFixed(2); if(!ports.has(k)) ports.set(k, { p, s, j }); } }));
+  // the searched lot: the newest shipment that carries it ends at its arrival port
+  const hitShips = STAGES.filter(s => s.kind === 'shipment' && s.lots.some(b => norm(b.batch_lot) === norm(T.code)));
+  END = hitShips[hitShips.length - 1] || STAGES[STAGES.length - 1] || null;
+  ports.forEach(({ p, s, j }, k) => {
+    const isEnd = END && END.kind === 'shipment' && END.b.ok && k === END.b.lat.toFixed(2) + ',' + END.b.lng.toFixed(2);
+    if(isEnd) return;
+    if(STAGES.some(x => (x.kind === 'landing' || x.kind === 'transform') && x.at && Math.abs(x.at.lat - p.lat) < .05 && Math.abs(x.at.lng - p.lng) < .05)) return;
+    marker({ lat:p.lat, lng:p.lng }, 'port', null, { ...s, id:'p-' + k, title:p.name, portOnly:true, port:p });
+  });
+  if(END && END.kind === 'shipment' && END.b.ok) marker(END.b, 'end', null, { ...END, id:'end', isEnd:true });
+  else if(END && END.at) marker(END.at, 'end', null, { ...END, id:'end', isEnd:true });
+
+  T.km = total; T.pts = pts;
+  $('kmChip').hidden = !total; $('kmTxt').innerHTML = `<b>${Math.round(total).toLocaleString('en-GB')} km</b>&nbsp;traced`;
+  fitAll();
+}
+function fitAll(){ if(!CUR || !CUR.pts || !CUR.pts.length) return;
+  map.fitBounds(L.latLngBounds(CUR.pts), { paddingTopLeft:[60, 150], paddingBottomRight:[60, 90], maxZoom:7, animate:true }); hidePop(); }
+
+/* floating card */
+function hidePop(){ $('pop').hidden = true; if(SEL){ const m = MARK.get(SEL.id); m && m.getElement() && m.getElement().firstElementChild.classList.remove('sel'); } SEL = null;
+  document.querySelectorAll('.stage.sel').forEach(x => x.classList.remove('sel')); }
+function anchorOf(s){
+  if(s.isEnd && s.kind === 'shipment' && s.b.ok) return [s.b.lat, s.b.lng];
+  if(s.portOnly) return [s.port.lat, s.port.lng];
+  if(s.at) return [s.at.lat, s.at.lng];
+  if(s.path) return s.path[Math.floor(s.path.length / 2)];
+  return null;
+}
+function placePop(){ if(!SEL) return; const a = anchorOf(SEL); if(!a) return; const p = map.latLngToContainerPoint(a);
+  const pop = $('pop'); pop.style.left = p.x + 'px'; pop.style.top = p.y + 'px'; }
+map.on('move zoom', placePop);
+map.on('click', hidePop);
+function select(s, fly){
+  hidePop(); SEL = s;
+  const kindLbl = s.isEnd ? 'Searched lot' : s.portOnly ? 'Port' : { catch:'Catch', transship:'Transshipment', landing:'Landing', rm:'Raw material', transform:'Processing', shipment:'Shipment' }[s.kind];
+  const lots = s.lots ? s.lots.map(b => `<span class="lot${norm(b.batch_lot) === norm(CUR.code) ? ' hit' : ''}">${esc(b.batch_lot)}${b.packages ? ' · ' + b.packages : ''}</span>`).join('') : '';
+  const f = (s.portOnly ? [['Country', s.port.country]] : s.fields || []).filter(x => x[1]);
+  const when = [fmtY(s.date), s.dateEnd && s.dateEnd !== s.date ? fmtY(s.dateEnd) : ''].filter(Boolean).join(' → ');
+  $('pop').innerHTML = `<div class="ph"><h3>${esc(s.isEnd ? (s.kind === 'shipment' ? s.b.name : s.title) : s.title)}</h3><span class="kind">${s.isEnd ? '<i></i>' : ''}${esc(kindLbl)}</span></div>
+    ${s.isEnd ? `<div style="font-size:12.5px;color:var(--muted);margin-top:4px;font-weight:300">Lot <b style="font-family:var(--mono);font-weight:400;color:var(--ink)">${esc(CUR.code)}</b> arrives here${s.dateEnd ? ' on ' + esc(fmtY(s.dateEnd)) : ''}.</div>` : ''}
+    ${!s.isEnd && s.sub ? `<div style="font-size:12.5px;color:var(--muted);margin-top:4px;font-weight:300">${esc(s.sub)}</div>` : ''}
+    ${f.length || when ? `<div class="kv">${when ? `<span>WHEN</span><div>${esc(when)}</div>` : ''}${f.map(([k, v]) => `<span>${esc(k.toUpperCase())}</span><div>${esc(v)}</div>`).join('')}</div>` : ''}
+    ${lots ? `<div class="lots">${lots}</div>` : ''}
+    ${s.href || s.km ? `<div class="pf"><span class="lbl">${s.km ? Math.round(s.km).toLocaleString('en-GB') + ' km' : ''}</span>${s.href ? `<a href="${s.href}">${esc(s.hrefLbl)} →</a>` : ''}</div>` : ''}`;
+  const a = anchorOf(s);
+  const card = document.querySelector(`.stage[data-id="${CSS.escape(s.id.replace(/^end$/, END ? END.id : ''))}"]`) || document.querySelector(`.stage[data-id="${CSS.escape(s.id)}"]`);
+  if(card){ card.classList.add('sel'); card.scrollIntoView({ block:'nearest', behavior:'smooth' }); }
+  if(!a) return;
+  const m = MARK.get(s.id); m && m.getElement() && m.getElement().firstElementChild.classList.add('sel');
+  $('pop').hidden = false; placePop();
+  if(fly){ map.flyTo(a, Math.max(map.getZoom(), s.kind === 'shipment' && !s.isEnd ? 4 : 5), { duration:.9 }); }
+  else { const p = map.latLngToContainerPoint(a); if(p.y < 260 || p.x < 170 || p.x > $('mp').clientWidth - 170) map.panTo(a); }
+}
+
+/* ───────────────────────── side panel ───────────────────────── */
+function stageHTML(s){
+  if(s.kind === 'transform') return `<div class="xf" data-id="${esc(s.id)}">${IC.transform.replace('<svg', '<svg width="18" height="18"')}<div>Lot <b>${esc(s.fromLot)}</b> processed into <b>${esc(s.toLot)}</b>${s.sub ? `<div style="opacity:.75;font-size:11.5px">${esc(s.sub)}${s.date ? ' · ' + esc(fmtY(s.date)) : ''}</div>` : ''}</div></div>`;
+  const light = s.kind === 'rm' || s.kind === 'landing';
+  const [d1, d2] = [fmt(s.date), fmt(s.dateEnd)];
+  let route = '';
+  if(s.kind === 'shipment') route = `<div class="tr"><span>${esc(s.a.name || '—')}</span><div class="ln">${s.km ? `<b>${Math.round(s.km).toLocaleString('en-GB')} km</b>` : ''}</div><span>${esc(s.b.name || '—')}</span></div>`;
+  else if(s.kind === 'catch' || s.kind === 'transship') route = `<div class="tr"><span>${esc(s.at ? s.at.name : 'At sea')}</span><div class="ln"></div><span>${esc(s.fields.find(f => f[0] === 'Quantity')?.[1] || '')}</span></div>`;
+  const icon = s.kind === 'shipment' ? (IC[s.mode] || IC.Sea) : IC[s.kind];
+  const lots = s.lots && s.lots.length ? `<div class="lots">${s.lots.map(b => `<span class="lot${norm(b.batch_lot) === norm(CUR.code) ? ' hit' : ''}">${esc(b.batch_lot)}</span>`).join('')}</div>` : '';
+  const kl = s.kind === 'shipment' ? s.mode + ' shipment' : { catch:'Catch', transship:'Transshipment', landing:'Landing', rm:'Raw material' }[s.kind];
+  return `<div class="stage${light ? ' light' : ''}" data-id="${esc(s.id)}">
+    <div class="d">${esc(d1 || '—')}${d2 && d2 !== d1 ? `<small>to ${esc(d2)}</small>` : ''}</div>
+    <div class="b"><div class="k">${icon}${esc(kl)}</div><div class="tt">${esc(s.title)}${s.sub && s.kind !== 'shipment' ? ` <span style="opacity:.6;font-weight:300">· ${esc(s.sub.replace(/^(Catch|Landing|Transshipment) · ?/, ''))}</span>` : ''}</div>${route}${lots}</div></div>`;
+}
+function renderSide(T){
+  const hit = [...T.batches.values()].filter(b => norm(b.batch_lot) === norm(T.code));
+  const item = hit.length ? T.items.find(i => i.id === hit[0].shipment_item_id) : null;
+  const catches = STAGES.filter(s => s.kind === 'catch');
+  const ships = STAGES.filter(s => s.kind === 'shipment');
+  const countries = new Set([...T.ports.map(p => p.country), ...T.rms.map(r => r.origin_country)].filter(Boolean));
+  const dates = STAGES.map(s => s.dateEnd || s.date).filter(Boolean).sort();
+  const first = STAGES.map(s => s.date).filter(Boolean).sort()[0];
+  const days = first && dates.length ? Math.max(0, Math.round((new Date(dates[dates.length - 1]) - new Date(first)) / 864e5)) : null;
+  const origin = catches[0] ? (catches[0].at ? catches[0].at.name : catches[0].title) : (ships[0] ? ships[0].a.name : '—');
+  const endName = END ? (END.kind === 'shipment' ? END.b.name : (END.at ? END.at.name : END.title)) : '—';
+  const unmapped = STAGES.filter(s => !s.listOnly && ((s.kind === 'shipment' && !(s.a.ok && s.b.ok)) || ((s.kind === 'landing' || s.kind === 'catch') && !s.at)));
+  $('sBody').innerHTML = `
+    <div class="s-head"><div>
+      <h2>${esc(item ? item.product_name : (T.rms[0] ? T.rms[0].name || T.rms[0].rm_ref : 'Lot ' + T.code))}${DEMO ? '<span class="demo-tag">SAMPLE</span>' : ''}</h2>
+      <div class="sub">${esc([item && item.species_name, item && item.product_form].filter(Boolean).join(' · ') || (hit[0] && hit[0].processing_date ? 'Processed ' + fmtY(hit[0].processing_date) : ''))}</div>
+      <span class="lot-big">${IC.lot.replace('<svg', '<svg width="13" height="13"')}Lot ${esc(T.code)}</span>
+    </div></div>
+    <div class="stats">
+      <div><b>${STAGES.filter(s => s.kind !== 'rm').length}</b><span>STEPS</span></div>
+      <div><b>${countries.size || '—'}</b><span>COUNTRIES</span></div>
+      <div><b>${T.km ? Math.round(T.km).toLocaleString('en-GB') : '—'}</b><span>KM</span></div>
+      <div><b>${days != null ? days : '—'}</b><span>DAYS</span></div>
+    </div>
+    <div class="oc"><div class="t">From catch to this lot<span class="dt">${esc(fmtY(first) || '—')}</span></div>
+      <div class="line"><i></i><em>${IC.lot.replace('<svg', '<svg width="15" height="15"')}</em><i></i></div>
+      <div class="ends"><span>${esc(origin || '—')}</span><span>${esc(endName || '—')}</span></div></div>
+    <div class="sec"><h3>Chain<small>${STAGES.length}</small></h3><button class="btn" type="button" id="fitBtn2">Show all</button></div>
+    ${STAGES.map(stageHTML).join('')}
+    ${unmapped.length ? `<div class="note">${IC.port.replace('<svg', '<svg width="14" height="14"')}<span>${unmapped.length} step${unmapped.length > 1 ? 's have' : ' has'} no map position. Add latitude and longitude to the port in Atlas › Ports, or a position or FAO area to the catch.</span></div>` : ''}
+    <div class="note">${IC.lot.replace('<svg', '<svg width="14" height="14"')}<span>Only what came before lot ${esc(T.code)} is shown. Lots made from it later are left out.</span></div>`;
+  $('fitBtn2').onclick = fitAll;
+  $('sBody').querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', () => { const s = STAGES.find(x => x.id === el.dataset.id); if(s) select(s.isEnd ? s : (s === END ? { ...END, id:'end', isEnd:true } : s), true); }));
+}
+
+/* ───────────────────────── search ───────────────────────── */
+async function run(code){
+  code = String(code || '').trim(); if(!code) return;
+  $('q').value = code; $('sugg').hidden = true;
+  const u = new URL(location.href); u.searchParams.set('lot', code); history.replaceState(null, '', u);
+  $('emptyOv').hidden = true;
+  $('mTitle').textContent = 'Lot ' + code; $('mSub').textContent = 'Tracing…';
+  $('sBody').innerHTML = '<div class="sk" style="width:60%;height:22px"></div><div class="sk" style="width:40%"></div><div class="sk" style="height:60px"></div><div class="sk" style="height:80px"></div><div class="sk" style="height:80px"></div>';
+  try{
+    const T = await trace(code);
+    if(!T.batches.size && !T.rms.length){
+      const asRm = await SRC.rmsByRef([code]);
+      if(asRm.length){ T.rmIds = new Set(asRm.map(r => r.id)); T.rms = asRm; T.catches = await SRC.catches([...T.rmIds]);
+        const pi = new Set(), pn = new Set(); T.catches.forEach(c => { c.landing_port_id && pi.add(c.landing_port_id); c.landing_port_name && pn.add(c.landing_port_name); }); T.ports = await SRC.ports([...pi], [...pn]); }
+    }
+    if(!T.batches.size && !T.rms.length){
+      G.clearLayers(); CUR = null; $('kmChip').hidden = true; hidePop();
+      $('mTitle').textContent = 'Lot ' + code; $('mSub').textContent = 'Not found';
+      $('sBody').innerHTML = `<div class="s-empty">No batch or lot called <b style="font-family:var(--mono);font-weight:400">${esc(code)}</b> is visible to your organisation.<br><br>Check the code, or open the shipment that carries it.</div>`;
+      return;
+    }
+    draw(T); renderSide(T);
+    const ships = STAGES.filter(s => s.kind === 'shipment').length, steps = STAGES.filter(s => s.kind !== 'rm').length;
+    $('mSub').textContent = `${steps} step${steps === 1 ? '' : 's'} · ${ships} shipment leg${ships === 1 ? '' : 's'} · ${T.rms.length} raw material${T.rms.length === 1 ? '' : 's'}`;
+  }catch(err){
+    console.error(err);
+    $('mSub').textContent = 'Could not trace';
+    $('sBody').innerHTML = `<div class="s-empty">Could not trace this lot: ${esc(err.message || err)}</div>`;
+  }
+}
+$('sForm').addEventListener('submit', e => { e.preventDefault(); const a = $('sugg').querySelector('.act'); run(a ? a.dataset.c : $('q').value); });
+let sT = null, sAct = -1;
+$('q').addEventListener('input', () => {
+  clearTimeout(sT); const v = $('q').value.trim();
+  if(v.length < 2){ $('sugg').hidden = true; return; }
+  sT = setTimeout(async () => {
+    try{ const r = await SRC.suggest(v); sAct = -1;
+      $('sugg').innerHTML = r.map(x => `<div data-c="${esc(x.code)}"><span>${esc(x.code)}</span><span>${esc(x.sub)}</span></div>`).join('');
+      $('sugg').hidden = !r.length;
+    }catch(e){ $('sugg').hidden = true; }
+  }, 180);
+});
+$('q').addEventListener('keydown', e => {
+  const els = [...$('sugg').children]; if($('sugg').hidden || !els.length) return;
+  if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); sAct = (sAct + (e.key === 'ArrowDown' ? 1 : -1) + els.length) % els.length; els.forEach((x, i) => x.classList.toggle('act', i === sAct)); }
+  else if(e.key === 'Escape') $('sugg').hidden = true;
+});
+$('sugg').addEventListener('mousedown', e => { const d = e.target.closest('[data-c]'); if(d){ e.preventDefault(); run(d.dataset.c); } });
+document.addEventListener('click', e => { if(!e.target.closest('.s-top')) $('sugg').hidden = true; });
+document.addEventListener('keydown', e => { if(e.key === 'Escape') hidePop(); });
+
+function toast(msg, err){
+  let w = document.querySelector('.toast-wrap'); if(!w){ w = document.createElement('div'); w.className = 'toast-wrap'; document.body.appendChild(w); }
+  const t = document.createElement('div'); t.className = 'toast' + (err ? ' error' : ''); t.innerHTML = '<i></i>' + esc(msg); w.appendChild(t); setTimeout(() => t.remove(), 2200);
+}
+
+/* sample chips on the empty map */
+const tries = DEMO || !db ? ['BT001', 'BMY001'] : [];
+$('tries').innerHTML = tries.length ? tries.map(c => `<button type="button" data-c="${c}">${c}</button>`).join('')
+  : `<button type="button" data-demo="1">Open the sample chain</button>`;
+$('tries').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; if(b.dataset.demo) location.href = 'supply-chain-map.html?demo=1&lot=BMY001'; else run(b.dataset.c); });
+
+if(P.get('lot')) run(P.get('lot'));
+else if(!db) $('mSub').textContent = 'Offline: showing the sample chain.';
+})();
+
+</script>
+<script src="notifications.js"></script>
+
+<script src="module-loader.js"></script>
+<script>
+if (typeof window.launchModule !== 'function') { window.launchModule = function(url){ window.location.href = url; }; }
+</script>
+</body>
+</html>
