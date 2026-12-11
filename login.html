@@ -90,6 +90,7 @@
     <div class="login-right">
       <div class="login-slides">
         <video class="login-slide active" autoplay muted loop playsinline preload="auto" src="login-slide-1.mp4"></video>
+        <video class="login-slide" muted loop playsinline preload="metadata" src="login-slide-2.mp4"></video>
       </div>
       <div class="login-slide-overlay">
         <div class="login-slide-text active" id="slide-text-0">
@@ -139,6 +140,20 @@
     /* The background video plays on its own (autoplay / loop). This cycles the captions and dots. */
     const texts    = Array.from(document.querySelectorAll('.login-slide-text'));
     const dots     = Array.from(document.querySelectorAll('.login-dot'));
+    /* Which background video each caption uses: 0 = circuit board, 1 = tuna processing lines. */
+    const videos   = Array.from(document.querySelectorAll('.login-slide'));
+    const VIDEO_OF = [0, 1, 0];
+    function showVideo(i){
+      const v = videos[VIDEO_OF[i] ?? 0]; if(!v) return;
+      videos.forEach(x => { if(x !== v) x.classList.remove('active'); });
+      if(!v.classList.contains('active')){
+        v.currentTime = 0;
+        const p = v.play(); if(p && p.catch) p.catch(() => {});
+        v.classList.add('active');
+      }
+      // pause the hidden one once the cross-fade is done
+      setTimeout(() => videos.forEach(x => { if(!x.classList.contains('active')) x.pause(); }), 900);
+    }
     const DURATION = 7000;
     let current    = 0;
     let slideTimer = null;
@@ -152,6 +167,7 @@
       texts[current] && texts[current].classList.add('active');
       dots[current]  && dots[current].classList.add('active');
       dots.forEach((d, i) => d.setAttribute('aria-selected', String(i === current)));
+      showVideo(current);
       if (resetTimer) schedule();
     }
     function schedule() {
