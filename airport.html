@@ -231,6 +231,17 @@
   .tg i{position:absolute;inset:0;border-radius:999px;background:#d9dde4;transition:background .2s}
   .tg i::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .25s var(--spring)}
   .tg input:checked + i{background:var(--accent)} .tg input:checked + i::after{transform:translateX(16px)}
+  .cbw{position:relative}
+  .cbw .in{padding-right:34px}
+  .cbc{position:absolute;right:12px;top:13px;color:var(--faint);pointer-events:none;transition:transform .25s var(--ease)}
+  .cbw.open .cbc{transform:rotate(180deg);color:var(--accent)}
+  .cbl{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:60;background:var(--white);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(16,24,40,.12);max-height:280px;overflow:auto;padding:6px;animation:up .18s var(--ease)}
+  .cbl div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:9px;font-size:13px;font-weight:300;cursor:pointer;color:var(--ink)}
+  .cbl div small{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+  .cbl div.act,.cbl div:hover{background:#f3f6fb}
+  .cbl div.sel{color:var(--accent)} .cbl div.sel small{color:var(--accent)}
+  .cbl .none{color:var(--muted);cursor:default}
+  .cbl mark{background:#fff3c4;color:inherit;border-radius:3px}
   .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
   .btn.danger{color:var(--crit);border-color:var(--crit-line)} .btn.danger:hover{background:var(--crit);border-color:var(--crit);color:#fff}
   @media (max-width:980px){ .lay{grid-template-columns:1fr} .mapc{min-height:300px} .tr{grid-template-columns:minmax(0,1fr) 60px 90px} .tr .hs{display:none} }
@@ -335,7 +346,9 @@
       <label class="f"><span>IATA CODE</span><input class="in mono" id="iata_code" maxlength="3" placeholder="BKK"></label>
       <label class="f"><span>ICAO CODE</span><input class="in mono" id="icao_code" maxlength="4" placeholder="VTBS"></label>
       <label class="f"><span>CITY</span><input class="in" id="city" maxlength="80"></label>
-      <label class="f"><span>COUNTRY</span><input class="in" id="country" list="countries" maxlength="80"><datalist id="countries"></datalist></label>
+      <div class="f cb"><span>COUNTRY</span><div class="cbw"><input class="in" id="country" maxlength="80" placeholder="Search countries" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="cbList">
+        <svg class="cbc" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>
+        <div class="cbl" id="cbList" role="listbox" hidden></div></div></div>
       <label class="f"><span>LATITUDE</span><input class="in" id="latitude" type="number" step="any" min="-90" max="90" placeholder="13.6900"></label>
       <label class="f"><span>LONGITUDE</span><input class="in" id="longitude" type="number" step="any" min="-180" max="180" placeholder="100.7501"></label>
       <label class="f"><span>CARGO TERMINAL</span><input class="in" id="cargo_terminal" maxlength="140"></label>
@@ -409,10 +422,41 @@ function setPin(lat, lng, pan){
 map.on('click', e => { $('latitude').value = e.latlng.lat.toFixed(6); $('longitude').value = e.latlng.lng.toFixed(6); setPin(e.latlng.lat, e.latlng.lng, false); });
 ['latitude','longitude'].forEach(k => $(k).addEventListener('input', () => setPin(parseFloat($('latitude').value), parseFloat($('longitude').value), true)));
 ['iata_code','icao_code'].forEach(k => $(k).addEventListener('input', () => { $(k).value = $(k).value.toUpperCase().replace(/[^A-Z0-9]/g, ''); $(k).classList.remove('bad'); }));
+/* country combobox (house style, replaces the browser's own list) */
+let COUNTRIES = [], cbAct = -1, cbRows = [];
+const cbIn = $('country'), cbList = $('cbList'), cbWrap = cbIn.parentElement;
+function cbOpen(){
+  const q = cbIn.value.trim().toLowerCase(), cur = cbIn.value.trim().toLowerCase();
+  const exact = COUNTRIES.some(c => c.name.toLowerCase() === q);
+  cbRows = COUNTRIES.filter(c => !q || exact || c.name.toLowerCase().includes(q) || c.code.toLowerCase() === q).slice(0, 250);
+  const hl = n => { if(!q || exact) return esc(n); const i = n.toLowerCase().indexOf(q); return i < 0 ? esc(n) : esc(n.slice(0, i)) + '<mark>' + esc(n.slice(i, i + q.length)) + '</mark>' + esc(n.slice(i + q.length)); };
+  cbList.innerHTML = cbRows.length ? cbRows.map((c, i) => `<div role="option" data-i="${i}" class="${c.name.toLowerCase() === cur ? 'sel' : ''}"><span>${hl(c.name)}</span><small>${esc(c.code)}</small></div>`).join('')
+    : `<div class="none">${COUNTRIES.length ? 'No country matches' : 'Country list not available, type the name'}</div>`;
+  cbList.hidden = false; cbWrap.classList.add('open'); cbIn.setAttribute('aria-expanded', 'true');
+  cbAct = cbRows.findIndex(c => c.name.toLowerCase() === cur); cbMark(true);
+}
+function cbClose(){ cbList.hidden = true; cbWrap.classList.remove('open'); cbIn.setAttribute('aria-expanded', 'false'); }
+function cbMark(scroll){ const els = cbList.querySelectorAll('[data-i]'); els.forEach((e, i) => e.classList.toggle('act', i === cbAct)); if(scroll && els[cbAct]) els[cbAct].scrollIntoView({ block:'nearest' }); }
+function cbPick(i){ const c = cbRows[i]; if(!c) return; cbIn.value = c.name; cbClose(); }
+cbIn.addEventListener('focus', cbOpen); cbIn.addEventListener('click', cbOpen);
+cbIn.addEventListener('input', cbOpen);
+cbIn.addEventListener('keydown', e => {
+  if(cbList.hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){ cbOpen(); e.preventDefault(); return; }
+  const n = cbRows.length; if(!n) return;
+  if(e.key === 'ArrowDown'){ e.preventDefault(); cbAct = (cbAct + 1) % n; cbMark(true); }
+  else if(e.key === 'ArrowUp'){ e.preventDefault(); cbAct = (cbAct - 1 + n) % n; cbMark(true); }
+  else if(e.key === 'Enter'){ e.preventDefault(); cbPick(cbAct >= 0 ? cbAct : 0); }
+  else if(e.key === 'Escape' || e.key === 'Tab') cbClose();
+});
+cbList.addEventListener('mousedown', e => { const d = e.target.closest('[data-i]'); if(d){ e.preventDefault(); cbPick(+d.dataset.i); } });
+cbList.addEventListener('mousemove', e => { const d = e.target.closest('[data-i]'); if(d && +d.dataset.i !== cbAct){ cbAct = +d.dataset.i; cbMark(false); } });
+cbIn.addEventListener('blur', () => setTimeout(() => { cbClose();
+  const m = COUNTRIES.find(c => c.name.toLowerCase() === cbIn.value.trim().toLowerCase()); if(m) cbIn.value = m.name; }, 120));
 function fail(m, k){ $('err').textContent = m; $('err').hidden = false; if(k){ $(k).classList.add('bad'); $(k).focus(); } }
 (async () => {
   if(!(await isAdmin())){ fail('Only admins can add or edit airports.'); $('save').disabled = true; }
-  try{ const { data } = await SBX.from('countries').select('*').limit(400); $('countries').innerHTML = (data || []).map(c => `<option value="${esc(c.country || c.name || '')}">`).join(''); }catch(e){}
+  try{ const { data } = await SBX.from('countries').select('*').limit(400);
+    COUNTRIES = (data || []).map(c => ({ name:c.country || c.name || '', code:c.alpha2 || c.iso2 || c.code || '' })).filter(c => c.name).sort((a, b) => a.name.localeCompare(b.name)); }catch(e){}
   if(!id) return;
   const { data:a } = await SBX.from('airports').select('*').eq('id', id).maybeSingle();
   if(!a){ fail('Airport not found.'); return; }
