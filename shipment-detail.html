@@ -497,6 +497,7 @@
             <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
             <a href="warehouse-list.html" class="nav-dropdown-item">Warehouse</a>
             <a href="port-list.html" class="nav-dropdown-item">Ports</a>
+            <a href="airport-list.html" class="nav-dropdown-item">Airports</a>
             <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
             <a href="country.html" class="nav-dropdown-item">Country</a>
             <div class="nav-dropdown-item" style="position:relative;">
@@ -661,6 +662,20 @@
     <div class="rt-view" id="notesHost"></div>
   </div>
 
+</div>
+
+<!-- ============ MODAL: STORAGE OF ONE LOT ============ -->
+<div class="modal-bg" id="modalStays" onclick="if(event.target===this)closeModal('modalStays')">
+  <div class="modal" style="max-width:860px">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" id="staysTitle">Storage</div>
+        <div class="card-sub">Cold storage or warehouse where this lot was kept after processing, before it shipped</div>
+      </div>
+      <button class="x-btn" onclick="closeModal('modalStays')">&times;</button>
+    </div>
+    <div id="staysHost"></div>
+  </div>
 </div>
 
 <!-- ============ MODAL: ADDITIONAL ============ -->
@@ -1185,7 +1200,7 @@ function buildBatchTable(it){
   const rows = lots.map(b=>`
     <tr>
       <td class="num">${fmtNum(b.packages)||'—'}</td>
-      <td>${b.raw_material_id?'<a class="fld-link" href="raw-material-detail.html?id='+b.raw_material_id+'">'+esc(b.batch_lot||'—')+'</a>':esc(b.batch_lot||'—')}${b.batch_lot?' <a class="trace-lnk" href="supply-chain-map.html?lot='+encodeURIComponent(b.batch_lot)+'" title="Trace this lot on the supply chain map"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h8"/></svg>Trace</a>':''}</td>
+      <td>${b.raw_material_id?'<a class="fld-link" href="raw-material-detail.html?id='+b.raw_material_id+'">'+esc(b.batch_lot||'—')+'</a>':esc(b.batch_lot||'—')}${b.batch_lot?' <a class="trace-lnk" href="supply-chain-map.html?lot='+encodeURIComponent(b.batch_lot)+'" title="Trace this lot on the supply chain map"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h8"/></svg>Trace</a> <button type="button" class="trace-lnk" onclick="openStays('+(b.id?"'"+b.id+"'":'null')+','+JSON.stringify(b.batch_lot).replace(/"/g,'&quot;')+')" title="Cold storage or warehouse after processing"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/></svg>Storage</button>':''}</td>
       <td>${fmtDate(b.processing_date)||'—'}</td>
       <td>${fmtDate(b.expiry_date)||'—'}</td>
       <td>${esc(b.raw_material_ref||b.raw_material_id||'—')}</td>
@@ -1256,6 +1271,15 @@ function syncDestButtons(){
   if(e) e.style.display = isEU27(c) ? '' : 'none';
 }
 
+function openStays(batchId, lot){
+  if(!lot) return;
+  $('staysTitle').textContent = 'Storage · lot ' + lot;
+  openModal('modalStays');
+  if(!dbClient || !window.StorageStays || String(currentId()||'').length < 10){
+    $('staysHost').innerHTML = '<div style="padding:18px;border:1px dashed var(--line);border-radius:14px;color:var(--muted);font-size:12.5px">Storage can be recorded on saved shipments only.</div>'; return;
+  }
+  StorageStays.mount($('staysHost'), {db:dbClient, subject:{batch_lot:lot, shipment_batch_id:batchId||null}, stage:'after_processing'});
+}
 function goEdit(){    location.href = 'shipment-form.html' + (currentId()?('?id='+currentId()):''); }
 function goEuCatch(){ if(!isEU27((SHIPMENT||{}).destination_country)){ toast('EU Catch documents are only for shipments to an EU member state.'); return; } location.href = 'eu-catch-support.html?shipment=' + (currentId()||''); }
 function goCarbon(){  location.href = 'carbon-calculator.html?shipment=' + (currentId()||''); }
@@ -1468,6 +1492,7 @@ loadProfile();
   </div>
 </div>
 
+<script src="storage-stays.js"></script>
 <script src="module-loader.js"></script>
 <script>
 if (typeof window.launchModule !== 'function') { window.launchModule = function(url){ window.location.href = url; }; }

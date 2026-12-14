@@ -364,6 +364,11 @@
   .empty-note{border-radius:14px;font-weight:300!important}
   .viewer-acts .btn{min-height:32px}
 
+  .pt-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
+  .pt{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--page);font-size:13px}
+  .pt-r{font-family:var(--mono);font-size:10.5px;padding:2px 9px;border-radius:999px;white-space:nowrap}
+  .trace-lnk{display:inline-flex;align-items:center;margin-left:6px;font-size:11px;color:var(--accent);border:1px solid var(--accent-line);border-radius:999px;padding:0 8px;font-weight:400}
+  .trace-lnk:hover{background:var(--accent);color:#fff}
 </style>
 </head>
 <body>
@@ -396,6 +401,7 @@
             <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
             <a href="warehouse-list.html" class="nav-dropdown-item">Warehouse</a>
             <a href="port-list.html" class="nav-dropdown-item">Ports</a>
+            <a href="airport-list.html" class="nav-dropdown-item">Airports</a>
             <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
             <a href="country.html" class="nav-dropdown-item">Country</a>
             <div class="nav-dropdown-item" style="position:relative;">
@@ -469,6 +475,9 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
       Certifications</div>
 
+    <div class="nav-s" data-sec="storage" onclick="showSec(this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/></svg>
+      Storage</div>
     <div class="nav-s" data-sec="usage" onclick="showSec(this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5"/></svg>
       Used In</div>
@@ -502,6 +511,7 @@
   <div class="card" data-section="parties">
     <div class="card-head"><div><div class="card-title" data-section="parties">Identity &amp; Supply</div></div></div>
     <div class="grid" id="idGrid"></div>
+    <div id="partyHost"></div>
     <div id="transformHost"></div>
   </div>
 
@@ -543,7 +553,13 @@
     <div id="docHost"></div>
   </div>
 
-  <div class="card">
+  <div class="card" data-section="storage">
+    <div class="card-head"><div><div class="card-title">Cold storage / Warehouse</div>
+      <div class="card-sub">Where this raw material was kept before processing</div></div></div>
+    <div id="stayHost"></div>
+  </div>
+
+  <div class="card" data-section="usage">
     <div class="card-head"><div><div class="card-title">Used In</div>
       <div class="card-sub">Shipment lots drawing on this raw material</div></div></div>
     <div id="usedHost"></div>
@@ -1117,6 +1133,19 @@ document.addEventListener('keydown',e=>{
 
 function toast(m){ console.log(m); alert(m); }
 
+/* parties: supplier, applicant, processor, buyer (raw_material_parties) */
+let PARTIES=[];
+function renderParties(){
+  const h=$('partyHost'); if(!h) return;
+  if(!PARTIES.length){ h.innerHTML=''; return; }
+  const col={Supplier:['var(--low-bg)','var(--accent)'],Applicant:['var(--ok-bg)','var(--ok)'],Processor:['#fce7f3','#9d174d'],Buyer:['#ede9fe','#5b21b6']};
+  h.innerHTML=`<div class="sub-h" style="margin-top:22px;">Parties</div><div class="pt-list">${PARTIES.map(p=>{
+    const c=col[p.role]||['var(--page)','var(--muted)'];
+    const nm=p.company_id?`<a class="fld-link" href="organisation.html?id=${encodeURIComponent(p.company_id)}">${esc(p.company_name)}</a>`:esc(p.company_name||'—');
+    return `<div class="pt"><span class="pt-r" style="background:${c[0]};color:${c[1]}">${esc(p.role)}</span><div><div>${nm}</div><div class="sci">${esc([p.country,p.supplier_type,p.received_date?('received '+fmtDate(p.received_date)):''].filter(Boolean).join(' · '))}</div></div></div>`;
+  }).join('')}</div>`;
+}
+
 function renderUsed(){
   if(!USED.length){
     $('usedHost').innerHTML=`<div class="empty-note">Not yet used in any shipment.</div>`; return;
@@ -1129,7 +1158,7 @@ function renderUsed(){
       <td><div style="font-weight:600;">${esc(u.shipment_ref||'—')}</div>
         <div class="sci">${fmtDate(u.shipment_date)||''}</div></td>
       <td>${esc(u.product_name||'—')}</td>
-      <td style="font-weight:500;">${esc(u.batch_lot||'—')}</td>
+      <td style="font-weight:500;">${esc(u.batch_lot||'—')}${u.batch_lot?` <a class="trace-lnk" href="supply-chain-map.html?lot=${encodeURIComponent(u.batch_lot)}" onclick="event.stopPropagation()" title="Trace this lot on the supply chain map">Trace</a>`:''}</td>
       <td>${fmtDate(u.processing_date)||'—'}</td>
       <td>${fmtDate(u.expiry_date)||'—'}</td>
       <td class="num">${fmtN(u.packages)||'—'}</td>
@@ -1187,7 +1216,9 @@ async function load(){
         shipment_status:x.shipments?.status}));
     }catch(e){ USED=[]; }
 
-    render();
+    try{ const {data:pt}=await dbClient.from('raw_material_parties').select('*').eq('raw_material_id',id).order('line_no'); PARTIES=pt||[]; }catch(e){ PARTIES=[]; }
+    render(); renderParties();
+    if(window.StorageStays) StorageStays.mount($('stayHost'),{db:dbClient, subject:{raw_material_id:id}, stage:'before_processing'});
   }catch(err){
     console.error('Load failed:',err);
     document.querySelector('.wrap').innerHTML=`<div class="card" style="text-align:center;padding:50px;">
@@ -1236,6 +1267,7 @@ load(); loadProfile();
   </div>
 </div>
 
+<script src="storage-stays.js"></script>
 <script src="module-loader.js"></script>
 <script>
 if (typeof window.launchModule !== 'function') { window.launchModule = function(url){ window.location.href = url; }; }

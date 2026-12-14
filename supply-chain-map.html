@@ -206,7 +206,8 @@
   .mk{width:34px;height:34px;border-radius:50%;background:#fff;display:grid;place-items:center;color:var(--ink);box-shadow:0 6px 16px rgba(0,0,0,.28);position:relative;transition:transform .25s var(--spring)}
   .mk svg{width:16px;height:16px}
   .mk .n{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:var(--accent);color:#fff;font-family:var(--mono);font-size:9.5px;display:grid;place-items:center;border:2px solid #fff}
-  .mk.catch .n{background:#0e9aa7} .mk.end .n{background:#f5a524}
+  .mk.catch .n{background:#0e9aa7}
+  .mk.cold_storage{background:#e6f4fb;color:#0e86b8} .mk.warehouse{background:#fdf4e3;color:#b7791f} .mk.end .n{background:#f5a524}
   .mk.end{background:#f5a524;color:#fff;width:40px;height:40px;box-shadow:0 0 0 6px rgba(245,165,36,.25),0 8px 20px rgba(0,0,0,.3)}
   .mk.end::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid rgba(245,165,36,.7);animation:ping 2s var(--ease) infinite}
   @keyframes ping{0%{transform:scale(.9);opacity:1}100%{transform:scale(1.6);opacity:0}}
@@ -350,6 +351,7 @@
             <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
             <a href="warehouse-list.html" class="nav-dropdown-item">Warehouse</a>
             <a href="port-list.html" class="nav-dropdown-item">Ports</a>
+            <a href="airport-list.html" class="nav-dropdown-item">Airports</a>
             <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
             <a href="country.html" class="nav-dropdown-item">Country</a>
             <div class="nav-dropdown-item" style="position:relative;">
@@ -499,6 +501,8 @@ const IC = {
   Rail: SV('<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 10h14M9 21l-2-4M15 21l2-4"/>'),
   port: SV('<circle cx="12" cy="5" r="2"/><path d="M12 7v14M5 13a7 7 0 0 0 14 0M8 11h8"/>'),
   lot: SV('<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/>'),
+  cold_storage: SV('<path d="M12 2v20M4.9 6l14.2 12M19.1 6 4.9 18"/><path d="M9 3.5 12 6l3-2.5M9 20.5 12 18l3 2.5"/>'),
+  warehouse: SV('<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/><path d="M7 17h10"/>'),
 };
 /* FAO major fishing areas: rough centroids, used when a catch has no position of its own */
 const FAO = {'18':[75,0],'21':[45,-55],'27':[58,-10],'31':[18,-70],'34':[12,-22],'37':[37,16],'41':[-38,-50],'47':[-25,8],'48':[-60,-35],
@@ -532,6 +536,29 @@ const LIVE = {
     }
     return out;
   },
+  async stays(rmIds, lots){
+    const out = [];
+    try{
+      if(rmIds.length){ const { data, error } = await db.from('storage_stays').select('*').in('raw_material_id', rmIds); if(!error) out.push(...(data||[])); }
+      if(lots.length){ const or = lots.map(c => `batch_lot.ilike.${String(c).replace(/[,()*%]/g,'')}`).join(',');
+        const { data, error } = await db.from('storage_stays').select('*').or(or); if(!error) out.push(...(data||[])); }
+    }catch(e){}
+    return [...new Map(out.map(r => [r.id, r])).values()];
+  },
+  async facilities(kind, ids){
+    if(!ids.length) return [];
+    try{ const { data } = await db.from(kind === 'warehouse' ? 'warehouse_facilities' : 'cold_storage_facilities').select('id,name,city,country,latitude,longitude').in('id', ids); return data || []; }
+    catch(e){ return []; }
+  },
+  async airports(names){
+    const codes = [...new Set(names.map(n => (String(n).match(/\(([A-Z]{3})\)\s*$/) || [])[1] || (/^[A-Z]{3}$/.test(String(n).trim()) ? String(n).trim() : null)).filter(Boolean))];
+    const plain = names.map(n => String(n).replace(/\s*\([A-Z]{3}\)\s*$/, '').trim()).filter(Boolean);
+    const or = [...codes.map(c => `iata_code.eq.${c}`), ...plain.map(n => `name.ilike.${n.replace(/[,()*%]/g,'')}`)].join(',');
+    if(!or) return [];
+    try{ const { data } = await db.from('airports').select('id,name,iata_code,city,country,latitude,longitude').or(or); return data || []; }catch(e){ return []; }
+  },
+  async companies(ids){ if(!ids.length) return []; try{ const { data } = await db.from('companies').select('*').in('id', ids); return data || []; }catch(e){ return []; } },
+  async parties(rmIds){ if(!rmIds.length) return []; try{ const { data } = await db.from('raw_material_parties').select('*').in('raw_material_id', rmIds).order('line_no'); return data || []; }catch(e){ return []; } },
   async suggest(q){
     const { data } = await db.from('shipment_batches').select('batch_lot,shipment_id').ilike('batch_lot', String(q).replace(/[%*]/g,'') + '%').limit(30);
     const seen = new Map(); (data||[]).forEach(r => { if(r.batch_lot && !seen.has(norm(r.batch_lot))) seen.set(norm(r.batch_lot), r.batch_lot); });
@@ -555,10 +582,10 @@ const D = {
     { id:'p3', main_port_name:'Port Klang', country:'Malaysia', latitude:3.0, longitude:101.39 },
     { id:'p4', main_port_name:'Rotterdam', country:'Netherlands', latitude:51.95, longitude:4.14 }],
   shipments:[
-    { id:'s1', shipment_ref:'SH-2026-0101', shipment_date:'2026-07-18', transport_mode:'Sea', status:'Delivered', exporter_name:'GenSan Fishing Coop', importer_name:'Siam Tuna Processing',
+    { id:'s1', shipment_ref:'SH-2026-0101', shipment_date:'2026-07-18', transport_mode:'Sea', status:'Delivered', exporter_name:'GenSan Fishing Coop', exporter_org_id:'c1', processor_org_id:'c1', processor_name:'GenSan Fishing Coop', importer_name:'Siam Tuna Processing', importer_org_id:'c2',
       origin_name:'General Santos', destination_name:'Laem Chabang', origin_port_id:'p1', destination_port_id:'p2', departure_date:'2026-07-19', arrival_date:'2026-07-27', container_no:'MSCU 482917 3' },
     { id:'s2', shipment_ref:'SH-2026-0144', shipment_date:'2026-08-06', transport_mode:'Sea', status:'Delivered', exporter_name:'Siam Tuna Processing', importer_name:'Klang Seafood Hub',
-      processor_name:'Siam Tuna Processing', processing_country:'Thailand',
+      processor_name:'Siam Tuna Processing', processor_org_id:'c2', exporter_org_id:'c2', processing_country:'Thailand',
       origin_name:'Laem Chabang', destination_name:'Port Klang', origin_port_id:'p2', destination_port_id:'p3', departure_date:'2026-08-07', arrival_date:'2026-08-10', container_no:'TCLU 602118 4' },
     { id:'s3', shipment_ref:'EU-2026-0190', shipment_date:'2026-08-14', transport_mode:'Sea', status:'In-Transit', exporter_name:'Klang Seafood Hub', importer_name:'Van der Berg Seafood BV',
       origin_name:'Port Klang', destination_name:'Rotterdam', origin_port_id:'p3', destination_port_id:'p4', departure_date:'2026-08-15', arrival_date:'2026-09-08', container_no:'MAEU 771204 9', previous_shipment_id:null }],
@@ -574,9 +601,25 @@ const D = {
     { id:'i1', shipment_id:'s1', product_name:'Frozen whole round skipjack', species_name:'Skipjack Tuna', product_form:'Frozen whole round', net_weight_kg:18000 },
     { id:'i2', shipment_id:'s2', product_name:'Precooked skipjack loins', species_name:'Skipjack Tuna', product_form:'Precooked loin, frozen', net_weight_kg:8100 },
     { id:'i3', shipment_id:'s3', product_name:'Precooked skipjack loins', species_name:'Skipjack Tuna', product_form:'Precooked loin, frozen', net_weight_kg:8100 }],
+  stays:[
+    { id:'st1', stage:'before_processing', raw_material_id:'rm1', facility_kind:'cold_storage', facility_id:'f1', facility_name:'GenSan Cold Store', date_in:'2026-07-14', date_out:'2026-07-18', quantity_kg:18000, temperature_c:-20, reference:'GCS-RCPT-2207' },
+    { id:'st2', stage:'after_processing', batch_lot:'BMY001', facility_kind:'cold_storage', facility_id:'f2', facility_name:'Chonburi Cold Chain', date_in:'2026-08-02', date_out:'2026-08-06', quantity_kg:8100, packages:540, temperature_c:-18 },
+    { id:'st3', stage:'after_processing', batch_lot:'BMY001', facility_kind:'warehouse', facility_id:'f3', facility_name:'Klang Bonded Warehouse', date_in:'2026-08-10', date_out:'2026-08-14', quantity_kg:8100, packages:540 }],
+  facilities:[
+    { id:'f1', name:'GenSan Cold Store', city:'General Santos', country:'Philippines', latitude:6.13, longitude:125.19 },
+    { id:'f2', name:'Chonburi Cold Chain', city:'Chonburi', country:'Thailand', latitude:13.36, longitude:100.98 },
+    { id:'f3', name:'Klang Bonded Warehouse', city:'Port Klang', country:'Malaysia', latitude:3.04, longitude:101.45 }],
+  companies:[
+    { id:'c1', company_name:'GenSan Fishing Coop', country:'Philippines', coordinates:{ lat:6.1052, lng:125.1801 } },
+    { id:'c2', company_name:'Siam Tuna Processing', country:'Thailand', coordinates:{ lat:13.5475, lng:100.2744 } }],
+  parties:[
+    { raw_material_id:'rm1', role:'Supplier', company_name:'GenSan Fishing Coop', country:'Philippines' },
+    { raw_material_id:'rm1', role:'Applicant', company_name:'GenSan Fishing Coop', country:'Philippines' },
+    { raw_material_id:'rm1', role:'Processor', company_id:'c1', company_name:'GenSan Fishing Coop', country:'Philippines' },
+    { raw_material_id:'rm1', role:'Buyer', company_name:'Siam Tuna Processing', country:'Thailand' }],
   batches:[
-    { id:'b1', shipment_id:'s1', shipment_item_id:'i1', batch_lot:'BT001', packages:900, processing_date:'2026-07-15', raw_material_ref:'RM-000005', raw_material_id:'rm1', ref_type:'rm' },
-    { id:'b2', shipment_id:'s1', shipment_item_id:'i1', batch_lot:'BT002', packages:300, processing_date:'2026-07-16', raw_material_ref:'RM-000005', raw_material_id:'rm1', ref_type:'rm' },
+    { id:'b1', shipment_id:'s1', shipment_item_id:'i1', batch_lot:'BT001', packages:900, processing_date:'2026-07-18', raw_material_ref:'RM-000005', raw_material_id:'rm1', ref_type:'rm' },
+    { id:'b2', shipment_id:'s1', shipment_item_id:'i1', batch_lot:'BT002', packages:300, processing_date:'2026-07-18', raw_material_ref:'RM-000005', raw_material_id:'rm1', ref_type:'rm' },
     { id:'b3', shipment_id:'s2', shipment_item_id:'i2', batch_lot:'BMY001', packages:540, processing_date:'2026-08-02', raw_material_ref:'BT001', raw_material_id:null, ref_type:'lot' },
     { id:'b4', shipment_id:'s3', shipment_item_id:'i3', batch_lot:'BMY001', packages:540, processing_date:'2026-08-02', raw_material_ref:'BT001', raw_material_id:null, ref_type:'lot' }],
 };
@@ -590,6 +633,11 @@ const DEMO_SRC = {
   async vessels(ids){ return D.vessels.filter(v => ids.includes(v.shipment_id)); },
   async items(ids){ return D.items.filter(i => ids.includes(i.id)); },
   async ports(ids, names){ return D.ports.filter(p => ids.includes(p.id) || names.some(n => norm(n) === norm(p.main_port_name))); },
+  async stays(rmIds, lots){ const L = new Set(lots.map(norm)); return D.stays.filter(r => rmIds.includes(r.raw_material_id) || (r.batch_lot && L.has(norm(r.batch_lot)))); },
+  async facilities(kind, ids){ return D.facilities.filter(f => ids.includes(f.id)); },
+  async parties(rmIds){ return D.parties.filter(p => rmIds.includes(p.raw_material_id)); },
+  async airports(names){ return []; },
+  async companies(ids){ return D.companies.filter(c => ids.includes(c.id)); },
   async suggest(q){ const s = new Map(); D.batches.forEach(b => { if(norm(b.batch_lot).startsWith(norm(q))) s.set(b.batch_lot, b.batch_lot); });
     return [...s.values()].map(c => ({ code:c, sub:'Sample lot' })); },
 };
@@ -635,17 +683,37 @@ async function trace(code){
     SRC.legs(sids), SRC.vessels(sids), SRC.items([...new Set([...T.batches.values()].map(b => b.shipment_item_id).filter(Boolean))]),
     SRC.rms([...T.rmIds]), SRC.catches([...T.rmIds])]);
   Object.assign(T, { legs, vessels, items, rms, catches });
+  const lotCodes = [...new Set([...T.batches.values()].map(b => b.batch_lot).filter(Boolean))];
+  const [stays, parties] = await Promise.all([SRC.stays([...T.rmIds], lotCodes), SRC.parties([...T.rmIds])]);
+  T.stays = stays; T.parties = parties;
+  const fk = k => [...new Set(stays.filter(x => x.facility_kind === k && x.facility_id).map(x => x.facility_id))];
+  const [fc, fw] = await Promise.all([SRC.facilities('cold_storage', fk('cold_storage')), SRC.facilities('warehouse', fk('warehouse'))]);
+  T.facilities = [...fc.map(f => ({ ...f, kind:'cold_storage' })), ...fw.map(f => ({ ...f, kind:'warehouse' }))];
   const pIds = new Set(), pNames = new Set();
   ships.forEach(s => { [s.origin_port_id, s.destination_port_id].forEach(x => x && pIds.add(x)); [s.origin_name, s.destination_name].forEach(x => x && pNames.add(x)); });
   legs.forEach(l => { [l.origin_port_id, l.destination_port_id].forEach(x => x && pIds.add(x)); [l.origin_name, l.destination_name].forEach(x => x && pNames.add(x)); });
   catches.forEach(c => { [c.landing_port_id, c.departure_port_id].forEach(x => x && pIds.add(x)); c.landing_port_name && pNames.add(c.landing_port_name); });
   T.ports = await SRC.ports([...pIds], [...pNames]);
+  // names that are not ports may be airports ("Suvarnabhumi Airport (BKK)") on air legs
+  const left = [...pNames].filter(n => !T.ports.some(p => norm(p.main_port_name) === norm(n)));
+  T.airports = left.length ? await SRC.airports(left) : [];
+  // organisations whose own pin places a processing step: processor (or exporter) of each shipment, processor party of each raw material
+  const orgIds = new Set();
+  ships.forEach(s => [s.processor_org_id, s.exporter_org_id].forEach(x => x && orgIds.add(x)));
+  (T.parties || []).forEach(p => p.company_id && /processor/i.test(p.role || '') && orgIds.add(p.company_id));
+  T.companies = await SRC.companies([...orgIds]);
   return T;
 }
 
 /* ───────────────────────── build stages ───────────────────────── */
 function portOf(T, id, name){
   const p = (id && T.ports.find(x => x.id === id)) || (name && T.ports.find(x => norm(x.main_port_name) === norm(name)));
+  if(!p && name){
+    const code = (String(name).match(/\(([A-Z]{3})\)\s*$/) || [])[1] || (/^[A-Z]{3}$/.test(String(name).trim()) ? String(name).trim() : null);
+    const a = (T.airports || []).find(x => (code && x.iata_code === code) || norm(x.name) === norm(String(name).replace(/\s*\([A-Z]{3}\)\s*$/, '')));
+    if(a){ const la = a.latitude != null ? +a.latitude : null, ln = a.longitude != null ? +a.longitude : null;
+      return { name: a.iata_code ? `${a.name} (${a.iata_code})` : a.name, short: a.iata_code || a.name, country:a.country || '', lat:la, lng:ln, airport:true, ok: la != null && ln != null && !isNaN(la) && !isNaN(ln) }; }
+  }
   const lat = p && p.latitude != null ? +p.latitude : null, lng = p && p.longitude != null ? +p.longitude : null;
   return { name: (p && p.main_port_name) || name || '', country: p ? p.country : '', lat, lng, ok: lat != null && lng != null && !isNaN(lat) && !isNaN(lng) };
 }
@@ -654,6 +722,13 @@ const fmt = s => { const d = dOf(s); return d && !isNaN(d) ? d.toLocaleDateStrin
 const fmtY = s => { const d = dOf(s); return d && !isNaN(d) ? d.toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' }) : ''; };
 const kg = v => v == null || v === '' ? '' : Number(v).toLocaleString('en-GB') + ' kg';
 
+/* an organisation's own pin: companies.coordinates {lat,lng} (Organisation module), or latitude/longitude columns */
+function orgAt(T, id){
+  const c = id && (T.companies || []).find(x => x.id === id); if(!c) return null;
+  let co = c.coordinates; if(typeof co === 'string'){ try{ co = JSON.parse(co); }catch(e){ co = null; } }
+  const lat = co && co.lat != null ? +co.lat : (c.latitude != null ? +c.latitude : null), lng = co && co.lng != null ? +co.lng : (c.longitude != null ? +c.longitude : null);
+  return lat != null && lng != null && !isNaN(lat) && !isNaN(lng) ? { lat, lng, name:c.company_name, org:c } : null;
+}
 function build(T){
   const st = [];
   const lotsOf = sid => [...T.batches.values()].filter(b => b.shipment_id === sid);
@@ -686,7 +761,9 @@ function build(T){
       fields:[['Port', L.p.name], ['Country', L.p.country], ['Vessels', L.vessels.filter(Boolean).join(', ')]] }));
     st.push({ id:'rm-' + rm.id, kind:'rm', title: rm.rm_ref || 'Raw material', sub: [rm.name, rm.supplier_name].filter(Boolean).join(' · ') || 'Raw material',
       date: rm.received_date, at:null, rm, listOnly:true,
-      fields:[['Supplier', rm.supplier_name], ['Origin', rm.origin_country], ['Fishery', rm.fishery_name], ['Quantity', kg(rm.quantity_kg)]],
+      fields:(() => { const pt = (T.parties || []).filter(p => p.raw_material_id === rm.id), by = r => pt.filter(p => p.role === r).map(p => p.company_name).filter(Boolean).join(', ');
+        return [['Supplier', by('Supplier') || rm.supplier_name], ['Applicant', by('Applicant')], ['Processor', by('Processor')], ['Buyer', by('Buyer')],
+                ['Origin', rm.origin_country], ['Fishery', rm.fishery_name], ['Quantity', kg(rm.quantity_kg)]]; })(),
       href: DEMO ? null : 'raw-material-detail.html?id=' + encodeURIComponent(rm.id), hrefLbl:'Open raw material' });
   }
   // shipments, oldest first, one stage per leg
@@ -707,13 +784,45 @@ function build(T){
         href: DEMO ? null : 'shipment-detail.html?id=' + encodeURIComponent(s.id), hrefLbl:'Open shipment' });
     });
   }
+  // storage stays: a raw material before processing, or a lot after processing
+  for(const r of (T.stays || [])){
+    const f = (T.facilities || []).find(x => x.id === r.facility_id && x.kind === r.facility_kind);
+    const lat = f && f.latitude != null ? +f.latitude : null, lng = f && f.longitude != null ? +f.longitude : null;
+    const ok = lat != null && lng != null && !isNaN(lat) && !isNaN(lng);
+    const kl = r.facility_kind === 'warehouse' ? 'Warehouse' : 'Cold storage';
+    const n = r.date_in && r.date_out ? Math.round((new Date(r.date_out) - new Date(r.date_in)) / 864e5) : null;
+    const rm = r.raw_material_id && T.rms.find(x => x.id === r.raw_material_id);
+    st.push({ id:'st-' + r.id, kind:'storage', fac:r.facility_kind, title:r.facility_name, stay:r,
+      sub:[kl, r.stage === 'before_processing' ? 'before processing' : 'after processing', f && [f.city, f.country].filter(Boolean).join(', ')].filter(Boolean).join(' · '),
+      date:r.date_in, dateEnd:r.date_out, at: ok ? { lat, lng, name:r.facility_name } : null, listOnly: !ok,
+      lots: r.batch_lot ? [{ batch_lot:r.batch_lot, packages:r.packages }] : null,
+      fields:[['Holds', rm ? rm.rm_ref : (r.batch_lot ? 'Lot ' + r.batch_lot : '')], ['Days', n != null ? String(n) : ''], ['Quantity', kg(r.quantity_kg)],
+              ['Temperature', r.temperature_c != null ? r.temperature_c + ' °C' : ''], ['Receipt', r.reference]],
+      href: DEMO || !r.facility_id ? null : (r.facility_kind === 'warehouse' ? 'warehouse-detail.html' : 'cold-storage-detail.html') + '?id=' + encodeURIComponent(r.facility_id),
+      hrefLbl:'Open ' + kl.toLowerCase() });
+  }
+  // processing steps: raw material -> first lot, at the processor's own pin
+  const seenRp = new Set();
+  for(const b of T.batches.values()){
+    if(!b.raw_material_id || b.ref_type === 'cc') continue;
+    const rm = T.rms.find(r => r.id === b.raw_material_id); if(!rm) continue;
+    const key = rm.id + '|' + norm(b.batch_lot); if(seenRp.has(key)) continue; seenRp.add(key);
+    const sh = T.ships.find(s => s.id === b.shipment_id);
+    const proc = (T.parties || []).find(p => p.raw_material_id === rm.id && /processor/i.test(p.role || '') && p.company_id);
+    const at = (sh && (orgAt(T, sh.processor_org_id) || orgAt(T, sh.exporter_org_id))) || (proc && orgAt(T, proc.company_id));
+    const who = (at && at.name) || (sh && (sh.processor_name || sh.exporter_name)) || (proc && proc.company_name) || '';
+    st.push({ id:'rp-' + b.id, kind:'transform', fromRm:true, fromLot: rm.rm_ref || 'raw material', toLot: b.batch_lot, title:'Processed into ' + b.batch_lot,
+      sub: [who, at && at.org && at.org.country].filter(Boolean).join(' · ') || 'Processing',
+      date: b.processing_date || (sh && sh.shipment_date), at, listOnly: !at,
+      fields:[['From', rm.rm_ref], ['To lot', b.batch_lot], ['Processor', who], ['Processed', fmtY(b.processing_date)]] });
+  }
   // processing steps: lot -> new lot
   for(const lk of T.links){
     const childShip = T.ships.find(s => s.id === lk.batch.shipment_id);
     const parent = [...T.batches.values()].find(b => norm(b.batch_lot) === norm(lk.from));
     const parentShip = parent && T.ships.find(s => s.id === parent.shipment_id);
-    let at = null;
-    if(parentShip){ const p = portOf(T, parentShip.destination_port_id, parentShip.destination_name); if(p.ok) at = { lat:p.lat, lng:p.lng, name:p.name }; }
+    let at = childShip ? orgAt(T, childShip.processor_org_id) || orgAt(T, childShip.exporter_org_id) : null;
+    if(!at && parentShip){ const p = portOf(T, parentShip.destination_port_id, parentShip.destination_name); if(p.ok) at = { lat:p.lat, lng:p.lng, name:p.name }; }
     if(!at && childShip){ const p = portOf(T, childShip.origin_port_id, childShip.origin_name); if(p.ok) at = { lat:p.lat, lng:p.lng, name:p.name }; }
     if(st.some(x => x.kind === 'transform' && norm(x.fromLot) === norm(lk.from) && norm(x.toLot) === norm(lk.to))) continue;
     st.push({ id:'x-' + lk.batch.id, kind:'transform', fromLot:lk.from, toLot:lk.to, title:'Processed into ' + lk.to,
@@ -721,8 +830,9 @@ function build(T){
       date: lk.batch.processing_date || (childShip && childShip.shipment_date), at, listOnly: !at,
       fields:[['From lot', lk.from], ['To lot', lk.to], ['Processor', childShip && (childShip.processor_name || childShip.exporter_name)], ['Processed', fmtY(lk.batch.processing_date)]] });
   }
-  const pri = { catch:0, transship:1, landing:2, rm:3, transform:5, shipment:4 };
-  st.sort((x, y) => String(x.date || '9999').localeCompare(String(y.date || '9999')) || pri[x.kind] - pri[y.kind]);
+  const pri = { catch:0, transship:1, landing:2, rm:3, storage:4, transform:5, shipment:6 };
+  const pr = x => x.kind === 'storage' && x.stay && x.stay.stage === 'after_processing' ? 5.5 : pri[x.kind];
+  st.sort((x, y) => String(x.date || '9999').localeCompare(String(y.date || '9999')) || pr(x) - pr(y));
   return st;
 }
 
@@ -823,9 +933,20 @@ function draw(T){
   STAGES.filter(s => s.kind === 'landing' && s.at).forEach(L_ => (L_.from || []).forEach(fid => {
     const c = STAGES.find(x => x.id === fid); if(c && c.at) add(arc(c.at, L_.at, .12), { color:'#5fd4dc', weight:2.5, className:'route seaflow' });
   }));
-  // landing -> first shipment origin
-  const firstShip = STAGES.find(s => s.kind === 'shipment');
-  STAGES.filter(s => s.kind === 'landing' && s.at).forEach(L_ => { if(firstShip && firstShip.a.ok && Math.hypot(L_.at.lat - firstShip.a.lat, L_.at.lng - firstShip.a.lng) > .3) add(arc(L_.at, firstShip.a, .1), { color:'#9fb4d0', weight:2, dashArray:'4 6', className:'route' }); });
+  // ground moves between stops, in date order: landing -> storage -> processing -> shipment start, shipment end -> storage -> ...
+  const seq = [];
+  STAGES.forEach((s, i) => {
+    if((s.kind === 'landing' || s.kind === 'transform') && s.at) seq.push({ p:s.at, t:s.date || '', i });
+    else if(s.kind === 'storage' && s.at){ seq.push({ p:s.at, t:s.date || '', i }); seq.push({ p:s.at, t:s.dateEnd || s.date || '', i }); }
+    else if(s.kind === 'shipment'){ if(s.a.ok) seq.push({ p:s.a, t:s.date || '', i, ship:s.id, end:0 }); if(s.b.ok) seq.push({ p:s.b, t:s.dateEnd || s.date || '', i, ship:s.id, end:1 }); }
+  });
+  seq.sort((x, y) => String(x.t || '9999').localeCompare(String(y.t || '9999')) || x.i - y.i || (x.end || 0) - (y.end || 0));
+  for(let k = 1; k < seq.length; k++){
+    const a = seq[k - 1], b = seq[k];
+    if(a.ship && a.ship === b.ship) continue;
+    if(Math.hypot(a.p.lat - b.p.lat, a.p.lng - b.p.lng) < .02) continue;
+    add(arc(a.p, b.p, .12), { color: layerKey === 'map' ? '#7a8aa3' : '#c9d6ea', weight:2, dashArray:'4 6', className:'route' });
+  }
   // shipment legs (solid + moving dots)
   STAGES.filter(s => s.kind === 'shipment').forEach(s => {
     if(!(s.a.ok && s.b.ok)) return;
@@ -840,6 +961,7 @@ function draw(T){
     if(s.kind === 'catch' || s.kind === 'transship'){ if(s.at) marker(s.at, s.kind === 'catch' ? 'catch' : 'transship', ++ci, s); }
     else if(s.kind === 'landing' && s.at) marker(s.at, 'landing', null, s);
     else if(s.kind === 'transform' && s.at) marker(s.at, 'transform', null, s);
+    else if(s.kind === 'storage' && s.at) marker(s.at, s.fac === 'warehouse' ? 'warehouse' : 'cold_storage', null, s);
   });
   const ports = new Map();
   STAGES.filter(s => s.kind === 'shipment').forEach(s => [s.a, s.b].forEach((p, j) => { if(p.ok){ const k = p.lat.toFixed(2) + ',' + p.lng.toFixed(2); if(!ports.has(k)) ports.set(k, { p, s, j }); } }));
@@ -849,7 +971,7 @@ function draw(T){
   ports.forEach(({ p, s, j }, k) => {
     const isEnd = END && END.kind === 'shipment' && END.b.ok && k === END.b.lat.toFixed(2) + ',' + END.b.lng.toFixed(2);
     if(isEnd) return;
-    if(STAGES.some(x => (x.kind === 'landing' || x.kind === 'transform') && x.at && Math.abs(x.at.lat - p.lat) < .05 && Math.abs(x.at.lng - p.lng) < .05)) return;
+    if(STAGES.some(x => (x.kind === 'landing' || x.kind === 'transform' || x.kind === 'storage') && x.at && Math.abs(x.at.lat - p.lat) < .05 && Math.abs(x.at.lng - p.lng) < .05)) return;
     marker({ lat:p.lat, lng:p.lng }, 'port', null, { ...s, id:'p-' + k, title:p.name, portOnly:true, port:p });
   });
   if(END && END.kind === 'shipment' && END.b.ok) marker(END.b, 'end', null, { ...END, id:'end', isEnd:true });
@@ -878,7 +1000,7 @@ map.on('move zoom', placePop);
 map.on('click', hidePop);
 function select(s, fly){
   hidePop(); SEL = s;
-  const kindLbl = s.isEnd ? 'Searched lot' : s.portOnly ? 'Port' : { catch:'Catch', transship:'Transshipment', landing:'Landing', rm:'Raw material', transform:'Processing', shipment:'Shipment' }[s.kind];
+  const kindLbl = s.isEnd ? 'Searched lot' : s.portOnly ? 'Port' : s.kind === 'storage' ? (s.fac === 'warehouse' ? 'Warehouse' : 'Cold storage') : { catch:'Catch', transship:'Transshipment', landing:'Landing', rm:'Raw material', transform:'Processing', shipment:'Shipment' }[s.kind];
   const lots = s.lots ? s.lots.map(b => `<span class="lot${norm(b.batch_lot) === norm(CUR.code) ? ' hit' : ''}">${esc(b.batch_lot)}${b.packages ? ' · ' + b.packages : ''}</span>`).join('') : '';
   const f = (s.portOnly ? [['Country', s.port.country]] : s.fields || []).filter(x => x[1]);
   const when = [fmtY(s.date), s.dateEnd && s.dateEnd !== s.date ? fmtY(s.dateEnd) : ''].filter(Boolean).join(' → ');
@@ -894,37 +1016,39 @@ function select(s, fly){
   if(!a) return;
   const m = MARK.get(s.id); m && m.getElement() && m.getElement().firstElementChild.classList.add('sel');
   $('pop').hidden = false; placePop();
-  if(fly){ map.flyTo(a, Math.max(map.getZoom(), s.kind === 'shipment' && !s.isEnd ? 4 : 5), { duration:.9 }); }
+  if(fly){ map.flyTo(a, s.kind === 'shipment' && !s.isEnd ? Math.max(map.getZoom(), 4) : (s.kind === 'catch' || s.kind === 'transship') ? 6 : 11, { duration:1 }); }
   else { const p = map.latLngToContainerPoint(a); if(p.y < 260 || p.x < 170 || p.x > $('mp').clientWidth - 170) map.panTo(a); }
 }
 
 /* ───────────────────────── side panel ───────────────────────── */
 function stageHTML(s){
-  if(s.kind === 'transform') return `<div class="xf" data-id="${esc(s.id)}">${IC.transform.replace('<svg', '<svg width="18" height="18"')}<div>Lot <b>${esc(s.fromLot)}</b> processed into <b>${esc(s.toLot)}</b>${s.sub ? `<div style="opacity:.75;font-size:11.5px">${esc(s.sub)}${s.date ? ' · ' + esc(fmtY(s.date)) : ''}</div>` : ''}</div></div>`;
-  const light = s.kind === 'rm' || s.kind === 'landing';
+  if(s.kind === 'transform') return `<div class="xf" data-id="${esc(s.id)}">${IC.transform.replace('<svg', '<svg width="18" height="18"')}<div>${s.fromRm ? 'Raw material' : 'Lot'} <b>${esc(s.fromLot)}</b> processed into <b>${esc(s.toLot)}</b>${s.sub ? `<div style="opacity:.75;font-size:11.5px">${esc(s.sub)}${s.date ? ' · ' + esc(fmtY(s.date)) : ''}</div>` : ''}</div></div>`;
+  const light = s.kind === 'rm' || s.kind === 'landing' || s.kind === 'storage';
   const [d1, d2] = [fmt(s.date), fmt(s.dateEnd)];
   let route = '';
-  if(s.kind === 'shipment') route = `<div class="tr"><span>${esc(s.a.name || '—')}</span><div class="ln">${s.km ? `<b>${Math.round(s.km).toLocaleString('en-GB')} km</b>` : ''}</div><span>${esc(s.b.name || '—')}</span></div>`;
+  if(s.kind === 'shipment') route = `<div class="tr"><span title="${esc(s.a.name)}">${esc(s.a.short || s.a.name || '—')}</span><div class="ln">${s.km ? `<b>${Math.round(s.km).toLocaleString('en-GB')} km</b>` : ''}</div><span title="${esc(s.b.name)}">${esc(s.b.short || s.b.name || '—')}</span></div>`;
+  else if(s.kind === 'storage'){ const n = s.date && s.dateEnd ? Math.round((new Date(s.dateEnd) - new Date(s.date)) / 864e5) : null;
+    route = `<div class="tr"><span>In ${esc(fmt(s.date) || '—')}</span><div class="ln">${n != null ? `<b>${n} day${n === 1 ? '' : 's'}</b>` : ''}</div><span>${s.dateEnd ? 'Out ' + esc(fmt(s.dateEnd)) : 'still there'}</span></div>`; }
   else if(s.kind === 'catch' || s.kind === 'transship') route = `<div class="tr"><span>${esc(s.at ? s.at.name : 'At sea')}</span><div class="ln"></div><span>${esc(s.fields.find(f => f[0] === 'Quantity')?.[1] || '')}</span></div>`;
-  const icon = s.kind === 'shipment' ? (IC[s.mode] || IC.Sea) : IC[s.kind];
+  const icon = s.kind === 'shipment' ? (IC[s.mode] || IC.Sea) : s.kind === 'storage' ? IC[s.fac] : IC[s.kind];
   const lots = s.lots && s.lots.length ? `<div class="lots">${s.lots.map(b => `<span class="lot${norm(b.batch_lot) === norm(CUR.code) ? ' hit' : ''}">${esc(b.batch_lot)}</span>`).join('')}</div>` : '';
-  const kl = s.kind === 'shipment' ? s.mode + ' shipment' : { catch:'Catch', transship:'Transshipment', landing:'Landing', rm:'Raw material' }[s.kind];
+  const kl = s.kind === 'shipment' ? s.mode + ' shipment' : s.kind === 'storage' ? (s.fac === 'warehouse' ? 'Warehouse' : 'Cold storage') : { catch:'Catch', transship:'Transshipment', landing:'Landing', rm:'Raw material' }[s.kind];
   return `<div class="stage${light ? ' light' : ''}" data-id="${esc(s.id)}">
     <div class="d">${esc(d1 || '—')}${d2 && d2 !== d1 ? `<small>to ${esc(d2)}</small>` : ''}</div>
-    <div class="b"><div class="k">${icon}${esc(kl)}</div><div class="tt">${esc(s.title)}${s.sub && s.kind !== 'shipment' ? ` <span style="opacity:.6;font-weight:300">· ${esc(s.sub.replace(/^(Catch|Landing|Transshipment) · ?/, ''))}</span>` : ''}</div>${route}${lots}</div></div>`;
+    <div class="b"><div class="k">${icon}${esc(kl)}</div><div class="tt">${esc(s.title)}${s.sub && s.kind !== 'shipment' ? ` <span style="opacity:.6;font-weight:300">· ${esc(s.sub.replace(/^(Catch|Landing|Transshipment|Cold storage|Warehouse) · ?/, ''))}</span>` : ''}</div>${route}${lots}</div></div>`;
 }
 function renderSide(T){
   const hit = [...T.batches.values()].filter(b => norm(b.batch_lot) === norm(T.code));
   const item = hit.length ? T.items.find(i => i.id === hit[0].shipment_item_id) : null;
   const catches = STAGES.filter(s => s.kind === 'catch');
   const ships = STAGES.filter(s => s.kind === 'shipment');
-  const countries = new Set([...T.ports.map(p => p.country), ...T.rms.map(r => r.origin_country)].filter(Boolean));
+  const countries = new Set([...T.ports.map(p => p.country), ...(T.airports || []).map(a => a.country), ...(T.companies || []).map(c => c.country), ...(T.facilities || []).map(f => f.country), ...T.rms.map(r => r.origin_country)].filter(Boolean));
   const dates = STAGES.map(s => s.dateEnd || s.date).filter(Boolean).sort();
   const first = STAGES.map(s => s.date).filter(Boolean).sort()[0];
   const days = first && dates.length ? Math.max(0, Math.round((new Date(dates[dates.length - 1]) - new Date(first)) / 864e5)) : null;
   const origin = catches[0] ? (catches[0].at ? catches[0].at.name : catches[0].title) : (ships[0] ? ships[0].a.name : '—');
   const endName = END ? (END.kind === 'shipment' ? END.b.name : (END.at ? END.at.name : END.title)) : '—';
-  const unmapped = STAGES.filter(s => !s.listOnly && ((s.kind === 'shipment' && !(s.a.ok && s.b.ok)) || ((s.kind === 'landing' || s.kind === 'catch') && !s.at)));
+  const unmapped = STAGES.filter(s => (s.kind === 'storage' && !s.at) || !s.listOnly && ((s.kind === 'shipment' && !(s.a.ok && s.b.ok)) || ((s.kind === 'landing' || s.kind === 'catch') && !s.at)));
   $('sBody').innerHTML = `
     <div class="s-head"><div>
       <h2>${esc(item ? item.product_name : (T.rms[0] ? T.rms[0].name || T.rms[0].rm_ref : 'Lot ' + T.code))}${DEMO ? '<span class="demo-tag">SAMPLE</span>' : ''}</h2>
@@ -942,7 +1066,7 @@ function renderSide(T){
       <div class="ends"><span>${esc(origin || '—')}</span><span>${esc(endName || '—')}</span></div></div>
     <div class="sec"><h3>Chain<small>${STAGES.length}</small></h3><button class="btn" type="button" id="fitBtn2">Show all</button></div>
     ${STAGES.map(stageHTML).join('')}
-    ${unmapped.length ? `<div class="note">${IC.port.replace('<svg', '<svg width="14" height="14"')}<span>${unmapped.length} step${unmapped.length > 1 ? 's have' : ' has'} no map position. Add latitude and longitude to the port in Atlas › Ports, or a position or FAO area to the catch.</span></div>` : ''}
+    ${unmapped.length ? `<div class="note">${IC.port.replace('<svg', '<svg width="14" height="14"')}<span>${unmapped.length} step${unmapped.length > 1 ? 's have' : ' has'} no map position. Add latitude and longitude to the port (Atlas › Ports) or the cold storage / warehouse, or a position or FAO area to the catch.</span></div>` : ''}
     <div class="note">${IC.lot.replace('<svg', '<svg width="14" height="14"')}<span>Only what came before lot ${esc(T.code)} is shown. Lots made from it later are left out.</span></div>`;
   $('fitBtn2').onclick = fitAll;
   $('sBody').querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', () => { const s = STAGES.find(x => x.id === el.dataset.id); if(s) select(s.isEnd ? s : (s === END ? { ...END, id:'end', isEnd:true } : s), true); }));

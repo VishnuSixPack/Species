@@ -1193,6 +1193,7 @@ body *{font-weight:400!important}
             <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
             <a href="warehouse-list.html" class="nav-dropdown-item">Warehouse</a>
             <a href="port-list.html" class="nav-dropdown-item">Ports</a>
+            <a href="airport-list.html" class="nav-dropdown-item">Airports</a>
             <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
             <a href="country.html" class="nav-dropdown-item">Country</a>
             <div class="nav-dropdown-item" style="position:relative;">
@@ -2108,6 +2109,13 @@ async function loadRefs(){
   OPT.countries = countries.map(c=>c.country).filter(Boolean);
   REFS.ports = ports;
   OPT.ports = ports.map(p=>{ const l = portLabel(p); REFS.portByLabel.set(l, p.id); PORT_COUNTRY.set(l, p.country||""); REFS.portById.set(p.id, l); return p.alternate_port_name ? {value:l, sub:p.alternate_port_name} : l; });
+  /* Airport module, for air legs. Saved as "Name (IATA)" so the supply chain map can find the airport's pin. */
+  try{
+    const {data:aps, error:apErr} = await SB.from("airports").select("id,name,iata_code,city,country,status").order("name");
+    if(apErr) throw apErr;
+    OPT.airports = (aps||[]).filter(a=>a.status!=="Inactive").map(a=>{ const l = a.iata_code ? `${a.name} (${a.iata_code})` : a.name; PORT_COUNTRY.set(l, a.country||"");
+      return {value:l, sub:[a.city, a.country].filter(Boolean).join(", ")}; });
+  }catch(e){ OPT.airports = []; }
   /* Products module: pick fills species, form and GTIN */
   const pc = {};
   const prows = products.map(p=>({row:p, name:pick(p,["product_name","name","functional_product_name","gs1_product_name","title"]), gtin:pick(p,["gtin","ean_gtin","ean","uid"])})).filter(x=>x.name);
@@ -2693,7 +2701,7 @@ SECTIONS.push(
 { id:"dep", group:"Routing", title:"Departure",
   render(){ const d = "dep", future = S.dep.actual && S.dep.actual > todayISO();
     return `<div class="row two">
-      ${field("Departure port", dropdown(`${d}.port`,"ports","Search ports"), {path:`${d}.port`, hint:"From the Port module"})}
+      ${(()=>{ const air = GRP[S.lg.mode]==="air" && (OPT.airports||[]).length; return field(air?"Departure airport":"Departure port", dropdown(`${d}.port`, air?"airports":"ports", air?"Search airports":"Search ports"), {path:`${d}.port`, hint: air?"From the Airport module":"From the Port module"}); })()}
       ${ctryField("dep")}
     </div><div class="row">
       ${field("Planned date", datePicker(`${d}.planned`,"Select date"), {hint:"Originally planned departure"})}
@@ -2706,7 +2714,7 @@ SECTIONS.push(
   render(){ const a = "arr";
     const before = k => S.arr[k] && S.dep[k] && S.arr[k] < S.dep[k] ? `<p class="after bad">Arrival is before departure (${fmtDate(S.dep[k])}).</p>` : "";
     return `<div class="row two">
-      ${field("Destination port", dropdown(`${a}.port`,"ports","Search ports"), {path:`${a}.port`, hint:"From the Port module"})}
+      ${(()=>{ const air = GRP[S.lg.mode]==="air" && (OPT.airports||[]).length; return field(air?"Destination airport":"Destination port", dropdown(`${a}.port`, air?"airports":"ports", air?"Search airports":"Search ports"), {path:`${a}.port`, hint: air?"From the Airport module":"From the Port module"}); })()}
       ${ctryField("arr")}
     </div><div class="row">
       ${field("Planned date", datePicker(`${a}.planned`,"Select date"), {hint:"Originally planned arrival", after:before("planned")})}

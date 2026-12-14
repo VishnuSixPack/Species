@@ -549,6 +549,7 @@
             <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
             <a href="warehouse-list.html" class="nav-dropdown-item">Warehouse</a>
             <a href="port-list.html" class="nav-dropdown-item">Ports</a>
+            <a href="airport-list.html" class="nav-dropdown-item">Airports</a>
             <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
             <a href="country.html" class="nav-dropdown-item">Country</a>
             <div class="nav-dropdown-item" style="position:relative;">
@@ -658,18 +659,28 @@
     <div class="card-head" style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;">
       <div>
         <div class="card-title">Parties</div>
-        <div class="card-sub">Supplier, buyer, processor — add each party involved in the chain</div>
+        <div class="card-sub">Supplier, applicant, processor and buyer: who this raw material comes from, who processes it and where it goes</div>
       </div>
       <div class="seg" id="unitSeg" title="Weights are stored in kilograms either way"></div>
     </div>
     <div style="display:flex;gap:8px;margin-bottom:18px;" id="partyButtons">
       <button class="btn btn-sm" onclick="addParty('Supplier')">+ Add Supplier</button>
       <button class="btn btn-sm" onclick="addParty('Buyer')">+ Add Buyer</button>
+      <button class="btn btn-sm" onclick="addParty('Applicant')">+ Add Applicant</button>
       <button class="btn btn-sm" onclick="addParty('Processor')">+ Add Processor</button>
     </div>
     <div id="partiesHost"></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:22px 28px;margin-top:18px;" id="supTotals"></div>
     <div id="transformHost"></div>
+  </div>
+
+  <!-- Storage before processing (cold storage / warehouse) -->
+  <div class="card">
+    <div class="card-head"><div>
+      <div class="card-title">Cold storage / Warehouse <span class="opt-tag">Optional</span></div>
+      <div class="card-sub">Where this raw material was kept before it went to processing</div>
+    </div></div>
+    <div id="stayHost"></div>
   </div>
 
   <!-- WILD CAPTURE: catch events -->
@@ -1034,9 +1045,9 @@ function renderParties(){
     return;
   }
   host.innerHTML=PARTIES.map(function(p,i){
-    var roleIcon={Supplier:'S',Buyer:'B',Processor:'P'}[p.role]||'?';
-    var roleColor={Supplier:'var(--primary-soft)',Buyer:'#ede9fe',Processor:'#fce7f3'}[p.role]||'var(--bg)';
-    var roleFg={Supplier:'var(--primary)',Buyer:'#5b21b6',Processor:'#9d174d'}[p.role]||'var(--text)';
+    var roleIcon={Supplier:'S',Buyer:'B',Processor:'P',Applicant:'A'}[p.role]||'?';
+    var roleColor={Supplier:'var(--primary-soft)',Buyer:'#ede9fe',Processor:'#fce7f3',Applicant:'#e6f6ee'}[p.role]||'var(--bg)';
+    var roleFg={Supplier:'var(--primary)',Buyer:'#5b21b6',Processor:'#9d174d',Applicant:'#178a4c'}[p.role]||'var(--text)';
     return '<div style="border:1px solid var(--border);border-radius:14px;padding:20px 24px;margin-bottom:12px;">'+
       '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">'+
         '<div style="display:flex;align-items:center;gap:10px;">'+
@@ -2580,6 +2591,8 @@ async function save(){
   SAVING=true; setSaving(true);
   try{
     const wild=S.source_type==='Wild Capture';
+    const firstSup=PARTIES.find(p=>p.role==='Supplier'&&(p.company_name||'').trim());
+    if(firstSup && !(S.supplier_name||'').trim()){ S.supplier_name=firstSup.company_name.trim(); if(!S.supplier_org_id) S.supplier_org_id=firstSup.company_id||null; }
     const row={
       organisation_id:ORG_ID, rm_ref:S.rm_ref.trim(), name:S.name||null,
       species_id:safeUuid(S.species_id), species_name:S.species_name||null,
@@ -2646,6 +2659,19 @@ async function save(){
       quantity_kg:s.quantity_kg?Number(s.quantity_kg):null,
       certification_status:s.certification_status||null,
     }));
+    /* parties: supplier, applicant, processor, buyer */
+    const ptRows=PARTIES.filter(p=>(p.company_name||'').trim()).map((p,n)=>({raw_material_id:rid, organisation_id:ORG_ID, line_no:n+1,
+      role:p.role, company_id:safeUuid(p.company_id), company_name:p.company_name.trim(), country:p.country||null,
+      supplier_type:p.supplier_type||null, preservation:p.preservation||null, received_date:p.received_date||null}));
+    {
+      const {error:pdErr}=await dbClient.from('raw_material_parties').delete().eq('raw_material_id',rid);
+      if(pdErr && /does not exist|schema cache/i.test(pdErr.message||'')) noteSkipped('raw_material_parties',['whole table']);
+      else if(ptRows.length){
+        const {error}=await dbClient.from('raw_material_parties').insert(ptRows);
+        if(error) throw error;
+      }
+    }
+
     if(spRows.length){
       const {error}=await dbClient.from('raw_material_species').insert(spRows);
       if(error){
@@ -2796,6 +2822,12 @@ async function loadExisting(){
       TRANSFORMS=[{line_no:1,species_line_no:1,species_name:r.species_name,
         transformation_type:r.transformation_type,vessel_name:r.transformation_vessel,
         quantity_out_kg:r.net_quantity_kg}];
+    try{
+      const {data:pt,error:ptErr}=await dbClient.from('raw_material_parties').select('*')
+        .eq('raw_material_id',EDIT_ID).order('line_no');
+      if(!ptErr) PARTIES=(pt||[]).map(x=>({role:x.role, company_name:x.company_name||'', company_id:x.company_id, country:x.country||'',
+        supplier_type:x.supplier_type||'', preservation:x.preservation||'', received_date:x.received_date||'', notes:''}));
+    }catch(e){ /* storage/parties update not run yet */ }
     FLOW = r.flow_json || null;
     if(r.notes_html) $('rtBox').innerHTML=cleanHTML(r.notes_html);
     $('pageTitle').textContent='Edit raw material';
@@ -2819,6 +2851,15 @@ async function loadExisting(){
 })();
 </script>
 
+<script src="storage-stays.js"></script>
+<script>
+(function(){
+  const host=document.getElementById('stayHost'); if(!host) return;
+  const id=new URLSearchParams(location.search).get('id');
+  if(!id || typeof dbClient==='undefined' || !dbClient){ host.innerHTML='<div class="ss-empty" style="display:flex;padding:14px;border:1px dashed var(--line,#e6e8ec);border-radius:14px;color:var(--muted);font-size:12.5px">Save the raw material first, then add where it was stored.</div>'; return; }
+  StorageStays.mount(host,{db:dbClient, subject:{raw_material_id:id}, stage:'before_processing'});
+})();
+</script>
 <script src="module-loader.js"></script>
 <script>
 if (typeof window.launchModule !== 'function') { window.launchModule = function(url){ window.location.href = url; }; }
