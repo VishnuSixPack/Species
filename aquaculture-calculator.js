@@ -33,7 +33,9 @@ const Calc = (() => {
   });
 
   const defaultState = () => ({
-    feedType: 'bait',
+    feedType: 'bait', farmType: 'bait',
+    // Selection = which options are counted in the stage total. The type / mode above only decides which fields are on screen.
+    sel: { feed: { bait: true, pellet: false }, farming: { bait: true, pellet: false }, dispatch: { sea: true, air: false } },
     fcr: { bait: 15, pellet: 5 },
     juvenile: { mode: 'ranching', weight: { v: 900, u: 'mt' }, fuelL: 368 },
     towing: {
@@ -77,7 +79,18 @@ const Calc = (() => {
     const gainKg = harvestKg - yieldKg;
     const feedMT = { bait: gainKg * S.fcr.bait / 1000, pellet: gainKg * S.fcr.pellet / 1000 };
     Object.assign(out, { towWeightKg: wKg, yieldKg, harvestKg, gainKg, feedMT });
-    const t = S.feedType;
+    const tf = S.feedType, tm = S.farmType || S.feedType;
+    // Add up the selected options of a stage: Total = sum of totals, Emission per 1KG = sum of per-1KG values.
+    const combine = (byKey, sel, view, names) => {
+      const keys = Object.keys(byKey).filter((k) => sel && sel[k]);
+      const use = keys.length ? keys : [view], multi = use.length > 1;
+      const v = byKey[view] || byKey[use[0]];
+      return Object.assign({}, v, {
+        total: use.reduce((a, k) => a + byKey[k].total, 0), perKg: use.reduce((a, k) => a + byKey[k].perKg, 0),
+        parts: use.flatMap((k) => byKey[k].parts.map((x) => ({ label: multi && x.label.toLowerCase().indexOf(names[k].toLowerCase()) !== 0 ? names[k] + ' · ' + x.label : x.label, value: x.value }))),
+        byKey, use, multi, names
+      });
+    };
 
     // 1 Juvenile sourcing
     {
@@ -106,6 +119,7 @@ const Calc = (() => {
 
     // 3 Feed sourcing: TTL CO2e = feed production line + feed MT x fuel (L per MT) x PS emission factor x PS fuel conversion
     {
+      const feedFor = (t) => {
       const F = S.feed[t], fcr = S.fcr[t], fMT = feedMT[t], fKg = fMT * 1000;
       let refrig;
       if (t === 'pellet') {
@@ -123,26 +137,30 @@ const Calc = (() => {
       const elec = fMT * cfElec * 1000;
       // Excel: Bait total = Refrigeration + Fuel (electricity is shown but not added). Pellet total includes electricity.
       const total = refrig + fuel + transport + (t === 'pellet' ? elec : 0);
-      out.stages.feed = {
+      return {
         total, basis: fKg, perKg: fKg ? total / fKg : 0,
         refrig, elec, fuel, transport,
         parts: [{ label: 'Refrigeration energy', value: refrig }, { label: 'Fuel', value: fuel }, { label: 'Electricity', value: elec }, { label: 'Transport', value: transport }]
       };
+      };
+      out.stages.feed = combine({ bait: feedFor('bait'), pellet: feedFor('pellet') }, S.sel.feed, tf, { bait: 'Bait fish', pellet: 'Pellet' });
     }
 
     // 4 Farming
     {
+      const farmFor = (t) => {
       const A = S.farming[t], P = SD.farming;
       const elec = P.kwhPerKg * P.efElec * gainKg;
       const misc = P.fuelLPerKg * P.efDiesel * gainKg;
-      // Bait and Pellet: the Excel total hardcodes 3.2 (not the 3.206 in Source Data). TEMPORARY, pending confirmation.
-      const fuelCO2PerT = 3200;
-      const transport = feedMT[t] * num(A.fuelTPerMT) * fuelCO2PerT;
+      // Feed transport fuel uses the factor from Source Data (3.206 t CO2e per t of fuel = 3206 kg CO2e/t), for both Bait and Pellet.
+      const transport = feedMT[t] * num(A.fuelTPerMT) * P.co2PerTFuel;
       const total = elec + misc + transport;
-      out.stages.farming = {
+      return {
         total, basis: gainKg, perKg: gainKg ? total / gainKg : 0, elec, misc, transport,
         parts: [{ label: 'Electricity', value: elec }, { label: 'Misc fuel', value: misc }, { label: 'Feed transport fuel', value: transport }]
       };
+      };
+      out.stages.farming = combine({ bait: farmFor('bait'), pellet: farmFor('pellet') }, S.sel.farming, tm, { bait: 'Bait fish', pellet: 'Pellet' });
     }
 
     // 5 Harvest
@@ -233,18 +251,21 @@ const Calc = (() => {
       // TTL = Weight x Distance x Reefer container factor + Weight (Ref) x Distance x Dry container factor
       const sea = wReef * num(D.distKm) * P.reef + wDry * num(D.distKm) * P.dry;
       const air = num(D.aircraftMT) * num(D.airKm) * P.air;
-      const total = D.mode === 'air' ? air : sea;
-      out.stages.dispatch = {
-        // Sea per kg = (Yield weight / 1000 x Distance x (Reefer factor + Refrigerated container factor)) / Yield weight. Air keeps Total / Yield weight.
-        total, basis: yKg, perKg: yKg ? (D.mode === 'air' ? total / yKg : (yKg / 1000 * num(D.distKm) * (P.reef + P.dry)) / yKg) : 0, sea, air, wReef, wDry, weightKg: yKg,
-        parts: [{ label: D.mode === 'air' ? 'Air freight' : 'Sea freight', value: total }]
+      // Per kg = (Yield weight from Transformation / 1000 x Distance x factor) / Yield weight.
+      // Sea factor = Reefer + Refrigerated container factor; Air factor = Aircraft factor with the Air distance.
+      const perKgOf = (f) => (yKg ? (yKg / 1000 * f) / yKg : 0);
+      const byMode = {
+        sea: { total: sea, basis: yKg, perKg: perKgOf(num(D.distKm) * (P.reef + P.dry)), parts: [{ label: 'Sea freight', value: sea }] },
+        air: { total: air, basis: yKg, perKg: perKgOf(num(D.airKm) * P.air), parts: [{ label: 'Air freight', value: air }] }
       };
+      out.stages.dispatch = Object.assign(combine(byMode, S.sel.dispatch, D.mode, { sea: 'Sea', air: 'Air' }), { sea, air, wReef, wDry, weightKg: yKg });
     }
 
     const order = ['juvenile', 'towing', 'feed', 'farming', 'harvest', 'landing', 'agg', 'trans', 'storage', 'dispatch'];
     out.order = order;
     out.sum = order.reduce((a, k) => a + out.stages[k].total, 0);
-    out.headline = harvestKg ? out.sum / harvestKg : 0;
+    // Total carbon footprint = addition of Emission per 1KG of every stage (all CTEs).
+    out.headline = order.reduce((a, k) => a + out.stages[k].perKg, 0);
     order.forEach((k) => { out.stages[k].perHarvestKg = harvestKg ? out.stages[k].total / harvestKg : 0; });
     return out;
   }
@@ -291,7 +312,7 @@ const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" fill="none" 
 
 /* path helpers (S tree). {ft} = active feed type, {ev:x} = active event index of stage x */
 function resolve(p) {
-  return p.replace('{ft}', S.feedType).replace(/\{ev:(\w+)\}/g, (_, k) => UI.ev[k]);
+  return p.replace('{ft}', UI.stage === 'farming' ? S.farmType : S.feedType).replace(/\{ev:(\w+)\}/g, (_, k) => UI.ev[k]);
 }
 function getP(p) { return resolve(p).split('.').reduce((o, k) => (o == null ? o : o[k]), S); }
 function setP(p, v) {
@@ -473,7 +494,7 @@ function bindEvents(root) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.rm) { const key = b.closest('[data-chips]').dataset.chips; M[key] = M[key].filter((c) => c !== b.dataset.rm); renderStage(); }
     else if (b.dataset.reset) { setP(b.dataset.reset, null); renderStage(); refresh(); }
-    else if (b.dataset.mode) { const [st, val] = b.dataset.mode.split(':'); if (st === 'feedType') S.feedType = val; else S[st].mode = val; renderStage(); refresh(); }
+    else if (b.dataset.mode) { const [st, val] = b.dataset.mode.split(':'); const tick = e.target.closest('.ck') || (e.detail === 0 && S.sel[MODE_SEL[st]] && viewOf(st) === val); pickMode(st, val, !!tick); renderStage(); refresh(); }
     else if (b.dataset.ev) { const [st, i] = b.dataset.ev.split(':'); UI.ev[st] = +i; renderStage(); }
     else if (b.dataset.addev) { addEvent(b.dataset.addev); }
     else if (b.dataset.delev) { delEvent(b.dataset.delev); }
@@ -500,6 +521,18 @@ const SPECIES = 'Thunnus thynnus';
 const INFO_ONLY = 'Informational only. It does not change the result.';
 const FCR_TIP = 'The Feed Conversion Ratio (FCR) measures the weight of the feed required to produce a specific amount of fish biomass. The unit is KG of feed per KG of fish. Shared by Feed sourcing and Farming.';
 const FEED_MODES = [['bait', 'Bait Fish'], ['pellet', 'Pellet']];
+/* Pills: the label shows that option's fields (view); the tick adds / removes it from the stage total (selection). */
+const MODE_SEL = { feedType: 'feed', farmType: 'farming', dispatch: 'dispatch' };
+const viewOf = (k) => (k === 'feedType' ? S.feedType : k === 'farmType' ? S.farmType : k ? S[k].mode : null);
+const setView = (k, v) => { if (k === 'feedType') S.feedType = v; else if (k === 'farmType') S.farmType = v; else S[k].mode = v; };
+function pickMode(k, v, incl) {
+  const g = S.sel[MODE_SEL[k]]; if (!g) { setView(k, v); return; }
+  if (incl) {                                   // tick: include / exclude (at least one stays selected)
+    if (g[v] && Object.values(g).filter(Boolean).length < 2) return;
+    g[v] = !g[v];
+    if (g[v]) setView(k, v); else if (viewOf(k) === v) setView(k, Object.keys(g).find((x) => g[x]));
+  } else { g[v] = true; setView(k, v); }        // label: show this option (and count it)
+}
 
 const STAGES = [];
 const SCOPE_OPTS = ['Scope I', 'Scope II', 'Scope III', 'Mixed'];
@@ -679,7 +712,7 @@ STAGES.push({
 STAGES.push({
   id: 'farming', tab: 'Farming', title: 'Farming',
   desc: 'Comprises the total footprint of all active daily operations on the farm: electricity for monitoring and handling, generator fuel, and fuel used to bring in feed.',
-  modeKey: 'feedType', modes: FEED_MODES,
+  modeKey: 'farmType', modes: FEED_MODES,
   cols: () => [[{
     title: 'General', fields: [
       T('org', 'Organization', { def: 'Farm' }),
@@ -961,7 +994,7 @@ STAGES.push({
 /* computed outputs */
 out('tow.yield', () => fmt(R.yieldKg / 1000, 2));
 out('farm.gain', () => fmt(R.gainKg));
-out('farm.feedMT', () => fmt(R.feedMT[S.feedType]));
+out('farm.feedMT', () => fmt(R.feedMT[S.farmType]));
 out('farm.elec', () => fmt(R.stages.farming.elec));
 out('farm.misc', () => fmt(R.stages.farming.misc));
 out('feed.typeName', () => (S.feedType === 'bait' ? 'Bait Fish' : 'Pellet'));
@@ -1095,17 +1128,18 @@ function updateRail() {
 }
 function updateBadge() { const el = $('#badge'); if (el) el.textContent = fmt(R.headline); }
 
-function segHTML(items, cur, attr) {
-  return `<div class="seg" role="group" data-key="${attr}"><i class="thumb" aria-hidden="true"></i>${items.map(([v, l, off]) => `<button type="button" class="${v === cur ? 'on' : ''}" aria-pressed="${v === cur}" data-mode="${attr}:${v}" ${off ? 'disabled title="Not available"' : ''}>${esc(l)}</button>`).join('')}</div>`;
+function segHTML(items, cur, attr, sel) {
+  const tick = (v) => (sel ? `<span class="ck ${sel[v] ? 'inc' : ''}" role="checkbox" aria-checked="${!!sel[v]}" title="${sel[v] ? 'Counted in the total. Click to remove.' : 'Click to add to the total.'}"></span>` : '');
+  return `<div class="seg ${sel ? 'multi' : ''}" role="group" data-key="${attr}"><i class="thumb" aria-hidden="true"></i>${items.map(([v, l, off]) => `<button type="button" class="${v === cur ? 'on' : ''} ${sel && !sel[v] ? 'out' : ''}" aria-pressed="${v === cur}" data-mode="${attr}:${v}" ${off ? 'disabled title="Not available"' : ''}>${tick(v)}${esc(l)}</button>`).join('')}</div>`;
 }
 
 function renderStage() {
   UI.view = 'stage';
   const prevThumbs = captureThumbs();
   const st = stageOf(UI.stage), host = $('#stage');
-  const cur = st.modeKey === 'feedType' ? S.feedType : st.modeKey ? S[st.modeKey].mode : null;
+  const cur = viewOf(st.modeKey);
   let sub = '';
-  if (st.modes) sub = segHTML(st.modes, cur, st.modeKey);
+  if (st.modes) sub = segHTML(st.modes, cur, st.modeKey, S.sel[MODE_SEL[st.modeKey]]);
   if (st.events) {
     const label = st.id === 'trans' ? 'Processing Event' : 'Storage Event';
     sub = `<div class="evtabs">${S[st.events].map((_, i) => `<button type="button" class="${i === UI.ev[st.id] ? 'on' : ''}" data-ev="${st.id}:${i}">${label} ${roman(i)}</button>`).join('')}<button type="button" class="evadd" data-addev="${st.id}" aria-label="Add event">${ic('plus')}</button>${S[st.events].length > 1 ? `<button type="button" class="evdel" data-delev="${st.id}">Remove this event</button>` : ''}</div>`;
@@ -1115,9 +1149,9 @@ function renderStage() {
     <div class="stage-head"><div><h2>${esc(st.title)}</h2><p class="desc">${esc(st.desc)}</p></div>${sub}</div>
     <div class="barwrap">
 <section class="bar" aria-label="Stage result">
-      <div class="bk"><span class="bl">Total emission</span><div class="bv"><b data-bar="total">0</b><i>kg CO₂e</i></div></div>
+      <div class="bk"><span class="bl">Total emission</span><div class="bv"><b data-bar="total">0</b><i>kg CO₂e</i></div><span class="bsplit" data-bar="split-total" hidden></span></div>
       <div class="bmid"><div class="stack" data-bar="stack" role="img" aria-label="Breakdown of this stage"></div><div class="legend" data-bar="legend"></div></div>
-      <div class="bk r"><span class="bl">Emission per 1KG <em data-bar="basis"></em></span><div class="bv"><b data-bar="perkg">0</b><i>kg CO₂e</i></div></div>
+      <div class="bk r"><span class="bl">Emission per 1KG <em data-bar="basis"></em></span><div class="bv"><b data-bar="perkg">0</b><i>kg CO₂e</i></div><span class="bsplit" data-bar="split-perkg" hidden></span></div>
     </section>
     </div>
     <div class="cols c${cols.length}">${cols.map((c) => `<div class="col">${c.map((sec) => sectionHTML(st.id, sec)).join('')}</div>`).join('')}</div>
@@ -1132,6 +1166,10 @@ function updateBars() {
   $('[data-bar="total"]').textContent = fmt(st.total);
   $('[data-bar="perkg"]').textContent = fmt(st.perKg, st.perKg > 0 && st.perKg < 0.1 ? 4 : 2);
   $('[data-bar="basis"]').textContent = 'per kg of ' + BASIS[UI.stage];
+  // More than one option selected (Bait + Pellet, Sea + Air): show each option's share of the added figures.
+  const pk = (v) => fmt(v, v > 0 && v < 0.1 ? 4 : 2);
+  const split = (id, f) => { const el = $(`[data-bar="${id}"]`); if (!el) return; el.hidden = !st.multi; el.textContent = st.multi ? st.use.map((k) => `${st.names[k]} ${f(st.byKey[k])}`).join(' + ') : ''; };
+  split('split-total', (x) => fmt(x.total)); split('split-perkg', (x) => pk(x.perKg));
   const parts = st.parts.filter((p) => p.value > 0), sum = parts.reduce((a, p) => a + p.value, 0) || 1;
   $('[data-bar="stack"]').innerHTML = parts.map((p, i) => `<i style="width:${(p.value / sum * 100).toFixed(2)}%;background:var(${PAL[i]})" title="${esc(p.label)}"></i>`).join('');
   $('[data-bar="legend"]').innerHTML = parts.map((p, i) => `<span><u style="background:var(${PAL[i]})"></u>${esc(p.label)} <b>${(p.value / sum * 100).toFixed(0)}%</b></span>`).join('');
@@ -1139,21 +1177,22 @@ function updateBars() {
 
 function renderReport() {
   UI.view = 'report';
-  const host = $('#stage'), sum = R.sum || 1;
+  const host = $('#stage'), sum = R.headline || 1;
+  const pk = (v) => fmt(v, v > 0 && v < 0.1 ? 4 : 3);
   const rows = R.order.map((k, i) => ({ k, i, s: R.stages[k], name: stageOf(k).tab }));
   host.innerHTML = `
     <div class="rep">
       <div class="rep-top">
-        <div><span class="eyebrow">Basis: one kg of harvested fish</span><h2>Carbon footprint</h2>
+        <div><span class="eyebrow">Sum of Emission per 1 kg of all CTEs</span><h2>Carbon footprint</h2>
           <div class="rep-big"><b>${fmt(R.headline)}</b><i>kg CO₂e per kg</i></div>
-          <p class="desc">Sum of all ten stages (${fmt(R.sum / 1000, 1)} t CO₂e) divided by ${fmt(R.harvestKg)} kg harvested.</p></div>
+          <p class="desc">Addition of Emission per 1 kg of every stage across all CTEs. Stage totals add up to ${fmt(R.sum / 1000, 1)} t CO₂e.</p></div>
         <dl class="chain"><div><dt>Towing yield</dt><dd>${fmt(R.yieldKg)} kg</dd></div><div><dt>Harvest quantity</dt><dd>${fmt(R.harvestKg)} kg</dd></div>
-          <div><dt>Net biomass gain</dt><dd>${fmt(R.gainKg)} kg</dd></div><div><dt>Feed (${S.feedType === 'bait' ? 'bait fish' : 'pellet'})</dt><dd>${fmt(R.feedMT[S.feedType])} MT</dd></div></dl>
+          <div><dt>Net biomass gain</dt><dd>${fmt(R.gainKg)} kg</dd></div><div><dt>Feed (${FEED_MODES.filter(([k]) => S.sel.feed[k]).map(([, l]) => l.toLowerCase()).join(' + ')})</dt><dd>${FEED_MODES.filter(([k]) => S.sel.feed[k]).map(([k]) => fmt(R.feedMT[k])).join(' + ')} MT</dd></div></dl>
       </div>
-      <div class="stack big" role="img" aria-label="Share of each stage">${rows.map((r) => `<i style="width:${(r.s.total / sum * 100).toFixed(2)}%;background:var(${PAL[r.i]})" title="${esc(r.name)}"></i>`).join('')}</div>
-      <div class="tablewrap"><table class="tbl"><thead><tr><th>Stage</th><th class="n">Total kg CO₂e</th><th class="n">Per kg harvested</th><th>Share</th></tr></thead><tbody>
-      ${rows.map((r) => `<tr><td><button type="button" class="lnk" data-go="${r.k}"><u style="background:var(${PAL[r.i]})"></u>${esc(r.name)}</button></td><td class="n">${fmt(r.s.total)}</td><td class="n">${fmt(r.s.perHarvestKg, 3)}</td><td><span class="mini"><i style="width:${(r.s.total / sum * 100).toFixed(1)}%;background:var(${PAL[r.i]})"></i></span><em>${(r.s.total / sum * 100).toFixed(1)}%</em></td></tr>`).join('')}
-      </tbody><tfoot><tr><td>All stages</td><td class="n">${fmt(R.sum)}</td><td class="n">${fmt(R.headline, 3)}</td><td></td></tr></tfoot></table></div>
+      <div class="stack big" role="img" aria-label="Share of each stage">${rows.map((r) => `<i style="width:${(r.s.perKg / sum * 100).toFixed(2)}%;background:var(${PAL[r.i]})" title="${esc(r.name)}"></i>`).join('')}</div>
+      <div class="tablewrap"><table class="tbl"><thead><tr><th>Stage</th><th class="n">Total kg CO₂e</th><th class="n">Emission per 1 kg</th><th>Share</th></tr></thead><tbody>
+      ${rows.map((r) => `<tr><td><button type="button" class="lnk" data-go="${r.k}"><u style="background:var(${PAL[r.i]})"></u>${esc(r.name)}</button></td><td class="n">${fmt(r.s.total)}</td><td class="n">${pk(r.s.perKg)}</td><td><span class="mini"><i style="width:${(r.s.perKg / sum * 100).toFixed(1)}%;background:var(${PAL[r.i]})"></i></span><em>${(r.s.perKg / sum * 100).toFixed(1)}%</em></td></tr>`).join('')}
+      </tbody><tfoot><tr><td>All stages</td><td class="n">${fmt(R.sum)}</td><td class="n">${pk(R.headline)}</td><td></td></tr></tfoot></table></div>
     </div>`;
   renderRail();
 }
@@ -1169,7 +1208,7 @@ function init() {
         <span class="bi">${ic('leaf')}</span>
         <div class="bg"><span class="bl">Total carbon footprint</span><div class="bv"><b id="badge">0</b><i>kgCO₂e</i></div></div>
         <span class="bdiv"></span>
-        <div class="bg"><span class="bl">Basis</span><span class="bb">Emission per kg of harvested fish</span></div>
+        <div class="bg"><span class="bl">Basis</span><span class="bb">Sum of Emission per 1KG of all CTEs</span></div>
       </div>
       <div class="acts">
         <button type="button" class="themetoggle" id="theme" role="switch" aria-checked="false" aria-label="Dark mode"><span class="tt-sky"><i class="tt-stars"></i><i class="tt-cloud"></i></span><span class="tt-thumb"><svg class="tt-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="tt-moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z"/></svg></span></button>
@@ -1548,7 +1587,7 @@ function commonNote(label) {
 }
 
 function notesFor(st) {
-  const mode = st.modeKey === 'feedType' ? S.feedType : st.modeKey ? S[st.modeKey].mode : '';
+  const mode = viewOf(st.modeKey) || '';
   const book = NOTES[st.id] || {};
   const secs = [...st.cols().flat(), ...(st.more ? st.more() : [])];
   if (st.modes && MODE_LABEL[st.id]) secs.unshift({ title: 'Mode', fields: [{ label: MODE_LABEL[st.id] }] });
