@@ -922,6 +922,14 @@ function build(T){
     if(first && (!x.date || x.date > first)) x.date = first;
   });
   st.sort((x, y) => String(x.date || '9999').localeCompare(String(y.date || '9999')) || pr(x) - pr(y));
+  /* the raw material always follows the catch (fishing, transshipment, landing) and comes before any storage,
+     processing or shipment, whatever date it carries (received or created dates are often later) */
+  const rmSt = st.filter(x => x.kind === 'rm');
+  if(rmSt.length){
+    for(const x of rmSt) st.splice(st.indexOf(x), 1);
+    let at = 0; st.forEach((x, i) => { if(['catch','transship','landing'].includes(x.kind)) at = i + 1; });
+    st.splice(at, 0, ...rmSt);
+  }
   /* and whatever the dates say, a processing step never comes after a shipment that carries the lot it makes
      (likewise a raw-material storage stay never after the processing of that raw material) */
   for(let guard = 0; guard < 50; guard++){
