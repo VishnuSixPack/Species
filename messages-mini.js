@@ -4,7 +4,7 @@
 (function(){
   if(window.__smtMini) return; window.__smtMini = true;
   if(!window.supabase) return;
-  const FULL = /messages\.html$/i.test(location.pathname);
+  const FULL = window.SMT_MESSAGES_PAGE === true || !!document.querySelector('.msg-app') || /\/messages?(\.html)?$/i.test(location.pathname);
 
   /* unread badge on the top nav */
   window.SmtMsgBadge = function(n){
@@ -78,42 +78,44 @@
     document.body.append(pane, fab);
 
     /* sit next to the voice assistant (or any other button docked bottom-right) and wear its look */
-    const DEF = { w:54, h:54 };
-    function twin(host){
-      /* the assistant's visible button: the host itself or its largest round-ish child */
-      let best = host, area = 0;
-      [host, ...host.querySelectorAll('*')].forEach(el => {
-        const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-        if(r.width < 28 || r.height < 28 || r.width > 160 || r.height > 160 || cs.visibility === 'hidden' || cs.display === 'none') return;
-        const painted = (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)') || cs.backgroundImage !== 'none';
-        if(painted && r.width * r.height > area){ area = r.width * r.height; best = el; }
-      });
-      return best;
+    const visible = el => { for(let n = el; n && n !== document.body; n = n.parentElement){ const cs = getComputedStyle(n); if(cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) return false; } return true; };
+    const painted = cs => (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)') || cs.backgroundImage !== 'none' || (cs.boxShadow && cs.boxShadow !== 'none') || parseFloat(cs.borderTopWidth) > 0;
+    const fixedUp = el => { for(let n = el; n && n !== document.body; n = n.parentElement){ if(getComputedStyle(n).position === 'fixed') return n; } return null; };
+    /* the button really showing in the bottom-right corner (not hidden panels of the same widget) */
+    function cornerButton(){
+      const W = window.innerWidth, H = window.innerHeight;
+      for(const [x, y] of [[W - 50, H - 50], [W - 40, H - 40], [W - 60, H - 60], [W - 34, H - 34]]){
+        for(const el of document.elementsFromPoint(x, y)){
+          if(el === fab || fab.contains(el) || pane.contains(el) || el === document.body || el === document.documentElement) continue;
+          if(!fixedUp(el)) break;                                   /* page content: nothing docked here */
+          let n = el;
+          while(n && n !== document.body){
+            const r = n.getBoundingClientRect(), cs = getComputedStyle(n);
+            if(r.width >= 28 && r.height >= 28 && r.width <= 120 && r.height <= 120 && painted(cs) && visible(n)
+               && r.left > W * .6 && r.top > H * .6) return n;
+            if(r.width > 160 || r.height > 160) break;
+            n = n.parentElement;
+          }
+        }
+      }
+      return null;
     }
     function dress(src){
       const cs = getComputedStyle(src), r = src.getBoundingClientRect();
       const w = Math.round(r.width), h = Math.round(r.height);
-      Object.assign(fab.style, { width:w + 'px', height:h + 'px', borderRadius:cs.borderRadius, background:cs.background || cs.backgroundColor,
-        backgroundImage:cs.backgroundImage, backgroundColor:cs.backgroundColor, color:cs.color, border:cs.border, boxShadow:cs.boxShadow,
-        backdropFilter:cs.backdropFilter, webkitBackdropFilter:cs.webkitBackdropFilter });
+      Object.assign(fab.style, { width:w + 'px', height:h + 'px', borderRadius:cs.borderRadius, backgroundColor:cs.backgroundColor, backgroundImage:cs.backgroundImage,
+        color:cs.color, border:cs.border, boxShadow:cs.boxShadow, backdropFilter:cs.backdropFilter, webkitBackdropFilter:cs.webkitBackdropFilter });
       const ic = fab.querySelector('svg'); if(ic){ ic.style.width = ic.style.height = Math.round(Math.min(w, h) * .42) + 'px'; }
       fab.classList.add('twin');
       return r;
     }
     function dock(){
       fab.style.right = '24px'; fab.style.bottom = '24px';
-      const hits = document.elementsFromPoint(window.innerWidth - 50, window.innerHeight - 50);
-      for(const el of hits){
-        if(el === fab || fab.contains(el) || pane.contains(el) || el === document.body || el === document.documentElement) continue;
-        let n = el; while(n && n !== document.body && getComputedStyle(n).position !== 'fixed') n = n.parentElement;
-        if(n && n !== document.body && n !== fab){
-          const box = n.getBoundingClientRect(); if(box.width >= 200 || box.height >= 200) continue;
-          const r = dress(twin(n));
-          const gap = 12, size = fab.getBoundingClientRect();
-          fab.style.right = (window.innerWidth - r.left + gap) + 'px';
-          fab.style.bottom = Math.max(8, Math.round(window.innerHeight - r.bottom + (r.height - size.height) / 2)) + 'px';
-          break;
-        }
+      const btn = cornerButton();
+      if(btn){
+        const r = dress(btn), size = fab.getBoundingClientRect();
+        fab.style.right = (window.innerWidth - r.left + 12) + 'px';
+        fab.style.bottom = Math.max(8, Math.round(window.innerHeight - r.bottom + (r.height - size.height) / 2)) + 'px';
       }
       const fr = fab.getBoundingClientRect();
       pane.style.right = window.innerWidth > 520 ? fab.style.right : '';
