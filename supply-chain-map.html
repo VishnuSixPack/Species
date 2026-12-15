@@ -327,6 +327,7 @@
   .tl-kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;margin-top:8px;font-size:12.5px;font-weight:300}
   .tl-kv span{font-family:var(--mono);font-size:10.5px;color:var(--faint);padding-top:2px;white-space:nowrap}
   .tl-kv div{min-width:0;overflow-wrap:anywhere}
+  .tl-kv a.mo{color:var(--accent)} .tl-kv a.mo:hover{text-decoration:underline}
   .tl-kv em{font-style:normal;font-family:var(--mono);font-size:10.5px;color:var(--muted);background:var(--page);border-radius:999px;padding:0 7px;margin-left:4px}
   .tl-ves{padding:8px 0 2px;border-top:1px dashed var(--line);margin-top:8px}
   .tl-ves:hover .tl-vn{color:var(--accent)}
@@ -380,6 +381,7 @@
             <a href="product-list.html" class="nav-dropdown-item">Product</a>
             <a href="evidence-list.html" class="nav-dropdown-item">Evidence</a>
             <a href="raw-material-list.html" class="nav-dropdown-item">Raw Materials</a>
+            <a href="orders.html" class="nav-dropdown-item">Master Orders</a>
             <a href="shipment-list.html" class="nav-dropdown-item">Shipments</a>
             <a href="organisation.html" class="nav-dropdown-item">Your Company</a>
             <a href="#" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('carbon-calculator-home.html','Carbon Footprint Calculator','carbon-icon.png','Carbon','green');">Carbon Calculator</a>
@@ -565,6 +567,7 @@ const LIVE = {
   async rms(ids){ if(!ids.length) return []; const { data } = await db.from('raw_materials').select('*').in('id', ids); return data || []; },
   async catches(ids){ if(!ids.length) return []; const { data } = await db.from('raw_material_catches').select('*').in('raw_material_id', ids).order('line_no'); return data || []; },
   async shipments(ids){ if(!ids.length) return []; const { data } = await db.from('shipments').select('*').in('id', ids).is('deleted_at', null); return data || []; },
+  async masters(ids){ if(!ids.length) return []; try{ const { data } = await db.schema('smartuna').from('master_orders').select('id,ref_id,master_no,external_reference').in('id', ids); return data || []; }catch(e){ return []; } },
   async legs(ids){ if(!ids.length) return []; const { data } = await db.from('shipment_legs').select('*').in('shipment_id', ids).order('leg_no'); return data || []; },
   async vessels(ids){ if(!ids.length) return []; const { data } = await db.from('shipment_vessels').select('*').in('shipment_id', ids); return data || []; },
   async items(ids){ if(!ids.length) return []; const { data } = await db.from('shipment_items').select('*').in('id', ids); return data || []; },
@@ -635,13 +638,14 @@ const D = {
     { id:'p4', main_port_name:'Rotterdam', country:'Netherlands', latitude:51.95, longitude:4.14 },
     { id:'p5', main_port_name:'Maasvlakte Cold Warehouse', country:'Netherlands', latitude:51.9606, longitude:4.0326 },
     { id:'p6', main_port_name:'Duisburg Food Logistics', country:'Germany', latitude:51.4344, longitude:6.7623 }],
+  masters:[{ id:'m1', ref_id:10001, master_no:'MP-2026-1', external_reference:'PO4471A' }],
   shipments:[
     { id:'s1', shipment_ref:'SH-2026-0101', shipment_date:'2026-07-18', transport_mode:'Sea', status:'Delivered', exporter_name:'GenSan Fishing Coop', exporter_org_id:'c1', processor_org_id:'c1', processor_name:'GenSan Fishing Coop', importer_name:'Siam Tuna Processing', importer_org_id:'c2',
       origin_name:'General Santos', destination_name:'Laem Chabang', origin_port_id:'p1', destination_port_id:'p2', departure_date:'2026-07-19', arrival_date:'2026-07-27', container_no:'MSCU 482917 3' },
     { id:'s2', shipment_ref:'SH-2026-0144', shipment_date:'2026-08-06', transport_mode:'Sea', status:'Delivered', exporter_name:'Siam Tuna Processing', importer_name:'Klang Seafood Hub',
       processor_name:'Siam Tuna Processing', processor_org_id:'c2', exporter_org_id:'c2', processing_country:'Thailand',
       origin_name:'Laem Chabang', destination_name:'Port Klang', origin_port_id:'p2', destination_port_id:'p3', departure_date:'2026-08-07', arrival_date:'2026-08-10', container_no:'TCLU 602118 4' },
-    { id:'s3', shipment_ref:'EU-2026-0190', shipment_date:'2026-08-14', transport_mode:'Sea', status:'In-Transit', exporter_name:'Klang Seafood Hub', importer_name:'Van der Berg Seafood BV',
+    { id:'s3', master_order_id:'m1', shipment_ref:'EU-2026-0190', shipment_date:'2026-08-14', transport_mode:'Sea', status:'In-Transit', exporter_name:'Klang Seafood Hub', importer_name:'Van der Berg Seafood BV',
       origin_name:'Port Klang', destination_name:'Rotterdam', origin_port_id:'p3', destination_port_id:'p4', departure_date:'2026-08-15', arrival_date:'2026-09-08', container_no:'MAEU 771204 9', previous_shipment_id:null },
     { id:'s4', shipment_ref:'EU-2026-0203', shipment_date:'2026-09-12', transport_mode:'Road', status:'Delivered', exporter_name:'Van der Berg Seafood BV', importer_name:'Rhein Fisch GmbH',
       origin_name:'Maasvlakte Cold Warehouse', destination_name:'Duisburg Food Logistics', origin_port_id:'p5', destination_port_id:'p6', departure_date:'2026-09-12', arrival_date:'2026-09-12', container_no:'' }],
@@ -690,6 +694,7 @@ const DEMO_SRC = {
   async rms(ids){ return D.rms.filter(r => ids.includes(r.id)); },
   async catches(ids){ return D.catches.filter(c => ids.includes(c.raw_material_id)); },
   async shipments(ids){ return D.shipments.filter(s => ids.includes(s.id)); },
+  async masters(ids){ return D.masters.filter(m => ids.includes(m.id)); },
   async legs(ids){ return D.legs.filter(l => ids.includes(l.shipment_id)); },
   async vessels(ids){ return D.vessels.filter(v => ids.includes(v.shipment_id)); },
   async items(ids){ return D.items.filter(i => ids.includes(i.id)); },
@@ -740,6 +745,7 @@ async function trace(code){
     ships = ships.concat(await SRC.shipments(prev));
   }
   T.ships = ships;
+  T.masters = new Map((await SRC.masters([...new Set(ships.map(s => s.master_order_id).filter(Boolean))])).map(m => [m.id, m]));
   const sids = ships.map(s => s.id);
   const [legs, vessels, items, rms, catches] = await Promise.all([
     SRC.legs(sids), SRC.vessels(sids), SRC.items([...new Set([...T.batches.values()].map(b => b.shipment_item_id).filter(Boolean))]),
@@ -1113,6 +1119,9 @@ function stageHTML(s){
 /* ───────────────────────── readable chain: stops and the moves between them ───────────────────────── */
 const hv = (a, b) => { const R = 6371, r = Math.PI / 180, h = Math.sin((b.lat-a.lat)*r/2)**2 + Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((b.lng-a.lng)*r/2)**2; return 2*R*Math.asin(Math.sqrt(h)); };
 function dr(a, b){ const x = fmt(a), y = fmt(b); return x && y && x !== y ? x + ' – ' + y : (x || y || ''); }
+function moLink(id){ const m = id && CUR && CUR.masters && CUR.masters.get(id); if(!m) return '';
+  const k = (m.external_reference || '').trim() || m.master_no;
+  return `<a class="mo" href="order-detail.html?order=${m.ref_id}" onclick="event.stopPropagation()">${esc(k)}</a>${m.external_reference ? `<em>PO ${esc(m.master_no)}</em>` : ''}`; }
 function kvRows(rows){ rows = rows.filter(r => r[1]); return rows.length ? `<div class="tl-kv">${rows.map(([k, v]) => `<span>${esc(k)}</span><div>${v}</div>`).join('')}</div>` : ''; }
 function lotChips(lots){ return lots && lots.length ? `<div class="tl-lots">${lots.map(b => `<span class="lot${norm(b.batch_lot) === norm(CUR.code) ? ' hit' : ''}">${esc(b.batch_lot)}${b.packages ? ' · ' + b.packages : ''}</span>`).join('')}</div>` : ''; }
 function buildTimeline(){
@@ -1191,7 +1200,7 @@ function tlHTML(it, n){
     return card(S_.id, IC[S_.mode] || IC.Sea, (S_.mode || 'Sea').toLowerCase(), `Shipment ${it.letter} · ${esc(S_.mode)}`, dr(S_.date, S_.dateEnd),
       `${esc(sh.shipment_ref || 'Shipment')}`,
       `<div class="tl-route"><span title="${esc(S_.a.name)}">${esc(S_.a.short || S_.a.name || '—')}</span><i></i><span title="${esc(S_.b.name)}">${esc(S_.b.short || S_.b.name || '—')}</span></div>`
-      + kvRows([['Distance', esc(kmTxt)], ['From → to', esc([sh.exporter_name, sh.importer_name].filter(Boolean).join(' → '))], ['Carrier', esc(l.carrier_name)], ['Vessel', esc((S_.ves || []).join(', '))],
+      + kvRows([['Distance', esc(kmTxt)], ['Master order', moLink(sh.master_order_id)], ['From → to', esc([sh.exporter_name, sh.importer_name].filter(Boolean).join(' → '))], ['Carrier', esc(l.carrier_name)], ['Vessel', esc((S_.ves || []).join(', '))],
                 [S_.mode === 'Air' ? 'AWB' : S_.mode === 'Road' ? 'CMR' : 'B/L', esc(l.document_no)], ['Vehicle', esc(l.vehicle_plate)], ['Container', esc(l.container_no || sh.container_no)]])
       + lotChips(S_.lots)); }
   return '';
