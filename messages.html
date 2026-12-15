@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Messages · SmarTuna concept</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="sc-blue-logo.png">
+<style>
+
+  @font-face{font-family:'Bitsumis';src:url('BITSUMIS.TTF') format('truetype');font-weight:normal;font-style:normal;font-display:swap}
+  :root{
+    --accent:#2f6fed; --accent-soft:rgba(47,111,237,.10); --accent-line:#cddcf8;
+    --ink:#14161a; --muted:#6b7380; --faint:#9aa1ad; --line:#e6e8ec; --line2:#eef0f3; --page:#f6f7f9; --white:#fff;
+    --mono:Consolas,"SFMono-Regular",Menlo,monospace;
+    --ok:#178a4c; --ok-bg:#e8f6ee; --ok-line:#c7e8d4;
+    --low:#2f6fed; --low-bg:#edf3fe; --low-line:#cddcf8;
+    --med:#b7791f; --med-bg:#fdf4e3; --med-line:#f1dcae;
+    --crit:#d64545; --crit-bg:#fdeceb; --crit-line:#f5c9c6;
+    --ease:cubic-bezier(.16,1,.3,1); --spring:cubic-bezier(.34,1.56,.64,1);
+  }
+  *{box-sizing:border-box}
+  html,body{overflow-x:clip}
+  body{margin:0;font-family:Poppins,system-ui,sans-serif;font-weight:400;font-size:14px;font-synthesis:none;color:var(--ink);background:var(--page);line-height:1.55;-webkit-font-smoothing:antialiased}
+  b,strong,h1,h2,h3,h4,th,[style*="font-weight"]{font-weight:400!important}
+  a{color:inherit;text-decoration:none}
+  button,input,select,textarea{font:inherit;color:inherit}
+  .wrap{max-width:1680px;margin:0 auto;padding:0 clamp(16px,3vw,48px)}
+  .mono{font-family:var(--mono)}
+  .hidden{display:none!important}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* shared pieces */
+  .eyebrow{font-family:var(--mono);font-size:12px;color:var(--accent);letter-spacing:.04em;display:flex;align-items:center;gap:10px}
+  .lbl{font-family:var(--mono);font-size:11px;color:var(--faint);letter-spacing:.03em}
+  .card{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:18px 20px;min-width:0}
+  .card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+  .btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:var(--white);font-size:13px;font-weight:300;color:var(--ink);white-space:nowrap;cursor:pointer;transition:border-color .2s,color .2s,background .2s,transform .2s,box-shadow .2s}
+  .btn svg{flex:none}
+  .btn:hover{border-color:var(--accent);color:var(--accent)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(47,111,237,.25)}
+  .btn.primary:hover{background:#2560d6;color:#fff;transform:translateY(-1px)}
+  .btn:disabled{opacity:.55;cursor:not-allowed;transform:none}
+  .btn:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .badge{font-family:var(--mono);font-size:10.5px;padding:1px 8px;border-radius:999px;border:1px solid;line-height:1.5}
+  .badge.new{color:var(--accent);border-color:var(--accent-line);background:#f3f7ff}
+  .badge.beta{color:#9a6a12;border-color:#efdcae;background:#fdf7e7}
+  .cnt{font-family:var(--mono);font-size:10.5px;min-width:18px;height:18px;padding:0 6px;border-radius:999px;background:var(--accent);color:#fff;display:inline-grid;place-items:center}
+
+  .mri-status-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border-radius:999px;font-size:12px;border:1px solid transparent;white-space:nowrap}
+  .mri-status-pill .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+  .mri-status-pill.transparent{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+  .mri-status-pill.low{background:var(--low-bg);color:var(--low);border-color:var(--low-line)}
+  .mri-status-pill.medium{background:var(--med-bg);color:var(--med);border-color:var(--med-line)}
+  .mri-status-pill.critical{background:var(--crit-bg);color:var(--crit);border-color:var(--crit-line)}
+  .kde-weight{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;font-family:var(--mono);font-size:10.5px;border:1px solid transparent;white-space:nowrap}
+  .kde-weight.w5{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+  .kde-weight.w10{background:var(--low-bg);color:var(--low);border-color:var(--low-line)}
+  .kde-weight.w30{background:var(--med-bg);color:var(--med);border-color:var(--med-line)}
+  .kde-weight.w50{background:var(--crit-bg);color:var(--crit);border-color:var(--crit-line)}
+
+  .rv{animation:up .55s var(--ease) both;animation-delay:calc(var(--i,0) * 50ms)}
+  @keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .toast-wrap{position:fixed;right:20px;bottom:20px;z-index:3000;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+  .toast{display:flex;align-items:center;gap:10px;background:var(--ink);color:#fff;padding:11px 16px;border-radius:12px;font-size:13px;font-weight:300;box-shadow:0 14px 34px rgba(16,24,40,.2);animation:up .3s var(--ease)}
+  .toast i{width:8px;height:8px;border-radius:50%;background:#4ade80;flex:none}
+  .toast.error i{background:#f87171}
+
+  @media (prefers-reduced-motion:reduce){ *{transition:none!important;animation:none!important} }
+
+  .sc-wm{display:inline-flex;flex-direction:column;align-items:flex-start;line-height:1}
+  .sc-wm-top{font-family:'Bitsumis',sans-serif;font-size:17px;letter-spacing:.04em;text-transform:uppercase;line-height:1;color:var(--ink)}
+  .sc-wm-top span{color:var(--accent)}
+  .sc-wm-sub{font-family:'Bitsumis',sans-serif;font-size:8px;letter-spacing:.32em;text-transform:uppercase;color:#6b7380;margin-top:2px}
+  .topbar{position:sticky;top:0;z-index:1000;display:flex;align-items:center;gap:20px;padding:10px 28px;background:rgba(255,255,255,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  .topbar-brand{display:flex;align-items:center;gap:8px;flex-shrink:0;line-height:1.1}
+  .topbar-brand img{width:28px;height:28px;object-fit:contain}
+  .topbar-nav{flex:1;display:flex;justify-content:center;min-width:0}
+  .nav-pill{display:inline-flex;align-items:center;gap:2px;background:var(--white);border:1px solid var(--line);border-radius:999px;padding:4px}
+  .topbar .nav-item{display:flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:300;color:#6b7380;white-space:nowrap;transition:background .15s,color .15s}
+  .topbar .nav-item img,.topbar .nav-item svg{width:15px;height:15px;object-fit:contain;opacity:.45;flex-shrink:0}
+  .topbar .nav-item:hover{background:#f3f6fb;color:var(--ink)}
+  .topbar .nav-item:hover img,.topbar .nav-item:hover svg{opacity:1}
+  .topbar .nav-item.active{background:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(47,111,237,.28)}
+  .topbar .nav-item.active img{filter:brightness(0) invert(1);opacity:1}
+  .topbar .nav-item.active svg{opacity:1}
+  .topbar .nav-item-wrap{position:relative}
+  .topbar .nav-item-wrap::after{content:'';position:absolute;top:100%;left:0;width:100%;height:12px}
+  .topbar .nav-dropdown{display:none;position:absolute;top:calc(100% + 8px);left:0;background:var(--white);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(16,24,40,.12);min-width:160px;z-index:500;padding:6px}
+  .topbar .nav-item-wrap:hover .nav-dropdown{display:block}
+  .topbar .nav-dropdown-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;font-size:13px;font-weight:300;color:var(--ink);border-radius:8px;white-space:nowrap;cursor:pointer;position:relative;transition:background .15s}
+  .topbar .nav-dropdown-item:hover{background:#f6f7f9;color:var(--accent)}
+  .topbar .nav-dropdown-sub{display:block;visibility:hidden;opacity:0;position:absolute;left:100%;top:0;margin-left:6px;transform:translateX(-4px);background:var(--white);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(16,24,40,.12);min-width:160px;padding:6px;z-index:501;transition:opacity .15s ease,transform .15s ease,visibility 0s linear .35s}
+  .topbar .nav-dropdown-sub::before{content:"";position:absolute;top:-10px;bottom:-10px;left:-16px;width:16px}
+  .topbar .nav-dropdown-item:hover > .nav-dropdown-sub,.topbar .nav-dropdown-item:focus-within > .nav-dropdown-sub{visibility:visible;opacity:1;transform:none;transition-delay:0s}
+  .topbar .nav-dropdown-item:has(> .nav-dropdown-sub:hover){background:#f6f7f9;color:var(--accent)}
+  .topbar .tag-new,.topbar .tag-beta{font-size:9px;padding:1px 7px;border-radius:999px}
+  .topbar .tag-new{color:#2f6fed;background:#eef3fc} .topbar .tag-beta{color:#a9721f;background:#fdf3df}
+  #devNav[hidden]{display:none!important}
+  .topbar-right{display:flex;align-items:center;gap:10px;flex-shrink:0}
+  .search-pill{display:flex;align-items:center;gap:8px;background:var(--white);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:12px;font-weight:300;color:#b3bac6;min-width:150px;cursor:text}
+  .notif-btn{width:36px;height:36px;border-radius:50%;background:var(--white);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;flex-shrink:0}
+  .notif-btn img{width:17px;height:17px;object-fit:contain;opacity:.65}
+  .notif-dot{position:absolute;top:5px;right:5px;width:8px;height:8px;background:#e63946;border-radius:50%;border:2px solid #fff}
+  .avatar-wrap{position:relative;flex-shrink:0}
+  .avatar-btn{width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;flex-shrink:0}
+  .avatar-btn img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+  .avatar-menu{display:none;position:absolute;top:calc(100% + 8px);right:0;background:var(--white);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(16,24,40,.12);min-width:176px;overflow:hidden;z-index:999}
+  .avatar-menu.open{display:block;animation:drop .18s ease}
+  @keyframes drop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  .avatar-menu-name{padding:11px 15px 7px;font-family:var(--mono);font-size:11.5px;color:#6b7380;border-bottom:1px solid var(--line)}
+  .avatar-menu a{display:flex;align-items:center;gap:8px;padding:9px 15px;font-size:13px;font-weight:300;color:var(--ink)}
+  .avatar-menu a:hover{background:#f6f7f9;color:var(--accent)}
+  .avatar-menu button{width:100%;padding:9px 15px;background:none;border:0;border-top:1px solid var(--line);text-align:left;font-size:13px;font-weight:300;color:#e63946;cursor:pointer}
+  .avatar-menu button:hover{background:#fff0f1}
+  @media (max-width:1280px){ .search-pill{display:none} }
+  @media (max-width:1080px){ .topbar-nav{visibility:hidden} }
+  @media (max-width:600px){ .topbar{padding:10px 16px} .topbar-nav{display:none} .topbar{justify-content:space-between} }
+
+  .phead{background:linear-gradient(180deg,#eef3fc 0%,var(--page) 100%);border-bottom:1px solid var(--line2)}
+  .crumbs{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:12px;color:var(--faint)}
+  .crumbs a{color:var(--muted);display:inline-flex;align-items:center;gap:6px;transition:color .2s}
+  .crumbs a:hover{color:var(--accent)}
+  main{padding:18px 0 56px}
+
+  /* buttons used by script.js / detail.js markup */
+  .btn-primary{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(47,111,237,.22)}
+  .btn-primary:hover{background:#2560d6;color:#fff}
+  .btn-secondary{background:var(--white)}
+  .btn-danger{color:var(--crit);border-color:var(--crit-line);background:var(--crit-bg)}
+  .btn-danger:hover{color:#fff;background:var(--crit);border-color:var(--crit)}
+
+  .skeleton{height:14px;border-radius:8px;background:linear-gradient(90deg,#eceff3 25%,#f6f7f9 50%,#eceff3 75%);background-size:200% 100%;animation:shimmer 1.4s infinite}
+  .skeleton.w-60{width:60%} .skeleton.w-40{width:40%} .skeleton.w-80{width:80%} .skeleton.w-100{width:100%}
+  @keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+  .skeleton-row td{padding:14px 16px}
+  .empty-state{text-align:center;padding:44px 20px;color:var(--muted)}
+  .empty-state .empty-icon{width:48px;height:48px;border-radius:14px;background:var(--page);color:var(--faint);display:grid;place-items:center;margin:0 auto 12px;font-size:0}
+  .empty-state p{margin:0;font-size:14.5px;color:var(--ink)}
+  .empty-state small{font-size:12.5px;font-weight:300}
+  .text-muted{color:var(--muted)} .text-sm{font-size:12px} .text-mono{font-family:var(--mono)}
+
+  /* confirm + soft delete */
+  .confirm-overlay{display:none;position:fixed;inset:0;z-index:2100;background:rgba(20,22,26,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:20px}
+  .confirm-overlay.open{display:flex}
+  .confirm-box,.sd-box{background:var(--white);border-radius:18px;padding:28px;max-width:400px;width:100%;text-align:center;box-shadow:0 30px 80px rgba(16,24,40,.25);animation:up .3s var(--ease)}
+  .confirm-box h3,.sd-box h3{margin:0 0 6px;font-size:17px;font-weight:300}
+  .confirm-box p,.sd-box p{margin:0 0 18px;font-size:13px;font-weight:300;color:var(--muted);line-height:1.6}
+  .confirm-actions{display:flex;gap:8px;justify-content:center}
+  .sd-overlay{display:none;position:fixed;inset:0;z-index:2000;background:rgba(20,22,26,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:20px}
+  .sd-icon{width:52px;height:52px;border-radius:50%;background:var(--crit-bg);color:var(--crit);display:grid;place-items:center;margin:0 auto 12px}
+  .sd-row{display:flex;gap:8px}
+  .sd-col{display:flex;flex-direction:column;gap:8px}
+  .sd-row .btn,.sd-col .btn{justify-content:center;width:100%}
+  .btn-solid-danger{background:var(--crit);border-color:var(--crit);color:#fff}
+  .btn-solid-danger:hover{background:#c23a3a;color:#fff;border-color:#c23a3a}
+  .btn-line-danger{color:var(--crit);border-color:var(--crit-line)}
+  .btn-line-danger:hover{color:#fff;background:var(--crit);border-color:var(--crit)}
+
+  #toast-container{position:fixed;bottom:20px;right:20px;z-index:3000;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+  #toast-container .toast{padding:11px 16px;border-radius:12px;font-size:13px;font-weight:300;color:#fff;background:var(--ink)}
+  .toast-success,.toast.success{border-left:3px solid #4ade80} .toast-error,.toast.error{border-left:3px solid #f87171}
+
+  body{overflow:hidden}
+  .msg-wrap{height:calc(100vh - 65px);padding:18px clamp(16px,3vw,48px) 22px;box-sizing:border-box}
+  .msg-app{height:100%;display:grid;grid-template-columns:350px minmax(0,1fr) auto;gap:14px;max-width:1680px;margin:0 auto}
+  .m-list{display:flex;flex-direction:column;min-height:0;gap:12px}
+  .m-search{display:flex;align-items:center;gap:9px;height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:var(--white);color:var(--faint)}
+  .m-search:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+  .m-search input{flex:1;border:0;outline:0;background:none;font:inherit;font-size:13px;font-weight:300;color:var(--ink)}
+  .m-panel{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--white);border:1px solid var(--line);border-radius:22px;overflow:hidden}
+  .m-head{display:flex;align-items:center;justify-content:space-between;padding:18px 18px 10px}
+  .m-head h2{margin:0;font-size:22px;font-weight:300}
+  .m-new{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;border:0;border-radius:999px;background:#14161a;color:#fff;font:inherit;font-size:12.5px;font-weight:300;cursor:pointer;transition:transform .2s}
+  .m-new:hover{transform:translateY(-1px)}
+  .m-pills{position:relative;display:flex;gap:0;margin:0 14px 8px;padding:3px;border:1px solid var(--line);border-radius:999px;overflow-x:auto;scrollbar-width:none}
+  .m-pills button{position:relative;z-index:1;flex:1;height:28px;padding:0 10px;border:0;background:none;border-radius:999px;font:inherit;font-size:12px;font-weight:300;color:var(--muted);cursor:pointer;white-space:nowrap;transition:color .25s}
+  .m-pills button.on{color:#fff}
+  .m-pills .glide{position:absolute;top:3px;bottom:3px;left:0;border-radius:999px;background:var(--accent);transition:transform .35s var(--ease),width .35s var(--ease)}
+  .m-threads{flex:1;overflow:auto;padding:0 8px 10px}
+  .m-th{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 10px;border-radius:16px;cursor:pointer;transition:background .15s}
+  .m-th:hover{background:#f6f8fb}
+  .m-th.on{background:#eef3fd}
+  .m-th .n{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
+  .m-th .n svg{color:var(--faint);flex:none}
+  .m-th .p{font-size:12.5px;color:var(--muted);font-weight:300;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+  .m-th .p.ty{color:#1f9d6b}
+  .m-th .r{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+  .m-th .t{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+  .m-th .u{min-width:18px;height:18px;padding:0 6px;border-radius:999px;background:#f59e0b;color:#fff;font-family:var(--mono);font-size:10px;display:grid;place-items:center}
+  .m-th .k{font-family:var(--mono);font-size:9.5px;color:var(--faint);border:1px solid var(--line);border-radius:999px;padding:0 6px}
+  .m-none{padding:40px 18px;text-align:center;color:var(--muted);font-size:13px;font-weight:300}
+  .m-sk{height:52px;border-radius:14px;margin:6px 4px;background:linear-gradient(90deg,#eef0f3,#f7f8fa,#eef0f3);background-size:200% 100%;animation:sk 1.2s linear infinite}
+  @keyframes sk{to{background-position:-200% 0}}
+
+  .m-chat{display:flex;flex-direction:column;min-height:0;background:var(--white);border:1px solid var(--line);border-radius:22px;overflow:hidden;position:relative}
+  .m-ch{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line2)}
+  .m-ch .nm{font-size:18px;font-weight:300;line-height:1.2}
+  .m-ch .st{font-size:11.5px;color:var(--muted);font-weight:300;display:flex;align-items:center;gap:6px}
+  .m-ch .st .g{width:7px;height:7px;border-radius:50%;background:#22c55e}
+  .m-ch .acts{margin-left:auto;display:flex;gap:4px}
+  .ib{width:36px;height:36px;border:0;border-radius:11px;background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer;transition:background .15s,color .15s}
+  .ib:hover{background:#f3f6fb;color:var(--ink)} .ib.on{background:#eef3fd;color:var(--accent)}
+  .m-back{display:none}
+  .m-scroll{flex:1;overflow:auto;padding:8px 22px 18px;background:linear-gradient(180deg,#f7f9fc,#f3f6fa)}
+  .m-load{text-align:center;margin:10px 0}
+  .m-load button{border:1px solid var(--line);background:var(--white);border-radius:999px;font:inherit;font-size:12px;padding:5px 14px;color:var(--muted);cursor:pointer}
+  .sm-msg .sm-col{position:relative}
+  .m-mact{position:absolute;top:-12px;display:none;gap:2px;background:var(--white);border:1px solid var(--line);border-radius:10px;padding:2px;box-shadow:0 6px 16px rgba(16,24,40,.08);z-index:2}
+  .sm-msg:not(.me) .m-mact{right:-8px} .sm-msg.me .m-mact{left:-8px}
+  .sm-msg:hover .m-mact{display:flex}
+  .m-mact button{width:26px;height:24px;border:0;background:none;border-radius:7px;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+  .m-mact button:hover{background:#f3f6fb;color:var(--ink)}
+  .sm-q{font-size:12px;border-left:2px solid #2f6fed;padding:2px 8px;margin:0 0 6px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px}
+  .m-empty{flex:1;display:grid;place-items:center;text-align:center;color:var(--muted);font-weight:300;font-size:13px;background:linear-gradient(180deg,#f7f9fc,#f3f6fa)}
+  .m-empty .big{width:64px;height:64px;border-radius:20px;background:#eef3fd;color:var(--accent);display:grid;place-items:center;margin:0 auto 14px}
+  .m-empty h3{font-weight:300;font-size:20px;color:var(--ink);margin:0 0 6px}
+
+  .m-comp{padding:12px 16px 16px;border-top:1px solid var(--line2);background:var(--white)}
+  .m-replying{display:flex;align-items:center;gap:10px;padding:6px 10px;margin:0 0 8px;border-left:2px solid var(--accent);background:#f6f8fb;border-radius:8px;font-size:12.5px;color:var(--muted)}
+  .m-replying span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .m-pend{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+  .m-pend .pf{display:flex;align-items:center;gap:8px;height:34px;padding:0 6px 0 10px;border:1px solid var(--line);border-radius:999px;font-size:12px;max-width:240px}
+  .m-pend .pf img{width:24px;height:24px;border-radius:6px;object-fit:cover}
+  .m-pend .pf span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .m-pend .pf button{border:0;background:none;color:var(--faint);cursor:pointer;display:grid;place-items:center;width:22px;height:22px;border-radius:50%}
+  .m-pend .pf.card{border-color:#cddcfb;background:#f3f7ff;color:var(--accent)}
+  .m-bar{display:flex;align-items:flex-end;gap:6px;padding:6px 6px 6px 10px;border:1px solid var(--line);border-radius:26px;background:#f7f9fc;transition:border-color .2s,box-shadow .2s}
+  .m-bar:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft);background:var(--white)}
+  .m-bar textarea{flex:1;border:0;outline:0;background:none;resize:none;font:inherit;font-size:13.5px;font-weight:300;line-height:1.5;padding:8px 4px;max-height:140px;color:var(--ink)}
+  .m-send{width:42px;height:42px;border:0;border-radius:50%;background:#14161a;color:#fff;display:grid;place-items:center;cursor:pointer;flex:none;transition:transform .2s,background .2s}
+  .m-send:hover{transform:scale(1.05)} .m-send:disabled{background:#c9ced6;cursor:default;transform:none}
+  .m-rec{display:none;align-items:center;gap:12px;flex:1;padding:0 6px;height:42px}
+  .m-bar.recording .m-rec{display:flex} .m-bar.recording textarea,.m-bar.recording .tool{display:none}
+  .m-rec .dot{width:10px;height:10px;border-radius:50%;background:#ef4444;animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.3}}
+  .m-rec .lv{flex:1;display:flex;align-items:center;gap:2px;height:28px;overflow:hidden;justify-content:flex-end}
+  .m-rec .lv i{width:3px;border-radius:2px;background:#14161a;flex:none}
+  .m-rec .tm{font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .m-rec .cx{border:0;background:none;color:var(--muted);font:inherit;font-size:12.5px;cursor:pointer}
+
+  .pop{position:absolute;bottom:78px;z-index:30;background:var(--white);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 40px rgba(16,24,40,.14);padding:8px;animation:up .18s var(--ease)}
+  .pop[hidden]{display:none}
+  .emo{left:16px;width:300px;display:grid;grid-template-columns:repeat(8,1fr);gap:2px}
+  .emo button{border:0;background:none;font-size:19px;height:34px;border-radius:8px;cursor:pointer}
+  .emo button:hover{background:#f3f6fb}
+  .att{left:16px;width:220px}
+  .att button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;padding:9px 10px;border-radius:10px;font:inherit;font-size:13px;font-weight:300;color:var(--ink);cursor:pointer}
+  .att button:hover{background:#f3f6fb;color:var(--accent)}
+
+  .m-drawer{width:0;overflow:hidden;transition:width .35s var(--ease)}
+  .m-drawer.open{width:320px}
+  .m-drawer .in{width:320px;height:100%;box-sizing:border-box;display:flex;flex-direction:column;background:var(--white);border:1px solid var(--line);border-radius:22px;overflow:hidden}
+  .m-drawer .dh{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 8px}
+  .m-drawer .dh b{font-weight:300;font-size:16px}
+  .m-drawer .db{flex:1;overflow:auto;padding:8px 14px 16px}
+  .dgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .dgrid a{aspect-ratio:1;border-radius:10px;overflow:hidden;background:#eef0f3;display:block}
+  .dgrid img{width:100%;height:100%;object-fit:cover}
+  .dfile{display:flex;align-items:center;gap:10px;padding:9px 6px;border-bottom:1px solid var(--line2);font-size:12.5px;color:var(--ink);text-decoration:none}
+  .dfile small{display:block;font-family:var(--mono);font-size:10px;color:var(--faint)}
+  .dmem{display:flex;align-items:center;gap:10px;padding:8px 4px;font-size:13px}
+  .dmem small{display:block;font-size:11px;color:var(--faint)}
+  .dsec{font-family:var(--mono);font-size:10.5px;color:var(--faint);margin:14px 2px 8px}
+
+  .mod{position:fixed;inset:0;background:rgba(20,22,26,.4);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:1200;display:none;align-items:center;justify-content:center;padding:20px}
+  .mod.open{display:flex}
+  .mod .box{width:100%;max-width:520px;max-height:min(680px,calc(100vh - 40px));display:flex;flex-direction:column;background:var(--white);border-radius:22px;box-shadow:0 30px 80px rgba(16,24,40,.25);overflow:hidden;animation:up .22s var(--ease)}
+  .mod .bh{display:flex;align-items:center;justify-content:space-between;padding:18px 20px 10px}
+  .mod .bh h3{margin:0;font-size:19px;font-weight:300}
+  .mod .bb{padding:0 20px 12px;display:flex;flex-direction:column;gap:10px;min-height:0;flex:1}
+  .mod .bl{flex:1;overflow:auto;min-height:200px;margin:0 -8px}
+  .mod .row{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:12px;cursor:pointer}
+  .mod .row:hover{background:#f6f8fb}
+  .mod .row.sel{background:#eef3fd}
+  .mod .row b{font-weight:400;font-size:13.5px;display:block}
+  .mod .row small{display:block;font-size:11.5px;color:var(--muted);font-weight:300}
+  .mod .row .chk{margin-left:auto;width:20px;height:20px;border-radius:6px;border:1.5px solid var(--line);display:grid;place-items:center;color:#fff}
+  .mod .row.sel .chk{background:var(--accent);border-color:var(--accent)}
+  .mod .in{height:40px;border:1px solid var(--line);border-radius:999px;padding:0 16px;font:inherit;font-size:13px;font-weight:300;outline:0}
+  .mod .in:focus{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
+  .mod .bf{display:flex;justify-content:flex-end;gap:8px;padding:12px 20px 18px;border-top:1px solid var(--line2)}
+  .mod .hint{font-size:12px;color:var(--muted);font-weight:300;margin:0}
+  .cres{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;align-items:center}
+  .cres .ic{width:34px;height:34px;border-radius:10px;background:#f3f7ff;color:var(--accent);display:grid;place-items:center}
+  [hidden]{display:none!important}
+  @media (max-width:980px){
+    .msg-app{grid-template-columns:1fr} .m-drawer{display:none}
+    .msg-app.chatting .m-list{display:none} .msg-app:not(.chatting) .m-chat{display:none}
+    .m-back{display:grid}
+  }
+
+</style>
+</head>
+<body>
+
+  <!-- TOP BAR (same as home-logged-in.html) -->
+  <div class="topbar">
+    <a href="home-logged-in.html" class="topbar-brand">
+      <img src="sc-blue-logo.png" alt="SmarTuna"/>
+      <span class="sc-wm"><span class="sc-wm-top">Smar<span>Tuna</span></span><span class="sc-wm-sub">concept</span></span>
+    </a>
+    <div class="topbar-nav">
+      <div class="nav-pill">
+        <a href="home-logged-in.html" class="nav-item"><img src="home.png" alt=""/>Home</a>
+        <div class="nav-item-wrap">
+          <a href="modules.html#my-studio" class="nav-item"><img src="my-studio.png" alt=""/>My Studio</a>
+          <div class="nav-dropdown">
+            <a href="product-list.html" class="nav-dropdown-item">Product</a>
+            <a href="evidence-list.html" class="nav-dropdown-item">Evidence</a>
+            <a href="raw-material-list.html" class="nav-dropdown-item">Raw Materials</a>
+            <a href="orders.html" class="nav-dropdown-item">Master Orders</a>
+            <a href="shipment-list.html" class="nav-dropdown-item">Shipments</a>
+            <a href="organisation.html" class="nav-dropdown-item">Your Company</a>
+            <a href="#" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('carbon-calculator-home.html','Carbon Footprint Calculator','carbon-icon.png','Carbon','green');">Carbon Calculator</a>
+            <a href="modules.html#my-studio" class="nav-dropdown-item" style="border-top:1px solid #e8eaf0;margin-top:4px;color:#1a6fdb;">See all My Studio</a>
+          </div>
+        </div>
+        <div class="nav-item-wrap">
+          <a href="modules.html#atlas" class="nav-item"><img src="atlas.png" alt=""/>Atlas</a>
+          <div class="nav-dropdown">
+            <a href="Species.html" class="nav-dropdown-item">Species</a>
+            <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
+            <a href="warehouse-list.html" class="nav-dropdown-item">Warehouse</a>
+            <a href="processing-plant-list.html" class="nav-dropdown-item">Processing Plants</a>
+            <a href="port-list.html" class="nav-dropdown-item">Ports</a>
+            <a href="airport-list.html" class="nav-dropdown-item">Airports</a>
+            <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
+            <a href="country.html" class="nav-dropdown-item">Country</a>
+            <div class="nav-dropdown-item" style="position:relative;">
+              Others <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+              <div class="nav-dropdown-sub">
+                <a href="#" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('fishery.html','MSC Fishery Module')">MSC Fisheries</a>
+                <a href="#" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('asc-farms.html','ASC Farm Standard Module','ASC_ecolabel.png','ASC')">ASC Farms</a>
+              </div>
+            </div>
+            <a href="modules.html#atlas" class="nav-dropdown-item" style="border-top:1px solid #e8eaf0;margin-top:4px;color:#1a6fdb;">See all Atlas</a>
+          </div>
+        </div>
+        <div class="nav-item-wrap">
+          <a href="modules.html#features" class="nav-item">Features</a>
+          <div class="nav-dropdown">
+            <a href="smartuna-ai.html" class="nav-dropdown-item">SmarTuna A.I <span class="tag-new">New</span></a>
+            <a href="smartuna-assistant.html" class="nav-dropdown-item" onclick="event.preventDefault(); launchModule('smartuna-assistant.html','SmarTuna Assistant');">SmarTuna Assistant <span class="tag-beta">Beta</span></a>
+            <div class="nav-dropdown-item" style="position:relative;">
+              Compliance <span style="font-size:11px;color:#6b7280;">&rsaquo;</span>
+              <div class="nav-dropdown-sub">
+                <a href="eu-catch-support.html" class="nav-dropdown-item">EU CATCH Form</a>
+                <a href="simp-support.html" class="nav-dropdown-item">NOAA SIMP <span class="tag-new">New</span></a>
+                <a href="fsma-support.html" class="nav-dropdown-item">FSMA Act 204 <span class="tag-new">New</span></a>
+              </div>
+            </div>
+            <a href="load-planner-home.html" class="nav-dropdown-item">Load Planner</a>
+            <a href="supply-chain-map.html" class="nav-dropdown-item">Supply Chain Map <span class="tag-new">New</span></a>
+            <a href="modules.html#features" class="nav-dropdown-item" style="border-top:1px solid #e8eaf0;margin-top:4px;color:#1a6fdb;">See all Features</a>
+          </div>
+        </div>
+        <a href="messages.html" class="nav-item active"><img src="messages.png" alt=""/>Messages</a>
+        <a href="modules.html#reports" class="nav-item"><img src="report.png" alt=""/>Reports</a>
+        <a href="modules.html#support" class="nav-item"><img src="support.png" alt=""/>Support</a>
+        <a href="developer.html" class="nav-item" id="devNav" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="8 6 2 12 8 18"/><polyline points="16 6 22 12 16 18"/></svg>Developer</a>
+        <script>try{if(localStorage.getItem('smartuna_dev_unlocked')==='1')document.getElementById('devNav').hidden=false;}catch(e){}</script>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="search-pill">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        Search here...
+      </div>
+      <div class="notif-btn"><img src="notification.png" alt=""/><div class="notif-dot"></div></div>
+      <div class="avatar-wrap">
+        <div class="avatar-btn" id="navAvatar" onclick="toggleNavDropdown()" role="button" tabindex="0" aria-label="Account menu"></div>
+        <div class="avatar-menu" id="navDropdown">
+          <div class="avatar-menu-name" id="navFirstName">Hello!</div>
+          <span id="navEmail" hidden></span>
+          <a href="profile.html"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>Profile</a>
+          <button onclick="handleLogout()">Logout</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<main class="msg-wrap"><div class="msg-app" id="app">
+  <aside class="m-list">
+    <label class="m-search"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" placeholder="Search conversations" autocomplete="off"></label>
+    <div class="m-panel">
+      <div class="m-head"><h2>Messages</h2><button class="m-new" id="newBtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>New</button></div>
+      <div class="m-pills" id="pills"><span class="glide"></span><button class="on" data-k="">All</button><button data-k="direct">People</button><button data-k="org">Organisations</button><button data-k="team">Team</button><button data-k="group">Groups</button></div>
+      <div class="m-threads" id="threads"><div class="m-sk"></div><div class="m-sk"></div><div class="m-sk"></div></div>
+    </div>
+  </aside>
+  <section class="m-chat" id="chat">
+    <div class="m-empty" id="empty"><div><div class="big"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.4A8 8 0 1121 12z"/></svg></div><h3>Your conversations</h3>Pick a conversation, or start a new one with a person,<br>an organisation, your team or a group.</div></div>
+    <div id="pane" hidden style="display:flex;flex-direction:column;min-height:0;flex:1">
+      <header class="m-ch">
+        <button class="ib m-back" id="backBtn" aria-label="Back"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <span id="chAv"></span>
+        <div style="min-width:0"><div class="nm" id="chName">—</div><div class="st" id="chSt"></div></div>
+        <div class="acts">
+          <button class="ib" id="pinBtn" title="Pin conversation"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4l5 5-3 1-4 4 1 4-1 1-4-4-5 5M8 11l5 5"/><path d="M12 7l5 5"/></svg></button>
+          <button class="ib" data-drawer="media" title="Photos"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg></button>
+          <button class="ib" data-drawer="files" title="Files and members"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/></svg></button>
+        </div>
+      </header>
+      <div class="m-scroll" id="scroll"></div>
+      <footer class="m-comp">
+        <div class="m-replying" id="replying" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 016 6v4"/></svg><span id="replyTxt"></span><button class="ib" style="width:26px;height:26px" id="replyX"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="m-pend" id="pend" hidden></div>
+        <div class="m-bar" id="bar">
+          <button class="ib tool" id="attBtn" title="Attach"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11l-8.6 8.6a5 5 0 01-7-7L14 4a3.3 3.3 0 014.7 4.7L10 17.4a1.7 1.7 0 01-2.4-2.4L15.5 7"/></svg></button>
+          <textarea id="txt" rows="1" placeholder="Write a message"></textarea>
+          <div class="m-rec"><i class="dot"></i><span class="tm" id="recTm">0:00</span><span class="lv" id="recLv"></span><button class="cx" id="recX">Cancel</button></div>
+          <button class="ib tool" id="emoBtn" title="Emoji"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 007 0"/><path d="M9 9.5h.01M15 9.5h.01"/></svg></button>
+          <button class="ib tool" id="micBtn" title="Record a voice note"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
+          <button class="m-send" id="sendBtn" title="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/></svg></button>
+        </div>
+        <input type="file" id="fileIn" multiple hidden>
+        <input type="file" id="imgIn" accept="image/*" multiple hidden>
+      </footer>
+      <div class="pop emo" id="emo" hidden></div>
+      <div class="pop att" id="att" hidden>
+        <button data-att="img"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>Photos</button>
+        <button data-att="file"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/></svg>Files</button>
+        <button data-att="card"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10h4M7 14h7M15 10h2"/></svg>SmarTuna record</button>
+      </div>
+    </div>
+  </section>
+  <aside class="m-drawer" id="drawer"><div class="in"><div class="dh"><b id="drT">Photos</b><button class="ib" id="drX"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="db" id="drB"></div></div></aside>
+</div></main>
+
+<div class="mod" id="newMod"><div class="box">
+  <div class="bh"><h3>New conversation</h3><button class="ib" data-close><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="bb">
+    <div class="m-pills" id="newPills" style="margin:0"><span class="glide"></span><button class="on" data-k="direct">Person</button><button data-k="org">Organisation</button><button data-k="team">Team</button><button data-k="group">Group</button></div>
+    <input class="in" id="grpName" placeholder="Group name" hidden>
+    <select class="in" id="myOrg" hidden></select>
+    <input class="in" id="newQ" placeholder="Search people" autocomplete="off">
+    <p class="hint" id="newHint"></p>
+    <div class="bl" id="newList"></div>
+  </div>
+  <div class="bf"><button class="pill-btn" data-close>Cancel</button><button class="pill-btn primary" id="newGo" disabled>Start</button></div>
+</div></div>
+
+<div class="mod" id="cardMod"><div class="box">
+  <div class="bh"><h3>Share a SmarTuna record</h3><button class="ib" data-close><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="bb">
+    <div class="m-pills" id="cardPills" style="margin:0"><span class="glide"></span><button class="on" data-k="">All</button><button data-k="shipment">Shipments</button><button data-k="lot">Lots</button><button data-k="raw_material">Raw materials</button><button data-k="master_order">Master orders</button></div>
+    <input class="in" id="cardQ" placeholder="Search by reference, lot code or name" autocomplete="off">
+    <div class="bl" id="cardList"></div>
+  </div>
+</div></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<script>
+(function(){
+  const URL_='https://enbdaajcromxmhgcverp.supabase.co', KEY_='sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5';
+  const db = window._sharedSupabase || (window._sharedSupabase = supabase.createClient(URL_, KEY_));
+  window.toggleNavDropdown = function(){ document.getElementById('navDropdown').classList.toggle('open'); };
+  window.handleLogout = async function(){ await db.auth.signOut(); window.location.href = 'login.html'; };
+  document.addEventListener('click', e => { if (!e.target.closest('.topbar-right')) document.getElementById('navDropdown')?.classList.remove('open'); });
+  window.addEventListener('load', async () => {
+    const { data: { session } } = await db.auth.getSession();
+    if (!session) return;
+    const { data: p } = await db.from('profiles').select('first_name,last_name,avatar_color,photo_url').eq('id', session.user.id).single();
+    const email = session.user.email || '';
+    const first = p?.first_name || email.split('@')[0];
+    const initials = (first.charAt(0) + (p?.last_name ? p.last_name.charAt(0) : '')).toUpperCase();
+    const av = document.getElementById('navAvatar');
+    if (p?.photo_url) { av.innerHTML = `<img src="${p.photo_url}" alt="" style="width:100%;height:100%;object-fit:cover">`; av.style.background = 'transparent'; }
+    else { av.textContent = initials; av.style.background = p?.avatar_color || '#2f6fed'; }
+    document.getElementById('navEmail').textContent = email;
+    document.getElementById('navFirstName').textContent = `Hello, ${first}`;
+  });
+})();
+</script>
+<script src="messages-core.js"></script>
+<script>
+
+const M = SmtMsg, $ = id => document.getElementById(id), esc = M.esc;
+const P = new URLSearchParams(location.search);
+let THREADS = [], CUR = null, MSGS = [], PEOPLE = [], KIND = '', PEND = [], PCARD = null, REPLY = null, REC = null, OLDEST = null, DONE = false;
+const EMOJI = '😀 😂 😊 😍 🙏 👍 👏 🙌 🎉 ✅ ❌ ⚠️ 📦 🚢 ✈️ 🚚 🐟 🐠 🧊 🌡️ 📄 📎 📷 🕒 📅 💬 👀 🤝 💡 🔥 ❄️ 🌊 ⭐ 💯 🙂 😅 🤔 😮 😢 👋'.split(' ');
+
+function glide(p){ const on = p.querySelector('.on'), g = p.querySelector('.glide'); if(!on || !g) return; g.style.width = on.offsetWidth + 'px'; g.style.transform = `translateX(${on.offsetLeft}px)`; }
+function pills(id, fn){ const p = $(id); p.addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; p.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); glide(p); fn(b.dataset.k); }); setTimeout(() => glide(p), 60); }
+
+/* ---------- conversation list ---------- */
+async function loadInbox(){
+  try{ THREADS = await M.inbox(); }
+  catch(e){ $('threads').innerHTML = `<div class="m-none">Messages need smartuna_patch_messages.sql.<br>Run it in the Supabase SQL editor, then reload.<br><small>${esc(e.message || e)}</small></div>`; return; }
+  paintList();
+}
+function paintList(){
+  const q = $('q').value.trim().toLowerCase();
+  const rows = THREADS.filter(t => (!KIND || t.kind === KIND) && (!q || [t.title, t.subtitle, t.last_preview].some(v => String(v || '').toLowerCase().includes(q))));
+  const KL = { org:'ORG', team:'TEAM', group:'GROUP' };
+  $('threads').innerHTML = rows.length ? rows.map(t => {
+    const ty = M.typingIn(t.id), on = t.kind === 'direct' && M.online.has(t.other_id);
+    return `<div class="m-th ${CUR && CUR.id === t.id ? 'on' : ''}" data-id="${t.id}">${M.avatar(t, 44, on)}
+      <div style="min-width:0"><div class="n">${t.pinned ? M.svg('<path d="M15 4l5 5-3 1-4 4 1 4-1 1-4-4-5 5M8 11l5 5"/>', 12) : ''}<span style="overflow:hidden;text-overflow:ellipsis">${esc(t.title || 'Conversation')}</span>${KL[t.kind] ? `<span class="k">${KL[t.kind]}</span>` : ''}</div>
+        <div class="p ${ty ? 'ty' : ''}">${ty ? esc((t.kind === 'direct' ? '' : ty.name + ' ') + 'is typing…') : t.last_preview ? (t.last_mine ? 'You: ' : '') + esc(t.last_preview) : esc(t.subtitle || 'No messages yet')}</div></div>
+      <div class="r"><span class="t">${M.when(t.last_message_at)}</span>${t.unread ? `<span class="u">${t.unread > 99 ? '99+' : t.unread}</span>` : ''}</div></div>`;
+  }).join('') : `<div class="m-none">${THREADS.length ? 'Nothing matches.' : 'No conversations yet.<br>Use New to message a person, an organisation, your team or a group.'}</div>`;
+}
+$('threads').addEventListener('click', e => { const r = e.target.closest('.m-th'); if(r) openThread(r.dataset.id); });
+$('q').addEventListener('input', paintList);
+pills('pills', k => { KIND = k; paintList(); });
+
+/* ---------- a conversation ---------- */
+async function openThread(id){
+  const t = THREADS.find(x => x.id === id); if(!t) return;
+  CUR = { ...t, people:[] }; MSGS = []; OLDEST = null; DONE = false; PEND = []; PCARD = null; setReply(null); paintPend();
+  history.replaceState(null, '', 'messages.html?t=' + id);
+  $('empty').hidden = true; $('pane').hidden = false; $('app').classList.add('chatting');
+  paintHead(); paintList(); closeDrawer();
+  $('scroll').innerHTML = '<div class="m-sk" style="width:50%"></div><div class="m-sk" style="width:40%;margin-left:auto"></div>';
+  try{ CUR.people = await M.threadPeople(id); }catch(e){}
+  try{ MSGS = await M.messages(id); DONE = MSGS.length < 60; OLDEST = MSGS[0] && MSGS[0].created_at; }catch(e){ $('scroll').innerHTML = `<div class="m-none">${esc(e.message || e)}</div>`; return; }
+  paintMsgs(true);
+  M.markRead(id).then(() => { t.unread = 0; paintList(); badge(); });
+  $('txt').focus();
+}
+function paintHead(){
+  const t = CUR, on = t.kind === 'direct' && M.online.has(t.other_id), ty = M.typingIn(t.id);
+  $('chAv').innerHTML = M.avatar(t, 44, on);
+  $('chName').textContent = t.title || 'Conversation';
+  $('chSt').innerHTML = ty ? `<span class="sm-typing" style="color:#1f9d6b"><i></i><i></i><i></i></span><span style="color:#1f9d6b">${esc(t.kind === 'direct' ? 'typing' : ty.name + ' is typing')}</span>`
+    : t.kind === 'direct' ? (on ? '<i class="g"></i>Online' : esc(t.subtitle || '')) : esc(t.subtitle || '');
+  $('pinBtn').classList.toggle('on', !!t.pinned);
+}
+function readByOthers(m){ return (CUR.people || []).some(p => p.id !== M.me.id && p.last_read_at && p.last_read_at >= m.created_at); }
+function paintMsgs(bottom){
+  const sc = $('scroll'), keep = sc.scrollHeight - sc.scrollTop;
+  let html = DONE ? '' : '<div class="m-load"><button id="older">Load earlier messages</button></div>', lastDay = '', prev = null;
+  const showName = CUR.kind !== 'direct', ppl = new Map((CUR.people || []).map(p => [p.id, p]));
+  MSGS.forEach((m, i) => {
+    const day = new Date(m.created_at).toDateString();
+    if(day !== lastDay){ html += `<div class="sm-day">${M.dayLabel(m.created_at)}</div>`; lastDay = day; prev = null; }
+    const next = MSGS[i + 1], sameNext = next && next.sender_id === m.sender_id && new Date(next.created_at) - new Date(m.created_at) < 300000 && new Date(next.created_at).toDateString() === day;
+    const samePrev = prev && prev.sender_id === m.sender_id && new Date(m.created_at) - new Date(prev.created_at) < 300000;
+    const p = ppl.get(m.sender_id) || { name:m.sender_name, id:m.sender_id };
+    let b = M.bubble(m, { showName: showName && !samePrev, tight: samePrev, time: !sameNext, read: readByOthers(m),
+      avatar: !samePrev ? M.avatar({ kind:'direct', title:p.name, photo_url:p.photo_url, color:p.color, other_id:p.id }, 30) : null, gap: samePrev });
+    const q = m.reply_to && MSGS.find(x => x.id === m.reply_to);
+    if(q) b = b.replace('<div class="sm-b', `<div class="sm-b`).replace(/(<div class="sm-b[^"]*">)/, `$1<div class="sm-q">${esc(q.sender_name || '')}: ${esc(q.body || (q.card ? q.card.title : q.kind === 'voice' ? 'Voice note' : 'Attachment'))}</div>`);
+    if(!m.deleted_at && m.kind !== 'system') b = b.replace('<div class="sm-col">', `<div class="sm-col"><div class="m-mact"><button data-reply="${m.id}" title="Reply">${M.svg('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 016 6v4"/>', 14)}</button>${m.sender_id === M.me.id ? `<button data-del="${m.id}" title="Delete">${M.svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', 14)}</button>` : ''}</div>`);
+    html += b; prev = m;
+  });
+  if(!MSGS.length) html += `<div class="m-none" style="margin-top:60px">No messages yet. Say hello.</div>`;
+  sc.innerHTML = html; M.hydrate(sc);
+  if(bottom) sc.scrollTop = sc.scrollHeight; else sc.scrollTop = sc.scrollHeight - keep;
+  const o = $('older'); if(o) o.onclick = loadOlder;
+}
+async function loadOlder(){ const more = await M.messages(CUR.id, OLDEST); DONE = more.length < 60; if(more.length){ OLDEST = more[0].created_at; MSGS = more.concat(MSGS); } paintMsgs(false); }
+$('scroll').addEventListener('click', async e => {
+  const r = e.target.closest('[data-reply]'); if(r){ setReply(MSGS.find(m => m.id === r.dataset.reply)); return; }
+  const d = e.target.closest('[data-del]'); if(d && confirm('Delete this message for everyone?')){ await M.remove(d.dataset.del); const m = MSGS.find(x => x.id === d.dataset.del); if(m){ m.deleted_at = new Date().toISOString(); paintMsgs(false); } }
+});
+function setReply(m){ REPLY = m || null; $('replying').hidden = !m; if(m) $('replyTxt').textContent = `${m.sender_name || ''}: ${m.body || (m.card ? m.card.title : 'Attachment')}`; }
+$('replyX').onclick = () => setReply(null);
+$('backBtn').onclick = () => { $('app').classList.remove('chatting'); CUR = null; paintList(); history.replaceState(null, '', 'messages.html'); };
+$('pinBtn').onclick = async () => { if(!CUR) return; const t = THREADS.find(x => x.id === CUR.id); t.pinned = !t.pinned; CUR.pinned = t.pinned; await M.pin(CUR.id, t.pinned); paintHead(); await loadInbox(); };
+
+/* ---------- composing ---------- */
+const txt = $('txt');
+function grow(){ txt.style.height = 'auto'; txt.style.height = Math.min(140, txt.scrollHeight) + 'px'; canSend(); }
+function canSend(){ $('sendBtn').disabled = !(txt.value.trim() || PEND.length || PCARD); $('micBtn').hidden = !!(txt.value.trim() || PEND.length || PCARD); $('sendBtn').hidden = !$('micBtn').hidden && !REC; }
+txt.addEventListener('input', () => { grow(); if(CUR) M.typing(CUR.id); });
+txt.addEventListener('keydown', e => { if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); send(); } });
+$('sendBtn').onclick = () => REC ? stopRec(true) : send();
+function paintPend(){
+  $('pend').hidden = !(PEND.length || PCARD);
+  $('pend').innerHTML = PEND.map((f, i) => `<span class="pf">${/^image\//.test(f.type) ? `<img src="${URL.createObjectURL(f)}" alt="">` : M.svg('<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/>', 15)}<span>${esc(f.name)}</span><button data-rm="${i}">${M.svg('<path d="M6 6l12 12M18 6L6 18"/>', 12)}</button></span>`).join('')
+    + (PCARD ? `<span class="pf card">${M.svg(M.CARD_IC[PCARD.type], 15)}<span>${esc(PCARD.title)}</span><button data-rm="card">${M.svg('<path d="M6 6l12 12M18 6L6 18"/>', 12)}</button></span>` : '');
+  canSend();
+}
+$('pend').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if(!b) return; if(b.dataset.rm === 'card') PCARD = null; else PEND.splice(+b.dataset.rm, 1); paintPend(); });
+async function send(){
+  if(!CUR) return;
+  const body = txt.value.trim(); if(!body && !PEND.length && !PCARD) return;
+  $('sendBtn').disabled = true;
+  const files = PEND.splice(0), card = PCARD, reply = REPLY; PCARD = null; txt.value = ''; grow(); setReply(null); paintPend();
+  try{
+    const atts = []; for(const f of files) atts.push(await M.upload(CUR.id, f));
+    const m = await M.send(CUR.id, { kind: card ? 'card' : atts.length ? 'file' : 'text', body, attachments:atts, card, reply_to: reply ? reply.id : null });
+    addMsg(m);
+  }catch(e){ alert('Could not send: ' + (e.message || e)); txt.value = body; grow(); }
+}
+function addMsg(m){
+  if(!CUR || m.thread_id !== CUR.id || MSGS.some(x => x.id === m.id)) return;
+  const sc = $('scroll'), atBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 120 || m.sender_id === M.me.id;
+  MSGS.push(m); paintMsgs(atBottom);
+}
+
+/* emoji + attach */
+$('emo').innerHTML = EMOJI.map(e => `<button>${e}</button>`).join('');
+$('emo').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; const s = txt.selectionStart ?? txt.value.length; txt.value = txt.value.slice(0, s) + b.textContent + txt.value.slice(txt.selectionEnd ?? s); txt.focus(); txt.selectionStart = txt.selectionEnd = s + b.textContent.length; grow(); });
+function pop(id){ ['emo','att'].forEach(x => { if(x !== id) $(x).hidden = true; }); $(id).hidden = !$(id).hidden; }
+$('emoBtn').onclick = e => { e.stopPropagation(); pop('emo'); $('emo').style.left = 'auto'; $('emo').style.right = '70px'; };
+$('attBtn').onclick = e => { e.stopPropagation(); pop('att'); };
+document.addEventListener('click', e => { if(!e.target.closest('.pop')) { $('emo').hidden = true; $('att').hidden = true; } });
+$('att').addEventListener('click', e => { const b = e.target.closest('[data-att]'); if(!b) return; $('att').hidden = true;
+  if(b.dataset.att === 'img') $('imgIn').click(); else if(b.dataset.att === 'file') $('fileIn').click(); else openCards(); });
+['imgIn','fileIn'].forEach(id => $(id).onchange = e => { PEND.push(...[...e.target.files].filter(f => f.size <= 25 * 1048576)); e.target.value = ''; paintPend(); });
+$('chat').addEventListener('dragover', e => { if(CUR){ e.preventDefault(); } });
+$('chat').addEventListener('drop', e => { if(!CUR) return; e.preventDefault(); PEND.push(...[...e.dataTransfer.files]); paintPend(); });
+txt.addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if(fs.length){ e.preventDefault(); PEND.push(...fs); paintPend(); } });
+
+/* voice notes */
+let recT = 0;
+$('micBtn').onclick = async () => {
+  if(!CUR) return;
+  if(!navigator.mediaDevices || !window.MediaRecorder){ alert('Voice notes need microphone access, which this browser does not offer.'); return; }
+  REC = M.recorder();
+  try{ await REC.start((lv, t) => { $('recTm').textContent = M.fmtDur(t); const i = document.createElement('i'); i.style.height = Math.round(4 + lv * 22) + 'px'; $('recLv').appendChild(i); if($('recLv').children.length > 80) $('recLv').firstChild.remove(); }); }
+  catch(e){ REC = null; alert('Could not use the microphone: ' + (e.message || e)); return; }
+  $('recLv').innerHTML = ''; $('bar').classList.add('recording'); $('micBtn').hidden = true; $('sendBtn').hidden = false; $('sendBtn').disabled = false;
+  $('sendBtn').innerHTML = M.svg('<path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/>', 18);
+};
+async function stopRec(sendIt){
+  const r = REC; REC = null; $('bar').classList.remove('recording');
+  if(!sendIt){ r.cancel(); canSend(); return; }
+  const out = await r.stop(); canSend();
+  if(out.duration < .6) return;
+  try{
+    const ext = /ogg/.test(out.blob.type) ? 'ogg' : /mp4|aac/.test(out.blob.type) ? 'm4a' : 'webm';
+    const f = new File([out.blob], `voice-note.${ext}`, { type:out.blob.type || 'audio/webm' });
+    const a = await M.upload(CUR.id, f, { duration:+out.duration.toFixed(1), peaks:out.peaks });
+    addMsg(await M.send(CUR.id, { kind:'voice', attachments:[a] }));
+  }catch(e){ alert('Could not send the voice note: ' + (e.message || e)); }
+}
+$('recX').onclick = () => stopRec(false);
+
+/* ---------- drawer: photos, files, members ---------- */
+async function openDrawer(kind){
+  $('drawer').classList.add('open'); document.querySelectorAll('[data-drawer]').forEach(b => b.classList.toggle('on', b.dataset.drawer === kind));
+  $('drT').textContent = kind === 'media' ? 'Photos' : 'Files and members';
+  const all = MSGS.filter(m => !m.deleted_at).flatMap(m => (m.attachments || []).map(a => ({ ...a, at:m.created_at })));
+  if(kind === 'media'){
+    const im = all.filter(a => /^image\//.test(a.type)).reverse();
+    $('drB').innerHTML = im.length ? `<div class="dgrid">${im.map(a => `<a data-sm-href="${esc(a.path)}" target="_blank"><img data-sm-src="${esc(a.path)}" alt=""></a>`).join('')}</div>` : '<div class="m-none">No photos in this conversation yet.</div>';
+  } else {
+    const fs = all.filter(a => !/^image\//.test(a.type)).reverse(), cards = MSGS.filter(m => m.card && !m.deleted_at).reverse();
+    $('drB').innerHTML = `<div class="dsec">PEOPLE</div>${(CUR.people || []).map(p => `<div class="dmem">${M.avatar({ kind:'direct', title:p.name, photo_url:p.photo_url, color:p.color, other_id:p.id }, 30, M.online.has(p.id))}<span>${esc(p.name)}${p.id === M.me.id ? ' (you)' : ''}<small>${esc(p.company || '')}</small></span></div>`).join('') || `<div class="m-none" style="padding:10px">${CUR.kind === 'org' ? 'Everyone in both organisations' : CUR.kind === 'team' ? 'Everyone in the organisation' : ''}</div>`}
+      <div class="dsec">RECORDS</div>${cards.map(m => `<a class="dfile" href="${esc(m.card.href)}">${M.svg(M.CARD_IC[m.card.type], 16)}<span>${esc(m.card.title)}<small>${esc(M.CARD_TYPES[m.card.type] || '')}</small></span></a>`).join('') || '<div class="hint" style="font-size:12px;color:var(--muted)">None shared yet.</div>'}
+      <div class="dsec">FILES AND VOICE NOTES</div>${fs.map(a => `<a class="dfile" data-sm-href="${esc(a.path)}" target="_blank">${M.svg('<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/>', 16)}<span>${esc(a.name)}<small>${M.when(a.at)}</small></span></a>`).join('') || '<div class="hint" style="font-size:12px;color:var(--muted)">None yet.</div>'}`;
+  }
+  M.hydrate($('drB'));
+}
+function closeDrawer(){ $('drawer').classList.remove('open'); document.querySelectorAll('[data-drawer]').forEach(b => b.classList.remove('on')); }
+document.querySelectorAll('[data-drawer]').forEach(b => b.onclick = () => b.classList.contains('on') ? closeDrawer() : openDrawer(b.dataset.drawer));
+$('drX').onclick = closeDrawer;
+
+/* ---------- new conversation ---------- */
+let NK = 'direct', NSEL = new Set(), NT;
+function openNew(){ NSEL.clear(); $('newMod').classList.add('open'); $('newQ').value = ''; $('grpName').value = ''; setTimeout(() => glide($('newPills')), 30); paintNewMode(); $('newQ').focus(); }
+function paintNewMode(){
+  $('grpName').hidden = NK !== 'group'; $('myOrg').hidden = !(NK === 'org' || NK === 'team') || M.orgs.length < 2;
+  $('newQ').hidden = NK === 'team';
+  $('newQ').placeholder = NK === 'org' ? 'Search organisations' : 'Search people';
+  $('newHint').textContent = { direct:'A private conversation with one person, in any organisation.', org:'A shared inbox between your organisation and another. Every member of both can read and reply.',
+    team:'Everyone in your organisation.', group:'Pick the people to add, then name the group.' }[NK];
+  $('myOrg').innerHTML = M.orgs.map(o => `<option value="${o.id}">As ${esc(o.name)}</option>`).join('');
+  $('newGo').textContent = NK === 'group' ? 'Create group' : 'Start';
+  NSEL.clear(); searchNew();
+}
+async function searchNew(){
+  clearTimeout(NT); NT = setTimeout(async () => {
+    const q = $('newQ').value.trim(), L = $('newList');
+    if(NK === 'team'){ L.innerHTML = M.orgs.length ? M.orgs.map(o => `<div class="row ${NSEL.has(o.id) ? 'sel' : ''}" data-v="${o.id}">${M.avatar({ kind:'team' }, 38)}<span><b>${esc(o.name)}</b><small>Team chat</small></span><span class="chk">${M.svg('<path d="M5 12l5 5L19 7"/>', 13)}</span></div>`).join('') : '<div class="m-none">You are not in an organisation yet.</div>'; selCheck(); return; }
+    try{
+      const rows = NK === 'org' ? (await M.orgList(q)).filter(o => !o.mine) : await M.people(q);
+      L.innerHTML = rows.length ? rows.map(r => NK === 'org'
+        ? `<div class="row ${NSEL.has(r.id) ? 'sel' : ''}" data-v="${r.id}">${M.avatar({ kind:'org' }, 38)}<span><b>${esc(r.name)}</b><small>${esc(r.country || '')}</small></span><span class="chk">${M.svg('<path d="M5 12l5 5L19 7"/>', 13)}</span></div>`
+        : `<div class="row ${NSEL.has(r.id) ? 'sel' : ''}" data-v="${r.id}">${M.avatar({ kind:'direct', title:r.name, photo_url:r.photo_url, color:r.color, other_id:r.id }, 38, M.online.has(r.id))}<span><b>${esc(r.name)}</b><small>${esc(r.company || 'No organisation')}</small></span><span class="chk">${M.svg('<path d="M5 12l5 5L19 7"/>', 13)}</span></div>`).join('')
+        : '<div class="m-none">Nobody found.</div>';
+    }catch(e){ L.innerHTML = `<div class="m-none">${esc(e.message || e)}</div>`; }
+    selCheck();
+  }, 180);
+}
+function selCheck(){ $('newGo').disabled = NK === 'group' ? !(NSEL.size && $('grpName').value.trim()) : NSEL.size !== 1; }
+$('newList').addEventListener('click', e => { const r = e.target.closest('[data-v]'); if(!r) return; const v = r.dataset.v;
+  if(NK === 'group'){ NSEL.has(v) ? NSEL.delete(v) : NSEL.add(v); r.classList.toggle('sel'); }
+  else { NSEL.clear(); NSEL.add(v); $('newList').querySelectorAll('.row').forEach(x => x.classList.toggle('sel', x === r)); }
+  selCheck(); if(NK !== 'group' && e.detail === 2) $('newGo').click(); });
+$('newQ').addEventListener('input', searchNew); $('grpName').addEventListener('input', selCheck);
+pills('newPills', k => { NK = k; paintNewMode(); });
+$('newBtn').onclick = openNew;
+$('newGo').onclick = async () => {
+  const v = [...NSEL][0]; let id;
+  try{
+    if(NK === 'direct') id = await M.direct(v);
+    else if(NK === 'org') id = await M.orgThread($('myOrg').value || (M.orgs[0] || {}).id, v);
+    else if(NK === 'team') id = await M.team(v);
+    else id = await M.group($('grpName').value.trim(), [...NSEL]);
+  }catch(e){ alert(e.message || e); return; }
+  $('newMod').classList.remove('open'); await loadInbox(); openThread(id);
+};
+document.querySelectorAll('.mod').forEach(m => m.addEventListener('click', e => { if(e.target === m || e.target.closest('[data-close]')) m.classList.remove('open'); }));
+
+/* ---------- SmarTuna record cards ---------- */
+let CK = '', CT;
+function openCards(){ $('cardMod').classList.add('open'); $('cardQ').value = ''; setTimeout(() => glide($('cardPills')), 30); searchCards(); $('cardQ').focus(); }
+function searchCards(){ clearTimeout(CT); CT = setTimeout(async () => {
+  $('cardList').innerHTML = '<div class="m-sk"></div><div class="m-sk"></div>';
+  const rows = await M.cardSearch($('cardQ').value, CK);
+  $('cardList')._rows = rows;
+  $('cardList').innerHTML = rows.length ? rows.map((c, i) => `<div class="row cres" data-i="${i}"><span class="ic">${M.svg(M.CARD_IC[c.type], 16)}</span><span><b>${esc(c.title)}</b><small>${esc(M.CARD_TYPES[c.type])}${c.subtitle ? ' · ' + esc(c.subtitle) : ''}</small></span></div>`).join('')
+    : '<div class="m-none">Nothing found that you can share.</div>';
+}, 200); }
+$('cardQ').addEventListener('input', searchCards);
+pills('cardPills', k => { CK = k; searchCards(); });
+$('cardList').addEventListener('click', e => { const r = e.target.closest('[data-i]'); if(!r) return; PCARD = $('cardList')._rows[+r.dataset.i]; $('cardMod').classList.remove('open'); paintPend(); txt.focus(); });
+
+/* ---------- live ---------- */
+function badge(){ const n = THREADS.reduce((t, x) => t + (x.unread || 0), 0); window.SmtMsgBadge && window.SmtMsgBadge(n); }
+M.on(async (ev, data) => {
+  if(ev === 'message'){
+    if(CUR && data.thread_id === CUR.id){ addMsg(data); if(data.sender_id !== M.me.id) M.markRead(CUR.id); }
+    const t = THREADS.find(x => x.id === data.thread_id);
+    if(t){ t.last_message_at = data.created_at; t.last_preview = data.body || (data.kind === 'voice' ? 'Voice note' : data.card ? data.card.title : 'Attachment'); t.last_mine = data.sender_id === M.me.id;
+      if(!(CUR && CUR.id === t.id) && data.sender_id !== M.me.id) t.unread = (t.unread || 0) + 1;
+      THREADS.sort((a, b) => (b.pinned - a.pinned) || String(b.last_message_at || '').localeCompare(String(a.last_message_at || ''))); paintList(); badge(); }
+    else loadInbox();
+  }
+  if(ev === 'update' && CUR && data.thread_id === CUR.id){ const i = MSGS.findIndex(m => m.id === data.id); if(i >= 0){ MSGS[i] = data; paintMsgs(false); } }
+  if(ev === 'presence' || ev === 'typing'){ paintList(); if(CUR) paintHead(); }
+});
+window.addEventListener('focus', async () => { if(CUR){ try{ CUR.people = await M.threadPeople(CUR.id); paintMsgs(false); }catch(e){} } });
+
+(async () => {
+  const me = await M.init(); if(!me){ location.href = 'login.html'; return; }
+  await loadInbox(); badge();
+  const to = P.get('to'), t = P.get('t');
+  if(to){ try{ const id = await M.direct(to); await loadInbox(); openThread(id); }catch(e){} }
+  else if(t && THREADS.some(x => x.id === t)) openThread(t);
+  canSend();
+})();
+
+</script>
+<script src="notifications.js"></script>
+
+<script src="module-loader.js"></script>
+<script>
+if (typeof window.launchModule !== 'function') { window.launchModule = function(url){ window.location.href = url; }; }
+</script>
+</body>
+</html>

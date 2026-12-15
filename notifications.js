@@ -153,3 +153,10 @@
   }
   if (document.readyState === 'complete') start(); else window.addEventListener('load', start);
 })();
+
+/* Messages: mini chat docked bottom-right (next to the voice assistant) + unread count on the Messages nav item */
+(function () {
+  if (window.__smtMiniLoad) return; window.__smtMiniLoad = true;
+  const go = () => { const s = document.createElement('script'); s.src = 'messages-mini.js'; document.body.appendChild(s); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+})();
