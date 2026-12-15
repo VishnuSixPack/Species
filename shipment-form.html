@@ -1296,7 +1296,7 @@ body *{font-weight:400!important}
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-shared.js"></script>
 
 <script>
 (function(){
@@ -2503,7 +2503,17 @@ async function tol(table, payload, id, tries=0){
     const msg = res.error.message || res.error.details || "";
     const m = msg.match(/['"](\w+)['"]\s*column/i) || msg.match(/column\s*['"]?(\w+)['"]?\s+(?:of relation|does not exist)/i);
     if(m && clean[m[1]]!==undefined){ console.warn("Skipping column not in the database yet:", table, m[1]); delete clean[m[1]]; return tol(table, clean, id, tries+1); }
-    throw res.error;
+    /* a link column expects a uuid but the picked record has a number id (e.g. species or products keyed by integer):
+       keep the name that was saved beside it and leave the link empty */
+    const u = msg.match(/invalid input syntax for type uuid:\s*"([^"]*)"/i);
+    const u2 = msg.match(/column\s+"(\w+_id)"\s+is of type uuid but expression is of type/i);
+    if(u2 && clean[u2[1]]!=null){ console.warn(`${table}: ${u2[1]} = "${clean[u2[1]]}" is not a uuid; saved without the link`); clean[u2[1]] = null; return tol(table, clean, id, tries+1); }
+    if(u){
+      const bad = Object.keys(clean).filter(k => /_id$/.test(k) && clean[k]!=null && String(clean[k])===u[1]);
+      if(bad.length){ console.warn(`${table}: ${bad.join(", ")} = "${u[1]}" is not a uuid; saved without the link`); bad.forEach(k=>{ clean[k] = null; }); return tol(table, clean, id, tries+1); }
+    }
+    const where = {shipments:"shipment details", shipment_legs:"a transport leg", shipment_vessels:"a vessel", shipment_items:"a product line", shipment_batches:"a batch / lot"}[table] || table;
+    const e = new Error(`While saving ${where}: ${msg}`); e.code = res.error.code; e.details = res.error.details; throw e;
   }
   return id ? {id} : res.data;
 }
