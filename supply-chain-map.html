@@ -394,6 +394,7 @@
             <a href="Species.html" class="nav-dropdown-item">Species</a>
             <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
             <a href="warehouse-list.html" class="nav-dropdown-item">Warehouse</a>
+            <a href="processing-plant-list.html" class="nav-dropdown-item">Processing Plants</a>
             <a href="port-list.html" class="nav-dropdown-item">Ports</a>
             <a href="airport-list.html" class="nav-dropdown-item">Airports</a>
             <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
@@ -605,7 +606,7 @@ const LIVE = {
   async facilitiesByName(names){
     const or = names.map(n => `name.ilike.${String(n).replace(/[,()*%]/g,'')}`).join(','); if(!or) return [];
     const out = [];
-    for(const [t, kind] of [['cold_storage_facilities','cold_storage'], ['warehouse_facilities','warehouse']]){
+    for(const [t, kind] of [['cold_storage_facilities','cold_storage'], ['warehouse_facilities','warehouse'], ['processing_plants','processing_plant']]){
       try{ const { data } = await db.from(t).select('id,name,city,country,latitude,longitude').or(or); (data || []).forEach(f => out.push({ ...f, kind })); }catch(e){}
     }
     return out;
@@ -1142,7 +1143,7 @@ function buildTimeline(){
     if(s.kind === 'storage'){ const p = s.at ? { ...s.at, type: s.fac === 'warehouse' ? 'warehouse' : 'cold storage' } : null; items.push({ type:'storage', s, start:p, end:p }); continue; }
     if(s.kind === 'transform'){ const p = s.at ? { ...s.at, type:'processing plant', name: s.plant || s.at.name } : null; items.push({ type:'process', s, start:p, end:p }); continue; }
     if(s.kind === 'shipment'){
-      const t = p => p.ok ? { lat:p.lat, lng:p.lng, name:p.short || p.name, type: p.airport ? 'airport' : p.facility === 'warehouse' ? 'warehouse' : p.facility ? 'cold storage' : 'port' } : null;
+      const t = p => p.ok ? { lat:p.lat, lng:p.lng, name:p.short || p.name, type: p.airport ? 'airport' : p.facility === 'warehouse' ? 'warehouse' : p.facility === 'processing_plant' ? 'processing plant' : p.facility ? 'cold storage' : 'port' } : null;
       items.push({ type:'ship', s, letter:String.fromCharCode(65 + (shipN++ % 26)), start:t(s.a), end:t(s.b) });
     }
   }

@@ -249,6 +249,14 @@
   @keyframes sh{to{background-position:-200% 0}}
   @media (max-width:640px){ .search-box{width:100%} .tools{width:100%} }
 
+  .cs-foot .owner{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .cs-foot .owner em{font-style:normal;color:var(--faint)}
+  .cs-foot .mine{font-weight:400;font-family:var(--mono);font-size:10px;color:var(--accent);border:1px solid #cddcfb;background:#f3f7ff;border-radius:999px;padding:0 7px;margin-left:6px}
+  .cs-foot .mine.u{color:#9a6a12;border-color:#efdcae;background:#fdf7e7}
+  .vpills{position:relative;display:inline-flex;padding:3px;border:1px solid var(--line);border-radius:999px;background:var(--white);flex:none}
+  .vpills button{position:relative;z-index:1;height:32px;padding:0 14px;border:0;background:none;border-radius:999px;font:inherit;font-size:12.5px;font-weight:300;color:var(--muted);cursor:pointer;transition:color .25s;white-space:nowrap}
+  .vpills button.on{color:#fff}
+  .vpills .glide{position:absolute;top:3px;bottom:3px;left:0;border-radius:999px;background:var(--accent);transition:transform .35s cubic-bezier(.2,.8,.2,1),width .35s cubic-bezier(.2,.8,.2,1)}
 </style>
 </head>
 <body>
@@ -281,6 +289,7 @@
             <a href="Species.html" class="nav-dropdown-item">Species</a>
             <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
             <a href="warehouse-list.html" class="nav-dropdown-item">Warehouse</a>
+            <a href="processing-plant-list.html" class="nav-dropdown-item">Processing Plants</a>
             <a href="port-list.html" class="nav-dropdown-item">Ports</a>
             <a href="airport-list.html" class="nav-dropdown-item">Airports</a>
             <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
@@ -361,18 +370,39 @@ const SUPABASE_URL='https://enbdaajcromxmhgcverp.supabase.co';
 const SUPABASE_ANON='sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5';
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON);
 const $=id=>document.getElementById(id);
+/* organisations the signed-in user belongs to (profiles.company_id + active company_members) */
+async function smtMyOrgs(uid){
+  const ids = new Set();
+  try{ const { data:p } = await sb.from('profiles').select('company_id').eq('id', uid).maybeSingle(); if(p && p.company_id) ids.add(p.company_id); }catch(e){}
+  try{ const { data:m } = await sb.from('company_members').select('company_id,status').eq('user_id', uid); (m||[]).forEach(x => { if((x.status||'active') === 'active') ids.add(x.company_id); }); }catch(e){}
+  return [...ids];
+}
+const REL_LIST = ['Lease','Contract','Toll processing','Other'];
+const fmtD = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) : '';
+let MY_ORGS=[], OWNERS={}, VIEW='all', LEASED=new Set();
+
 let isAdmin=false, all=[];
 
 (async function init(){
   const {data:{user}}=await sb.auth.getUser();
-  if(!user){ location.href='index.html'; return; }
+  if(!user){ location.href='login.html'; return; }
   const {data:prof}=await sb.from('profiles').select('role, first_name, last_name, avatar_color, photo_url').eq('id',user.id).single();
   isAdmin=prof&&['admin','operator'].includes(prof.role);
   applyAvatar(prof,user.email);
-  if(isAdmin){ $('addBtn').style.display='inline-flex'; $('sub').textContent='Shared directory of cold storage facilities. You can see every facility and the organisations attached to each.'; }
-  else $('sub').textContent='Cold storage facilities your organisation has access to.';
+  MY_ORGS=await smtMyOrgs(user.id);
+  if(isAdmin||MY_ORGS.length) $('addBtn').style.display='inline-flex';
+  if(isAdmin){ $('sub').textContent='Shared directory of cold storage facilities. You can see every facility and the organisations attached to each.'; }
+  else $('sub').textContent='Cold storage your organisation owns, leases or has under contract.';
   await load();
   $('q').addEventListener('input',render);
+  if(!isAdmin||MY_ORGS.length){
+    const pills=document.createElement('div'); pills.className='vpills'; pills.id='vp';
+    pills.innerHTML='<span class="glide"></span><button class="on" data-v="all">All</button><button data-v="own">Owned by us</button><button data-v="used">Leased or contracted</button>';
+    $('q').closest('label,div').after(pills);
+    const glide=()=>{ const on=pills.querySelector('.on'), g=pills.querySelector('.glide'); g.style.width=on.offsetWidth+'px'; g.style.transform=`translateX(${on.offsetLeft}px)`; };
+    pills.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; pills.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); VIEW=b.dataset.v; glide(); render(); });
+    (document.fonts?document.fonts.ready:Promise.resolve()).then(glide); setTimeout(glide,50);
+  }
 })();
 
 async function load(){
@@ -380,7 +410,10 @@ async function load(){
   const {data:facs,error}=await sb.from('cold_storage_facilities').select('*').order('name');
   if(error){ $('grid').innerHTML=`<div class="empty-state"><div class="big">Couldn't load facilities</div>${esc(error.message)}</div>`; return; }
   all=facs||[];
-  if(isAdmin&&all.length){
+  const oids=[...new Set(all.map(f=>f.parent_company_id).filter(Boolean))];
+  if(oids.length){ const {data:os}=await sb.from('companies').select('id,company_name').in('id',oids); (os||[]).forEach(o=>OWNERS[o.id]=o.company_name); }
+  if(all.length && MY_ORGS.length){ const {data:mine}=await sb.from('cold_storage_access').select('facility_id').in('company_id',MY_ORGS); LEASED=new Set((mine||[]).map(x=>x.facility_id)); }
+  if(all.length){
     const ids=all.map(f=>f.id);
     const {data:grants}=await sb.from('cold_storage_access').select('facility_id, company_id').in('facility_id',ids);
     const counts={}; (grants||[]).forEach(g=>counts[g.facility_id]=(counts[g.facility_id]||0)+1);
@@ -391,7 +424,8 @@ async function load(){
 
 function render(){
   const q=($('q').value||'').toLowerCase().trim();
-  const rows=all.filter(f=>!q||[f.name,f.city,f.country].some(v=>(v||'').toLowerCase().includes(q)));
+  const rows=all.filter(f=>(VIEW==='all'||(VIEW==='own'&&MY_ORGS.includes(f.parent_company_id))||(VIEW==='used'&&LEASED.has(f.id)))
+    &&(!q||[f.name,f.city,f.country,OWNERS[f.parent_company_id]].some(v=>(v||'').toLowerCase().includes(q))));
   if(!rows.length){
     $('grid').innerHTML=all.length
       ?`<div class="empty-state"><div class="big">No matches</div>Try a different search.</div>`
@@ -400,7 +434,7 @@ function render(){
   }
   $('grid').innerHTML=rows.map(card).join('');
   document.querySelectorAll('.cs-card').forEach(el=>{
-    el.onclick=()=>location.href=(isAdmin?'cold-storage.html?id=':'cold-storage-detail.html?id=')+encodeURIComponent(el.dataset.id);
+    el.onclick=()=>location.href='cold-storage-detail.html?id='+encodeURIComponent(el.dataset.id);
   });
 }
 
@@ -420,15 +454,15 @@ function card(f,i){
       ${t('<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 14.8V4a2 2 0 00-4 0v10.8a4 4 0 104 0z"/></svg>','Temperature',temp)}
       ${t('<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg>','Capacity',f.storage_capacity)}
     </div>
-    <div class="cs-foot"><span>${f.gln?('GLN '+esc(f.gln)):''}</span>
-      ${isAdmin?`<span class="orgcount"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>${f._orgs||0} org${f._orgs===1?'':'s'}</span>`:''}</div>
+    <div class="cs-foot"><span class="owner">${OWNERS[f.parent_company_id]?esc(OWNERS[f.parent_company_id]):'<em>No owner set</em>'}${MY_ORGS.includes(f.parent_company_id)?'<b class="mine">Yours</b>':LEASED.has(f.id)?'<b class="mine u">Leased / contract</b>':''}</span>
+      ${f._orgs?`<span class="orgcount"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>${f._orgs||0} org${f._orgs===1?'':'s'}</span>`:''}</div>
   </div>`;
 }
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
 function toggleAvatarMenu(){ $('avatarMenu').classList.toggle('open'); }
 document.addEventListener('click',e=>{ if(!e.target.closest('.avatar-wrap')) $('avatarMenu')?.classList.remove('open'); });
-async function handleLogout(){ await sb.auth.signOut(); location.href='index.html'; }
+async function handleLogout(){ await sb.auth.signOut(); location.href='login.html'; }
 function applyAvatar(p,email){
   const first=(p&&p.first_name)||(email?email.split('@')[0]:'')||'User';
   const last=(p&&p.last_name)||'';

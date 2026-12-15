@@ -262,6 +262,31 @@
   @media (max-width:1100px){ .main-grid{grid-template-columns:1fr} .side{position:static} }
   @media (max-width:760px){ .facts{grid-template-columns:1fr 1fr} .cert-two-col{grid-template-columns:1fr} .contact{grid-template-columns:1fr 1fr} }
 
+  .nt-ed-wrap{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:12px;transition:border-color .2s,box-shadow .2s}
+  .nt-ed-wrap:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px rgba(47,111,237,.10)}
+  .nt-tools{display:flex;align-items:center;gap:2px;padding:6px 8px;border-bottom:1px solid var(--line);background:#fafbfc}
+  .nt-tools button{width:30px;height:28px;border:0;background:none;border-radius:8px;color:var(--muted);cursor:pointer;display:grid;place-items:center;font:inherit;font-size:13px}
+  .nt-tools button:hover{background:#eef2f9;color:var(--ink)} .nt-tools button.on{background:#e8f0fe;color:var(--accent)}
+  .nt-tools svg{width:15px;height:15px} .nt-tools .sep{width:1px;height:18px;background:var(--line);margin:0 4px}
+  .nt-ed{min-height:84px;max-height:260px;overflow:auto;padding:12px 14px;font-size:13.5px;font-weight:300;line-height:1.6;outline:0}
+  .nt-ed:empty::before{content:attr(data-ph);color:#b3bac6}
+  .nt-ed ul,.nt-ed ol,.note-b ul,.note-b ol{margin:4px 0;padding-left:22px}
+  .nt-ed b,.nt-ed strong,.note-b b,.note-b strong{font-weight:600!important}
+  .nt-ed a,.note-b a{color:var(--accent)}
+  .nt-foot{display:flex;justify-content:flex-end;gap:8px;padding:8px 10px;border-top:1px solid #eef0f3}
+  .note{padding:12px 0;border-top:1px solid #eef0f3}
+  .note:first-child{border-top:0}
+  .note-h{display:flex;align-items:center;gap:9px}
+  .note-av{width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-size:10px;display:grid;place-items:center;flex:none}
+  .note-who{font-size:13px} .note-when{font-family:Consolas,monospace;font-size:10.5px;color:var(--faint)}
+  .note-act{margin-left:auto;display:flex;gap:4px}
+  .note-act button{border:0;background:none;font:inherit;font-size:12px;color:var(--faint);cursor:pointer;padding:2px 8px;border-radius:7px}
+  .note-act button:hover{color:var(--accent);background:#f3f7ff}
+  .note-b{font-size:13.5px;font-weight:300;line-height:1.6;margin:6px 0 0 35px;overflow-wrap:anywhere}
+  #siteNotes.off .nt-ed-wrap{display:none}
+  #siteNotes [hidden]{display:none!important}
+  .org-row .rel{font-family:var(--mono);font-size:10.5px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 9px;white-space:nowrap;align-self:center}
+  .org-row .rel.own{color:var(--accent);border-color:#cddcfb;background:#f3f7ff}
 </style>
 </head>
 <body>
@@ -294,6 +319,7 @@
             <a href="Species.html" class="nav-dropdown-item">Species</a>
             <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
             <a href="warehouse-list.html" class="nav-dropdown-item">Warehouse</a>
+            <a href="processing-plant-list.html" class="nav-dropdown-item">Processing Plants</a>
             <a href="port-list.html" class="nav-dropdown-item">Ports</a>
             <a href="airport-list.html" class="nav-dropdown-item">Airports</a>
             <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
@@ -361,6 +387,16 @@ const SUPABASE_URL='https://enbdaajcromxmhgcverp.supabase.co';
 const SUPABASE_ANON='sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5';
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON);
 const $=id=>document.getElementById(id);
+/* organisations the signed-in user belongs to (profiles.company_id + active company_members) */
+async function smtMyOrgs(uid){
+  const ids = new Set();
+  try{ const { data:p } = await sb.from('profiles').select('company_id').eq('id', uid).maybeSingle(); if(p && p.company_id) ids.add(p.company_id); }catch(e){}
+  try{ const { data:m } = await sb.from('company_members').select('company_id,status').eq('user_id', uid); (m||[]).forEach(x => { if((x.status||'active') === 'active') ids.add(x.company_id); }); }catch(e){}
+  return [...ids];
+}
+const REL_LIST = ['Lease','Contract','Toll processing','Other'];
+const fmtD = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) : '';
+
 const id=new URLSearchParams(location.search).get('id');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tile=(l,v,opt={})=>`<div class="tile${opt.full?' full':''}"><div class="lbl">${esc(l)}</div><div class="v${(v==null||v==='')?' empty':''}${opt.mono?' mono':''}">${opt.html?(v||'—'):esc(v==null||v===''?'—':v)}</div></div>`;
@@ -380,13 +416,75 @@ const link=u=>u?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a
     sb.from('warehouse_contacts').select('*').eq('facility_id',id),
     sb.from('warehouse_certifications').select('*').eq('facility_id',id)
   ]);
-  let grants=[];
-  if(isAdmin){
-    const r=await sb.from('warehouse_access').select('company_id, granted_at, companies(company_name)').eq('facility_id',id);
-    grants=r.data||[];
-  }
-  render(f,contacts||[],certs||[],grants,isAdmin);
+  const myOrgs=await smtMyOrgs(user.id);
+  const canEdit=isAdmin||myOrgs.includes(f.parent_company_id);
+  if(f.parent_company_id){ const {data:own}=await sb.from('companies').select('company_name').eq('id',f.parent_company_id).maybeSingle(); f.parent_company_name=own?own.company_name:''; }
+  let r=await sb.from('warehouse_access').select('company_id, relation, valid_from, valid_to').eq('facility_id',id);
+  if(r.error) r=await sb.from('warehouse_access').select('company_id').eq('facility_id',id);
+  const grants=r.data||[];
+  if(grants.length){ const {data:cn}=await sb.from('companies').select('id,company_name').in('id',grants.map(g=>g.company_id)); const nm={}; (cn||[]).forEach(c=>nm[c.id]=c.company_name); grants.forEach(g=>g.companies={company_name:nm[g.company_id]}); }
+  render(f,contacts||[],certs||[],grants,canEdit);
+  initNotes(f.id, user, canEdit);
 })();
+
+const SITE_KIND_KEY='warehouse';
+
+/* ---------- site notes (public.site_notes, smartuna_patch_sites_2.sql) ---------- */
+const NOTE_OK = new Set(['B','STRONG','I','EM','U','UL','OL','LI','P','BR','DIV','A','SPAN']);
+function cleanNote(html){
+  const d = document.createElement('div'); d.innerHTML = html || '';
+  (function walk(n){ [...n.childNodes].forEach(c => {
+    if(c.nodeType === 1){
+      if(!NOTE_OK.has(c.tagName)){ walk(c); c.replaceWith(...c.childNodes); return; }
+      [...c.attributes].forEach(a => { if(!(c.tagName === 'A' && a.name === 'href' && /^(https?:|mailto:)/i.test(a.value))) c.removeAttribute(a.name); });
+      if(c.tagName === 'A'){ c.setAttribute('target','_blank'); c.setAttribute('rel','noopener'); }
+      walk(c);
+    } else if(c.nodeType !== 3) c.remove();
+  }); })(d);
+  return d.innerHTML.trim();
+}
+const noteEmpty = h => !String(cleanNote(h)).replace(/<br>|<\/?(p|div)>|&nbsp;|\s/g, '');
+let NOTES_CTX = null;
+async function initNotes(siteId, user, canEdit){
+  const box = $('siteNotes'); if(!box) return;
+  const { data:p } = await sb.from('profiles').select('first_name,last_name').eq('id', user.id).maybeSingle();
+  NOTES_CTX = { siteId, uid:user.id, me:[p?.first_name, p?.last_name].filter(Boolean).join(' ') || user.email || 'Me', canEdit };
+  await paintNotes();
+}
+async function paintNotes(){
+  const list = $('noteList');
+  const { data, error } = await sb.from('site_notes').select('*').eq('site_kind', SITE_KIND_KEY).eq('site_id', NOTES_CTX.siteId).order('created_at', { ascending:false });
+  if(error){ $('siteNotes').classList.add('off'); list.innerHTML = `<div class="muted">Notes need smartuna_patch_sites_2.sql. Run it in the Supabase SQL editor, then reload.</div>`; return; }
+  $('noteCount').textContent = data.length || '';
+  list.innerHTML = data.length ? data.map(n => `<div class="note" data-id="${n.id}">
+      <div class="note-h"><span class="note-av">${esc((n.author_name || '?').split(/\s+/).map(x => x[0]).slice(0,2).join('').toUpperCase())}</span>
+        <span class="note-who">${esc(n.author_name || 'Someone')}</span><span class="note-when">${new Date(n.created_at).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}${n.updated_at && n.updated_at !== n.created_at && (new Date(n.updated_at) - new Date(n.created_at)) > 60000 ? ' · edited' : ''}</span>
+        ${(n.author_id === NOTES_CTX.uid || NOTES_CTX.canEdit) ? `<span class="note-act"><button type="button" onclick="editNote('${n.id}')">Edit</button><button type="button" onclick="delNote('${n.id}')">Delete</button></span>` : ''}</div>
+      <div class="note-b">${cleanNote(n.body_html)}</div></div>`).join('')
+    : `<div class="muted">No notes yet. Write what is happening at this site: what is stored or processed, who handles it, issues, changes.</div>`;
+  list._data = data;
+}
+function noteCmd(cmd){
+  const ed = $('noteEd'); ed.focus();
+  if(cmd === 'link'){ const u = prompt('Link address (https://…)'); if(u && /^(https?:|mailto:)/i.test(u)) document.execCommand('createLink', false, u); return; }
+  document.execCommand(cmd, false, null); noteTools();
+}
+function noteTools(){ document.querySelectorAll('.nt-tools [data-cmd]').forEach(b => { try{ b.classList.toggle('on', ['bold','italic','underline','insertUnorderedList','insertOrderedList'].includes(b.dataset.cmd) && document.queryCommandState(b.dataset.cmd)); }catch(e){} }); }
+document.addEventListener('selectionchange', () => { if(document.activeElement && document.activeElement.id === 'noteEd') noteTools(); });
+async function saveNote(){
+  const ed = $('noteEd'), html = cleanNote(ed.innerHTML);
+  if(noteEmpty(html)) return;
+  const btn = $('noteSave'); btn.disabled = true;
+  const id = ed.dataset.edit;
+  const res = id ? await sb.from('site_notes').update({ body_html:html, updated_at:new Date().toISOString() }).eq('id', id)
+                 : await sb.from('site_notes').insert({ site_kind:SITE_KIND_KEY, site_id:NOTES_CTX.siteId, body_html:html, author_id:NOTES_CTX.uid, author_name:NOTES_CTX.me });
+  btn.disabled = false;
+  if(res.error){ alert('Could not save the note: ' + res.error.message); return; }
+  cancelNote(); await paintNotes();
+}
+function editNote(id){ const n = ($('noteList')._data || []).find(x => x.id === id); if(!n) return; const ed = $('noteEd'); ed.innerHTML = cleanNote(n.body_html); ed.dataset.edit = id; $('noteSave').textContent = 'Save changes'; $('noteCancel').hidden = false; ed.focus(); ed.scrollIntoView({ block:'center', behavior:'smooth' }); }
+function cancelNote(){ const ed = $('noteEd'); ed.innerHTML = ''; delete ed.dataset.edit; $('noteSave').textContent = 'Add note'; $('noteCancel').hidden = true; }
+async function delNote(id){ if(!confirm('Delete this note?')) return; const { error } = await sb.from('site_notes').delete().eq('id', id); if(error){ alert(error.message); return; } await paintNotes(); }
 
 function certBlock(badge,cls,title,c,okLabel,body,naText){
   return `<div class="cert${c?'':' cert-off'}">
@@ -416,7 +514,7 @@ function render(f,contacts,certs,grants,isAdmin){
         <div class="sub"><span>${esc(f.storage_type||'Warehouse facility')}</span><span class="status ${on?'on':'off'}">${on?'Active':'Inactive'}</span></div></div>
       <div class="right">${isAdmin?`<a class="pill-btn primary" href="warehouse.html?id=${encodeURIComponent(f.id)}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>Edit</a>`:''}</div>
     </div>
-    <div class="facts">${fact('Location',loc)}${fact('Temperature range',temp)}${fact('Storage capacity',f.storage_capacity)}${fact('GLN',f.gln)}</div>
+    <div class="facts">${fact('Location',loc)}${fact('Temperature range',temp)}${fact('Storage capacity',f.storage_capacity)}${fact('Owner',[f.parent_company_name,f.ownership_type&&f.ownership_type!=='Owned'?f.ownership_type:''].filter(Boolean).join(' · '))}</div>
 
     <div class="main-grid">
       <div>
@@ -424,10 +522,27 @@ function render(f,contacts,certs,grants,isAdmin){
           <div class="dl">${tile('Address',f.address,{full:true})}${tile('City',f.city)}${tile('State / province',f.state_province)}${tile('Country',f.country)}${tile('Postal code',f.postal_code)}${tile('GLN',f.gln,{mono:true})}${tile('Coordinates',hasCoords?`${lat}, ${lon}`:null,{mono:true})}</div>
         </div>
         <div class="card"><div class="card-h"><div class="card-t">Operational &amp; capacity</div></div>
-          <div class="dl">${tile('Temperature range',temp)}${tile('Storage capacity',f.storage_capacity)}${f.parent_company_name?tile('Parent company',f.parent_company_name):''}${tile('Additional details',f.additional_details||f.remarks,{full:true})}</div>
+          <div class="dl">${tile('Temperature range',temp)}${tile('Storage capacity',f.storage_capacity)}${tile('Owner organisation',f.parent_company_name)}${tile('Ownership type',f.ownership_type||'Owned')}${tile('Additional details',f.additional_details||f.remarks,{full:true})}</div>
         </div>
         <div class="card"><div class="card-h"><div class="card-t">Contacts</div>${contacts.length?`<span class="count">${contacts.length}</span>`:''}</div>
           ${contacts.length?contacts.map(c=>`<div class="contact">${tile('Person',c.contact_name)}${tile('Designation',c.designation)}${tile('Phone',c.phone)}${tile('Email',c.email?`<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`:null,{html:true})}</div>`).join(''):'<div class="muted">No contacts listed.</div>'}
+        </div>
+        <div class="card" id="siteNotes"><div class="card-h"><div class="card-t">Notes</div><span class="count" id="noteCount"></span></div>
+          <div class="nt-ed-wrap">
+            <div class="nt-tools">
+              <button type="button" data-cmd="bold" onmousedown="event.preventDefault()" onclick="noteCmd('bold')" title="Bold"><b style="font-weight:700!important">B</b></button>
+              <button type="button" data-cmd="italic" onmousedown="event.preventDefault()" onclick="noteCmd('italic')" title="Italic"><i>I</i></button>
+              <button type="button" data-cmd="underline" onmousedown="event.preventDefault()" onclick="noteCmd('underline')" title="Underline"><u>U</u></button>
+              <span class="sep"></span>
+              <button type="button" data-cmd="insertUnorderedList" onmousedown="event.preventDefault()" onclick="noteCmd('insertUnorderedList')" title="Bullet list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></button>
+              <button type="button" data-cmd="insertOrderedList" onmousedown="event.preventDefault()" onclick="noteCmd('insertOrderedList')" title="Numbered list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 5h1v4M4 9h2M4 14h2l-2 3h2"/></svg></button>
+              <button type="button" onmousedown="event.preventDefault()" onclick="noteCmd('link')" title="Link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"/></svg></button>
+              <button type="button" onmousedown="event.preventDefault()" onclick="noteCmd('removeFormat')" title="Clear formatting"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 4h13M10 4l-4 16M4 20h6M15 14l6 6M21 14l-6 6"/></svg></button>
+            </div>
+            <div class="nt-ed" id="noteEd" contenteditable="true" data-ph="What is happening at this site? Stock, processing, issues, changes…"></div>
+            <div class="nt-foot"><button type="button" class="pill-btn" id="noteCancel" hidden onclick="cancelNote()">Cancel</button><button type="button" class="pill-btn primary" id="noteSave" onclick="saveNote()">Add note</button></div>
+          </div>
+          <div id="noteList"><div class="muted">Loading notes…</div></div>
         </div>
         <div class="card"><div class="card-h"><div class="card-t">Certification</div></div>
           ${certBlock('MSC','cert-badge-msc','MSC Chain of Custody',msc,'Certified',
@@ -446,9 +561,10 @@ function render(f,contacts,certs,grants,isAdmin){
         <div class="card"><div class="card-h"><div class="card-t">Map</div>${hasCoords?`<span class="lbl">${lat.toFixed(4)}, ${lon.toFixed(4)}</span>`:''}</div>
           <div class="map-box">${hasCoords?`<iframe loading="lazy" allowfullscreen src="https://www.openstreetmap.org/export/embed.html?bbox=${lon-.02}%2C${lat-.015}%2C${lon+.02}%2C${lat+.015}&layer=mapnik&marker=${lat}%2C${lon}"></iframe>`:`<div class="map-ph"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/></svg><p>No coordinates recorded</p></div>`}</div>
         </div>
-        ${isAdmin?`<div class="card"><div class="card-h"><div class="card-t">Organisations using this facility</div>${grants.length?`<span class="count">${grants.length}</span>`:''}</div>
-          ${grants.length?grants.map(g=>`<div class="org-row"><span>${esc(g.companies?.company_name||'Company')}</span><span class="when">${g.granted_at?new Date(g.granted_at).toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):''}</span></div>`).join('')
-            :'<div class="muted">No organisations attached yet. Use Edit, then "On behalf of", to grant access.</div>'}</div>`:''}
+        <div class="card"><div class="card-h"><div class="card-t">Owner and users</div>${grants.length?`<span class="count">${grants.length+1}</span>`:''}</div>
+          <div class="org-row"><span>${esc(f.parent_company_name||'No owner set')}</span><span class="rel own">${esc(f.ownership_type&&f.ownership_type!=='Owned'?'Owner · '+f.ownership_type:'Owner')}</span></div>
+          ${grants.map(g=>`<div class="org-row"><span>${esc(g.companies?.company_name||'Company')}<small class="when" style="display:block">${[g.valid_from?'From '+fmtD(g.valid_from):'',g.valid_to?'to '+fmtD(g.valid_to):''].filter(Boolean).join(' ')}</small></span><span class="rel">${esc(g.relation||'Access')}</span></div>`).join('')}
+          ${!grants.length?'<div class="muted" style="margin-top:8px">No leases or contracts. Use Edit, then "Leased or contracted by".</div>':''}</div>
         ${f.gallery_items?`<div class="card"><div class="card-h"><div class="card-t">Gallery</div></div><div id="detailAlbumsGrid" class="detail-albums-grid"></div></div>`:''}
         <div class="card"><div class="card-h"><div class="card-t">Inventory</div><span class="soon">Coming soon</span></div>
           <div class="inv-flow"><span>Stock in</span><i>/</i><span>Store</span><i>/</i><span>Stock out</span></div></div>
@@ -459,7 +575,7 @@ function render(f,contacts,certs,grants,isAdmin){
 
 function toggleAvatarMenu(){ $('avatarMenu').classList.toggle('open'); }
 document.addEventListener('click',e=>{ if(!e.target.closest('.avatar-wrap')) $('avatarMenu')?.classList.remove('open'); });
-async function handleLogout(){ await sb.auth.signOut(); location.href='index.html'; }
+async function handleLogout(){ await sb.auth.signOut(); location.href='login.html'; }
 function applyAvatar(p,email){
   const first=(p&&p.first_name)||(email?email.split('@')[0]:'')||'User';
   const last=(p&&p.last_name)||'';

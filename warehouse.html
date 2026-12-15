@@ -342,6 +342,16 @@
     .temp-picker-display{gap:8px} .temp-val{font-size:24px}
   }
 
+  .req{font-style:normal;color:#d64545}
+  #behalfChips{display:flex;flex-direction:column;gap:6px}
+  #behalfChips:empty{display:none}
+  .lease-row{display:grid;grid-template-columns:minmax(0,1fr) 150px 140px 140px 28px;gap:8px;align-items:center;padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:12px;background:var(--white)}
+  .lease-n{font-family:Poppins,sans-serif;font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .lease-row select,.lease-row input{height:32px;border:1px solid var(--line);border-radius:9px;padding:0 9px;font:inherit;font-size:12.5px;font-weight:300;background:var(--white);color:var(--ink);min-width:0}
+  .lease-row select:focus,.lease-row input:focus{outline:0;border-color:var(--accent)}
+  .lease-row button{border:0;background:none;color:var(--faint);font-size:18px;cursor:pointer;border-radius:8px;height:28px}
+  .lease-row button:hover{color:#d64545;background:#fdeeee}
+  @media (max-width:760px){ .lease-row{grid-template-columns:1fr 1fr} .lease-n{grid-column:1/-1} }
 </style>
 </head>
 <body>
@@ -374,6 +384,7 @@
             <a href="Species.html" class="nav-dropdown-item">Species</a>
             <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
             <a href="warehouse-list.html" class="nav-dropdown-item">Warehouse</a>
+            <a href="processing-plant-list.html" class="nav-dropdown-item">Processing Plants</a>
             <a href="port-list.html" class="nav-dropdown-item">Ports</a>
             <a href="airport-list.html" class="nav-dropdown-item">Airports</a>
             <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
@@ -444,7 +455,7 @@
     </div>
   </div>
 
-  <div class="gate" id="gate">Only SmarTuna concept admins can create or edit warehouses facilities.</div>
+  <div class="gate" id="gate">Only admins and members of the organisation that owns this warehouse can edit it.</div>
 
   <div class="main-grid">
     <div>
@@ -460,16 +471,18 @@
             </select>
           </label>
           <label class="field">Status<select id="status"><option>Active</option><option>Inactive</option></select></label>
-          <div class="field">Parent company
+          <div class="field"><span>Owner organisation <em class="req">*</em></span>
             <div style="position:relative">
-              <input id="parent_company_search" placeholder="Search warehouses facilities..." autocomplete="off" oninput="searchParentCompany(this.value)" onfocus="searchParentCompany(this.value)"/>
+              <input id="parent_company_search" placeholder="Search organisations..." autocomplete="off" oninput="searchParentCompany(this.value)" onfocus="searchParentCompany(this.value)"/>
               <div id="parentCompanyDropdown"></div>
             </div>
             <input type="hidden" id="parent_company_id"/>
             <div id="parentCompanyChip"></div>
           </div>
-          <div class="field full" id="behalfWrap">On behalf of
-            <span class="hint">Attach the organisations that use this facility. Granting access here is what lets an organisation see it. Admins see every attached organisation; each organisation only sees its own name.</span>
+          <label class="field">Ownership type<select id="ownership_type"><option>Owned</option><option>Leased</option><option>Rented</option><option>Contract / 3PL</option><option>Other</option></select>
+            <span class="hint">How the owner organisation holds this site</span></label>
+          <div class="field full" id="behalfWrap">Leased or contracted by
+            <span class="hint">Organisations other than the owner that use this site, under a lease, a contract or toll processing. They can see it and pick it in shipments, raw materials and storage.</span>
             <div class="behalf-csel" id="behalfCsel">
               <button type="button" class="behalf-trigger" id="behalfTrigger" onclick="toggleBehalfPanel(event)"><span class="lbl ph" id="behalfTriggerLbl">Add organisation...</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg></button>
               <div class="behalf-panel" id="behalfPanel">
@@ -695,6 +708,17 @@ const SUPABASE_ANON = 'sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 
 const $ = id => document.getElementById(id);
+/* organisations the signed-in user belongs to (profiles.company_id + active company_members) */
+async function smtMyOrgs(uid){
+  const ids = new Set();
+  try{ const { data:p } = await sb.from('profiles').select('company_id').eq('id', uid).maybeSingle(); if(p && p.company_id) ids.add(p.company_id); }catch(e){}
+  try{ const { data:m } = await sb.from('company_members').select('company_id,status').eq('user_id', uid); (m||[]).forEach(x => { if((x.status||'active') === 'active') ids.add(x.company_id); }); }catch(e){}
+  return [...ids];
+}
+const REL_LIST = ['Lease','Contract','Toll processing','Other'];
+const fmtD = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}) : '';
+let MY_ORGS = [], CAN_EDIT = false;
+
 const params = new URLSearchParams(location.search);
 const editId = params.get('id');
 let isAdmin = false;
@@ -758,13 +782,19 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape') document.querySele
 /* ---------- bootstrap ---------- */
 (async function init(){
   const { data:{ user } } = await sb.auth.getUser();
-  if(!user){ location.href='index.html'; return; }
+  if(!user){ location.href='login.html'; return; }
 
   // admin check — adjust the table/column to your schema
   const { data:prof } = await sb.from('profiles').select('role, first_name, last_name, avatar_color, photo_url').eq('id',user.id).single();
   isAdmin = prof && ['admin','operator'].includes(prof.role);
   applyAvatar(prof, user.email);
-  if(!isAdmin){
+  MY_ORGS = await smtMyOrgs(user.id);
+  CAN_EDIT = isAdmin || (!editId && MY_ORGS.length > 0);
+  if(editId && !isAdmin){
+    const { data:o } = await sb.from('warehouse_facilities').select('parent_company_id').eq('id', editId).maybeSingle();
+    CAN_EDIT = !!(o && MY_ORGS.includes(o.parent_company_id));
+  }
+  if(!CAN_EDIT){
     $('gate').style.display='block'; $('saveBtn').disabled=true; setTimeout(()=>{ $('cancelBtn').disabled=false; });
     $('csForm').querySelectorAll('input,select,textarea,button').forEach(el=>el.disabled=true);
     return;
@@ -775,10 +805,15 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape') document.querySele
   await loadCountries();
   enhanceSelect($('storage_type'));
   enhanceSelect($('status'));
+  enhanceSelect($('ownership_type'));
   enhanceSelect($('country'), {search:true});
   addContactRow();
   addKVRow();
 
+  if(!editId && !isAdmin && MY_ORGS.length){
+    const { data:mine } = await sb.from('companies').select('id,company_name').in('id', MY_ORGS).order('company_name');
+    if(mine && mine.length) setOwner(mine[0].id, mine[0].company_name);
+  }
   if(editId){
     $('pageTitle').textContent='Edit warehouse'; $('crumbNow').textContent='Edit';
     $('saveBtn').textContent='Save changes';
@@ -806,13 +841,15 @@ async function loadCountries(){
 }
 
 /* ---------- chips ---------- */
-function addOrgChip(id,name){
+function addOrgChip(id,name,rel,from,to){
   if(selectedOrgs.has(id))return; selectedOrgs.set(id,name);
-  const c=document.createElement('span'); c.className='chip'; c.dataset.id=id;
-  c.innerHTML=`${escH(name)} <button type="button" aria-label="Remove">&times;</button>`;
+  const c=document.createElement('div'); c.className='lease-row'; c.dataset.id=id;
+  c.innerHTML=`<span class="lease-n">${escH(name)}</span>
+    <select class="lease-rel" aria-label="Relation">${REL_LIST.map(r=>`<option${r===(rel||'Contract')?' selected':''}>${r}</option>`).join('')}</select>
+    <input type="date" class="lease-from" aria-label="From" value="${escH(from||'')}"><input type="date" class="lease-to" aria-label="To" value="${escH(to||'')}">
+    <button type="button" aria-label="Remove">&times;</button>`;
   c.querySelector('button').onclick=()=>{ selectedOrgs.delete(id); c.remove(); if(typeof updateBehalfTriggerLabel==='function') updateBehalfTriggerLabel(); };
   $('behalfChips').appendChild(c);
-  if(typeof updateBehalfTriggerLabel==='function') updateBehalfTriggerLabel();
 }
 function addSpeciesChip(id,name){
   if(selectedSpecies.has(id))return; selectedSpecies.set(id,name);
@@ -867,6 +904,10 @@ async function loadFacility(id){
   }
   loadTempPicker(f.min_temp_c, f.max_temp_c);
   if (f.cover_photo_url) loadCoverPhoto(f.cover_photo_url);
+  if (f.parent_company_id && !f.parent_company_name) {
+    const { data:own } = await sb.from('companies').select('company_name').eq('id', f.parent_company_id).maybeSingle();
+    f.parent_company_name = own ? own.company_name : '';
+  }
   if (f.parent_company_id && f.parent_company_name) {
     document.getElementById('parent_company_id').value = f.parent_company_id;
     document.getElementById('parent_company_search').value = f.parent_company_name;
@@ -876,10 +917,14 @@ async function loadFacility(id){
   if (f.gallery_items) {
     try { loadGalleryItems(f.gallery_items); } catch(e) {}
   }
+  $('ownership_type').value = f.ownership_type || 'Owned';
 
-  const { data:grants } = await sb.from('warehouse_access')
-    .select('company_id, companies(company_name)').eq('facility_id',id);
-  (grants||[]).forEach(g=>addOrgChip(g.company_id, g.companies?.company_name||'Company'));
+  let { data:grants, error:gErr } = await sb.from('warehouse_access')
+    .select('company_id, relation, valid_from, valid_to').eq('facility_id',id);
+  if(gErr) ({ data:grants } = await sb.from('warehouse_access').select('company_id').eq('facility_id',id));
+  const gnm = {};
+  if((grants||[]).length){ const { data:cn } = await sb.from('companies').select('id,company_name').in('id', grants.map(g=>g.company_id)); (cn||[]).forEach(c=>gnm[c.id]=c.company_name); }
+  (grants||[]).forEach(g=>addOrgChip(g.company_id, gnm[g.company_id]||'Company', g.relation, g.valid_from, g.valid_to));
 
   const { data:cons } = await sb.from('warehouse_contacts').select('*').eq('facility_id',id);
   $('contacts').innerHTML=''; (cons&&cons.length?cons:[{}]).forEach(addContactRow);
@@ -914,7 +959,7 @@ $('cancelBtn').onclick=()=>location.href='warehouse-list.html';
 
 $('csForm').addEventListener('submit', async e=>{
   e.preventDefault();
-  if(!isAdmin) return;
+  if(!CAN_EDIT) return;
   $('saveBtn').disabled=true;
 
   const payload={
@@ -930,25 +975,31 @@ $('csForm').addEventListener('submit', async e=>{
     additional_details:$('remarks').value||null,
     cover_photo_url:$('cover_photo_url').value||null,
     parent_company_id:$('parent_company_id').value||null,
+    ownership_type:$('ownership_type').value||'Owned',
     gallery_items:getGalleryJson()
   };
   if(!payload.name){ toast('Name is required',true); $('saveBtn').disabled=false; return; }
+  if(!payload.parent_company_id){ toast('Choose the organisation that owns this site',true); $('parent_company_search').focus(); $('saveBtn').disabled=false; return; }
 
   try{
     let facilityId=editId;
     if(editId){
-      const { error } = await sb.from('warehouse_facilities').update(payload).eq('id',editId);
+      let { error } = await sb.from('warehouse_facilities').update(payload).eq('id',editId);
+      if(error && /ownership_type/.test(error.message)){ delete payload.ownership_type; ({ error } = await sb.from('warehouse_facilities').update(payload).eq('id',editId)); }
       if(error) throw error;
     }else{
-      const { data, error } = await sb.from('warehouse_facilities').insert(payload).select('id').single();
+      let { data, error } = await sb.from('warehouse_facilities').insert(payload).select('id').single();
+      if(error && /ownership_type/.test(error.message)){ delete payload.ownership_type; ({ data, error } = await sb.from('warehouse_facilities').insert(payload).select('id').single()); }
       if(error) throw error; facilityId=data.id;
     }
 
     // replace children (simple + reliable for an admin form)
     await sb.from('warehouse_access').delete().eq('facility_id',facilityId);
     if(selectedOrgs.size){
-      await sb.from('warehouse_access').insert(
-        [...selectedOrgs.keys()].map(org=>({facility_id:facilityId, company_id:org})));
+      const rows=[...document.querySelectorAll('#behalfChips .lease-row')].map(r=>({facility_id:facilityId, company_id:r.dataset.id,
+        relation:r.querySelector('.lease-rel').value, valid_from:r.querySelector('.lease-from').value||null, valid_to:r.querySelector('.lease-to').value||null}));
+      const { error:aErr } = await sb.from('warehouse_access').insert(rows);
+      if(aErr) await sb.from('warehouse_access').insert(rows.map(r=>({facility_id:r.facility_id, company_id:r.company_id})));   /* before smartuna_patch_sites.sql */
     }
 
     await sb.from('warehouse_contacts').delete().eq('facility_id',facilityId);
@@ -990,7 +1041,7 @@ $('csForm').addEventListener('submit', async e=>{
 /* ---- shared nav behaviour ---- */
 function toggleAvatarMenu(){ document.getElementById('avatarMenu').classList.toggle('open'); }
 document.addEventListener('click', e=>{ if(!e.target.closest('.avatar-wrap')) document.getElementById('avatarMenu')?.classList.remove('open'); });
-async function handleLogout(){ await sb.auth.signOut(); location.href='index.html'; }
+async function handleLogout(){ await sb.auth.signOut(); location.href='login.html'; }
 function applyAvatar(p,email){
   const first=(p&&p.first_name)||(email?email.split('@')[0]:'')||'User';
   const last=(p&&p.last_name)||'';
@@ -1339,33 +1390,34 @@ let _parentSearchTimer = null;
 
 async function searchParentCompany(query) {
   const dd = document.getElementById('parentCompanyDropdown');
-  if (!query || query.length < 2) { dd.style.display = 'none'; return; }
+  query = (query || '').trim();
+  if (isAdmin && query.length < 2) { dd.style.display = 'none'; return; }
   clearTimeout(_parentSearchTimer);
   _parentSearchTimer = setTimeout(async () => {
-    const { data } = await sb.from('warehouse_facilities')
-      .select('id,name,city,country')
-      .ilike('name', `%${query}%`)
-      .limit(8);
+    let qb = sb.from('companies').select('id,company_name,country').order('company_name').limit(10);
+    if (query) qb = qb.ilike('company_name', `%${query}%`);
+    if (!isAdmin) qb = qb.in('id', MY_ORGS.length ? MY_ORGS : ['00000000-0000-0000-0000-000000000000']);
+    const { data } = await qb;
     dd.innerHTML = '';
     if (!data || !data.length) {
-      dd.innerHTML = '<div class="csel-empty">No matches</div>';
+      dd.innerHTML = `<div class="csel-empty">${isAdmin ? 'No matches' : 'Only your own organisations can own a site'}</div>`;
     } else {
-      data.forEach(cs => {
+      data.forEach(o => {
         const div = document.createElement('div');
         div.className = 'pc-opt';
-        div.innerHTML = `${escH(cs.name)}<small>${escH([cs.city,cs.country].filter(Boolean).join(', '))}</small>`;
-        div.onclick = () => {
-          document.getElementById('parent_company_search').value = cs.name;
-          document.getElementById('parent_company_id').value = cs.id;
-          dd.style.display = 'none';
-          const chip = document.getElementById('parentCompanyChip');
-          chip.innerHTML = `<span class="chip">${escH(cs.name)}<button type="button" onclick="clearParent()" aria-label="Clear">&times;</button></span>`;
-        };
+        div.innerHTML = `${escH(o.company_name)}<small>${escH(o.country || '')}</small>`;
+        div.onclick = () => setOwner(o.id, o.company_name);
         dd.appendChild(div);
       });
     }
     dd.style.display = 'block';
-  }, 250);
+  }, 200);
+}
+function setOwner(id, name) {
+  document.getElementById('parent_company_search').value = name;
+  document.getElementById('parent_company_id').value = id;
+  document.getElementById('parentCompanyDropdown').style.display = 'none';
+  document.getElementById('parentCompanyChip').innerHTML = `<span class="chip">${escH(name)}<button type="button" onclick="clearParent()" aria-label="Clear">&times;</button></span>`;
 }
 
 function clearParent() {

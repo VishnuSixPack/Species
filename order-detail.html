@@ -255,6 +255,7 @@
             <a href="Species.html" class="nav-dropdown-item">Species</a>
             <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
             <a href="warehouse-list.html" class="nav-dropdown-item">Warehouse</a>
+            <a href="processing-plant-list.html" class="nav-dropdown-item">Processing Plants</a>
             <a href="port-list.html" class="nav-dropdown-item">Ports</a>
             <a href="airport-list.html" class="nav-dropdown-item">Airports</a>
             <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
@@ -377,6 +378,7 @@ const fn = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits:3
 const kv = (k, v, w) => `<div class="${w ? 'w2' : ''}"><span>${k}</span>${v == null || v === '' || (Array.isArray(v) && !v.length) ? '<b class="e">—</b>' : Array.isArray(v) ? `<div class="chips">${v.map(x => `<span class="chip">${esc(x)}</span>`).join('')}</div>` : `<b>${esc(v)}</b>`}</div>`;
 const STC = s => ({'In transit':'blue','In-Transit':'blue','Booked':'blue','Booking requested':'amber','Arrived':'green','Delivered':'green'}[s] || '');
 const shortPort = l => { l = String(l || ''); const code = (l.match(/\(([^)]+)\)\s*$/) || [])[1]; return l.split(',')[0].trim() + (code ? ` (${code})` : ''); };
+const siteTxt = x => `${x.name} (${({processing_plant:'Plant',cold_storage:'Cold storage',warehouse:'Warehouse'})[x.kind] || 'Site'})`;
 const STAGE = {notice:'Notice', scheduled:'Scheduled', actual:'Actual'};
 const p = new URLSearchParams(location.search), REF = p.get('order');
 let M = null, CHILD = [], MOD = [], TAB = 'child';
@@ -434,11 +436,12 @@ function paint(){
 
   const temp = (M.min_temp != null || M.max_temp != null) ? [M.min_temp != null ? M.min_temp + (M.min_temp_unit || '') : '', M.max_temp != null ? M.max_temp + (M.max_temp_unit || '') : ''].filter(Boolean).join(' to ') : '';
   $('kvLog').innerHTML = kv('MODE', [M.shipment_mode, M.load_type].filter(Boolean).join(' · ')) + kv('INCOTERM', M.incoterm)
-    + kv('DEPARTURE', (M.departure_ports || []).map(x => shortPort(x.label))) + kv('ARRIVAL', (M.arrival_ports || []).map(x => shortPort(x.label)))
+    + kv('DEPARTURE', (M.departure_ports || []).map(x => shortPort(x.label)).concat((M.departure_sites || []).map(siteTxt)))
+    + kv('ARRIVAL', (M.arrival_ports || []).map(x => shortPort(x.label)).concat((M.arrival_sites || []).map(siteTxt)))
     + (M.country_of_origin || M.hs_code ? kv('COUNTRY OF ORIGIN', M.country_of_origin) + kv('HS CODE', M.hs_code) : '')
     + kv('DELIVERY PERIOD', M.delivery_period) + kv('PAYMENT TERM', M.payment_term ? M.payment_term + (M.payment_days != null ? ` (${M.payment_days} days)` : '') : '')
     + ((M.logistics_partners || []).length ? kv('LOGISTICS PARTNERS', M.logistics_partners, 1) : '')
-    + (M.deliver_to_specific ? kv('DELIVER TO', M.delivery_location, 1) : '')
+    + (M.deliver_to_specific ? kv('DELIVER TO', M.delivery_site && M.delivery_site.id ? siteTxt(M.delivery_site) : M.delivery_location, 1) : '')
     + (M.shelf_life != null || temp ? kv('SHELF LIFE', M.shelf_life != null ? M.shelf_life + ' ' + (M.shelf_life_unit || '') : '') + kv('TEMPERATURE', temp) : '')
     + (M.handling_instruction ? kv('HANDLING', M.handling_instruction, 1) : '');
 

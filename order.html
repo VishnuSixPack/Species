@@ -871,6 +871,12 @@ body *{font-weight:400!important}
 .ptabs,.ptabs a{border-radius:999px!important}
 .howto b{font-size:11.5px;color:var(--text)}
 .pkind{font-family:var(--mono);font-size:10px;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:0 7px;margin-left:6px;vertical-align:1px}
+
+/* kind of location, then the place */
+.locseg{display:inline-flex;width:max-content;max-width:100%;align-self:flex-start;flex-wrap:wrap;gap:3px;padding:3px;border:1px solid var(--border);border-radius:999px;background:var(--surface);margin:0 0 6px}
+.locseg button{height:24px;padding:0 11px;border:0;border-radius:999px;background:none;font:inherit;font-size:11.5px;color:var(--muted);cursor:pointer;transition:background .2s,color .2s;white-space:nowrap}
+.locseg button:hover{color:var(--text)}
+.locseg button.on{background:var(--accent);color:#fff}
 </style>
 </head>
 <body>
@@ -903,6 +909,7 @@ body *{font-weight:400!important}
             <a href="Species.html" class="nav-dropdown-item">Species</a>
             <a href="cold-storage-list.html" class="nav-dropdown-item">Cold Storage</a>
             <a href="warehouse-list.html" class="nav-dropdown-item">Warehouse</a>
+            <a href="processing-plant-list.html" class="nav-dropdown-item">Processing Plants</a>
             <a href="port-list.html" class="nav-dropdown-item">Ports</a>
             <a href="airport-list.html" class="nav-dropdown-item">Airports</a>
             <a href="vessel-list.html" class="nav-dropdown-item">Vessels</a>
@@ -1481,7 +1488,7 @@ async function boot(start){
   if(!session){ location.href = "login.html"; return; }
   USER = session.user;
   bootScreen(`<div class="boot-load"><span class="spin"></span>Loading…</div>`);
-  try{ await loadRefs(); await start(); bootDone(); }
+  try{ await loadRefs(); await loadSites(); await start(); bootDone(); }
   catch(e){
     console.error(e);
     const t = errText(e);
@@ -1691,8 +1698,8 @@ function fromMaster(m){
     qty:{qty: m.quantity!=null ? fmtN(+m.quantity) : "", unit:m.quantity_unit||"", isWeight:!!m.quantity_is_weight, shipments:str(m.planned_shipments), specs:m.weight_specifications||[]},
     handling:{shelf:str(m.shelf_life), shelfUnit:m.shelf_life_unit||"days", min:str(m.min_temp), minUnit:m.min_temp_unit||"°C", max:str(m.max_temp), maxUnit:m.max_temp_unit||"°C", instr:m.handling_instruction||""},
     logistics:{mode:m.shipment_mode||"", load:m.load_type||"", incoterm:m.incoterm||"", origin:m.country_of_origin||"",
-               dep:(m.departure_ports||[]).map(x=>x.label), arr:(m.arrival_ports||[]).map(x=>x.label), partners:m.logistics_partners||[], hs:m.hs_code||""},
-    delivery:{schedule:m.delivery_schedule||"", period:m.delivery_period||"", payment:m.payment_term||"", specific:!!m.deliver_to_specific, location:m.delivery_location||""},
+               dep:(m.departure_ports||[]).map(x=>x.label).concat((m.departure_sites||[]).map(x=>siteLabel(x.kind,x.id,x.name))), arr:(m.arrival_ports||[]).map(x=>x.label).concat((m.arrival_sites||[]).map(x=>siteLabel(x.kind,x.id,x.name))), partners:m.logistics_partners||[], hs:m.hs_code||""},
+    delivery:{schedule:m.delivery_schedule||"", period:m.delivery_period||"", payment:m.payment_term||"", specific:!!m.deliver_to_specific, location: m.delivery_site && m.delivery_site.id ? siteLabel(m.delivery_site.kind, m.delivery_site.id, m.delivery_site.name) : (m.delivery_location||"")},
     _off:{}
   };
 }
@@ -1712,7 +1719,7 @@ function toPayload(){
     shipment_mode:L.mode, load_type:L.load, incoterm:L.incoterm, country_of_origin_id: REFS.countryByName.get(L.origin) ?? "",
     departure_port_ids:ids(L.dep), arrival_port_ids:ids(L.arr), logistics_partners:L.partners, hs_code:L.hs,
     delivery_schedule:S.delivery.schedule, delivery_period:S.delivery.period, payment_term:S.delivery.payment,
-    deliver_to_specific:S.delivery.specific, delivery_location:S.delivery.specific?S.delivery.location:"",
+    deliver_to_specific:S.delivery.specific, delivery_location:S.delivery.specific ? (siteOf(S.delivery.location)?.name || S.delivery.location) : "",
     parties:S.parties.list.filter(x=>x.party && !facOf(x.party)).map(x=>({organization_id:orgIdOf(x.party), organization_name:x.party, role:x.role, party_reference:x.ref, gln:x.gln}))
   };
 }
@@ -1735,6 +1742,68 @@ async function saveFacilities(masterId){
   const rows = list.map(({x,i})=>{ const r = facOf(x.party); return {master_id:masterId, organization_id:null, party_name:r.name, party_kind:r.kind, facility_id:r.facilityId, role:x.role, party_reference:x.ref||null, gln:x.gln||r.gln||null, sort_order:i+1}; });
   try{ await q(smt().from("master_parties").insert(rows)); }
   catch(e){ throw new Error("The master order is saved, but its cold storage / warehouse parties weren't. Run smartuna_patch_master_parties.sql in the Supabase SQL editor, then save again. (" + errText(e) + ")"); }
+}
+
+/* ---------- sites as locations (processing plants, cold storages, warehouses) ---------- */
+const SITE_KIND = { processing_plant:{k:"plant", label:"Processing plant"}, cold_storage:{k:"cs", label:"Cold storage"}, warehouse:{k:"wh", label:"Warehouse"} };
+const SITES = { byLabel:new Map(), byKey:new Map(), mine:new Set() };
+async function loadSites(){
+  ["plant","cs","wh"].forEach(k=>{ OPT["loc_"+k] = []; });
+  try{
+    const uid = USER && USER.id, mine = SITES.mine;
+    try{ const {data:p} = await SB.from("profiles").select("company_id").eq("id", uid).maybeSingle(); if(p && p.company_id) mine.add(p.company_id); }catch(e){}
+    try{ const {data:m} = await SB.from("company_members").select("company_id,status").eq("user_id", uid); (m||[]).forEach(x=>{ if((x.status||"active")==="active") mine.add(x.company_id); }); }catch(e){}
+    const {data:rows, error} = await SB.schema("smartuna").from("v_sites").select("*").order("name");
+    if(error) throw error;
+    let users = [];
+    try{ const r = await SB.schema("smartuna").from("v_site_users").select("kind,site_id,company_id,relation"); users = r.data || []; }catch(e){}
+    (rows||[]).filter(r=>String(r.status||"Active").toLowerCase()!=="inactive").forEach(r=>{
+      const K = SITE_KIND[r.kind]; if(!K) return;
+      const lease = users.find(u=>u.site_id===r.id && mine.has(u.company_id));
+      const rel = mine.has(r.owner_id) ? "Yours" : lease ? (lease.relation || "Contract") + " (you)" : "";
+      const label = `${r.name} · ${K.label}`;
+      const site = {kind:r.kind, id:r.id, name:r.name, owner:r.owner_name||"", ownership:r.ownership_type||"", rel, label, country:r.country||""};
+      SITES.byLabel.set(label, site); SITES.byKey.set(r.kind+":"+r.id, site);
+      if(typeof PORT_COUNTRY!=="undefined" && r.country) PORT_COUNTRY.set(label, r.country);
+      const own = r.owner_name ? (r.ownership_type && r.ownership_type!=="Owned" ? `${r.ownership_type} by ${r.owner_name}` : `Owned by ${r.owner_name}`) : "";
+      OPT["loc_"+K.k].push({value:label, sub:[own, rel, [r.city, r.country].filter(Boolean).join(", ")].filter(Boolean).join(" · ")});
+    });
+  }catch(e){ console.warn("Sites are not available yet (run smartuna_patch_sites.sql):", e && e.message || e); }
+}
+const siteOf = label => SITES.byLabel.get(label) || null;
+const siteRef = label => { const s = siteOf(label); return s ? {kind:s.kind, id:s.id, name:s.name} : null; };
+const siteLabel = (kind, id, name) => (SITES.byKey.get(kind+":"+id) || {}).label || (name ? `${name} · ${(SITE_KIND[kind]||{}).label || "Site"}` : "");
+/* kind, then place: a row of small pills above the usual dropdown */
+const LOCKIND = {};
+function locPicker(path, kinds, ph, o={}){
+  const v = get(path), last = Array.isArray(v) ? v[v.length-1] : v;
+  const st = last && siteOf(last);
+  let cur = LOCKIND[path] || (st ? SITE_KIND[st.kind].k : "") || kinds[0][0];
+  if(!kinds.some(k=>k[0]===cur)) cur = kinds[0][0];
+  LOCKIND[path] = cur;
+  const K = kinds.find(k=>k[0]===cur);
+  const o2 = {...o, plus: !!(o.plusKinds && o.plusKinds.includes(cur))}; delete o2.plusKinds;
+  const seg = `<div class="locseg" role="group" aria-label="Kind of location">${kinds.map(k=>`<button type="button" class="${k[0]===cur?"on":""}" data-lockind="${k[0]}" data-lpath="${path}">${k[1]}</button>`).join("")}</div>`;
+  return seg + dropdown(path, K[2], K[3] || ph, o2);
+}
+document.addEventListener("click", e=>{
+  const b = e.target.closest("[data-lockind]"); if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const path = b.dataset.lpath; if(LOCKIND[path]===b.dataset.lockind) return;
+  LOCKIND[path] = b.dataset.lockind;
+  const sec = b.closest("[data-sec]")?.dataset.sec; if(sec) renderSection(sec);
+  setTimeout(()=>{ const t = document.querySelector(`.dd[data-path="${CSS.escape(path)}"] .trigger`); if(t && !t.disabled) t.click(); }, 40);
+}, true);
+
+const LOC_PORT = [["port","Port","ports","Search ports"],["plant","Processing plant","loc_plant","Search processing plants"],["cs","Cold storage","loc_cs","Search cold storages"],["wh","Warehouse","loc_wh","Search warehouses"]];
+const LOC_DELIVERY = [["cs","Cold storage","loc_cs","Search cold storages"],["wh","Warehouse","loc_wh","Search warehouses"],["plant","Processing plant","loc_plant","Search processing plants"],["other","Other","deliveryLocations","Select a location"]];
+/* sites picked as departure / arrival / delivery: kept on the master order (smartuna_patch_sites_2.sql) */
+async function saveLocSites(masterId){
+  const row = { departure_sites: S.logistics.dep.map(siteRef).filter(Boolean), arrival_sites: S.logistics.arr.map(siteRef).filter(Boolean),
+                delivery_site: S.delivery.specific ? siteRef(S.delivery.location) : null };
+  const { error } = await smt().from("master_orders").update(row).eq("id", masterId);
+  if(error && (row.departure_sites.length || row.arrival_sites.length || row.delivery_site))
+    throw new Error("The master order is saved, but the sites picked as locations weren't. Run smartuna_patch_sites_2.sql in the Supabase SQL editor, then save again. (" + errText(error) + ")");
 }
 async function loadShips(){
   SHIPS = S.details.id ? await q(smt().from("v_shipment_list").select("*").eq("master_id", S.details.id).order("shipment_no")) : [];
@@ -1847,8 +1916,8 @@ SECTIONS.push(
       ${field("Load type", dropdown(`${l}.load`, PARENT_LOADS[m]||[], m?"Select an option":"Select a shipment mode first",{disabled:!m}), {dim:!m, hint:"Shipping container specification"})}
       ${field("Incoterm", dropdown(`${l}.incoterm`, incotermsFor(m), "Select an option"), {hint:"Applicable Incoterms 2020 delivery rule (ICC)", after:note})}
       ${field("Product's country of origin", dropdown(`${l}.origin`,"countries","Select a country"), {hint:"Country where the product was processed or manufactured (Country module)"})}
-      ${field("Departure location(s)", dropdown(`${l}.dep`,"ports","Search ports",{multi:true}), {req:true, path:`${l}.dep`, hint:"Departure port(s) from the Port module; the first is the default for shipments"})}
-      ${field("Arrival location(s)", dropdown(`${l}.arr`,"ports","Search ports",{multi:true}), {req:true, path:`${l}.arr`, hint:"Arrival port(s) from the Port module; the first is the default for shipments"})}
+      ${field("Departure location(s)", locPicker(`${l}.dep`, LOC_PORT, "Search ports", {multi:true}), {req:true, path:`${l}.dep`, hint:"Ports, processing plants, cold storages or warehouses; the first port is the default for shipments"})}
+      ${field("Arrival location(s)", locPicker(`${l}.arr`, LOC_PORT, "Search ports", {multi:true}), {req:true, path:`${l}.arr`, hint:"Ports, processing plants, cold storages or warehouses; the first port is the default for shipments"})}
       ${field("Logistics partner(s)", dropdown(`${l}.partners`,"partners","Select one or more partners",{multi:true, plus:true}), {hint:"Logistics carriers or freight forwarders"})}
       ${field("HS code", textIn(`${l}.hs`,"e.g. 1604.14"), {hint:"Harmonized System (HS) commodity tariff code", after: S.logistics.hs.startsWith("1604.14")?`<p class="after">1604.14 · Prepared or preserved tunas, skipjack and bonito</p>`:""})}
     </div>`; },
@@ -1862,7 +1931,7 @@ SECTIONS.push(
       ${field("Payment term", dropdown(`${d}.payment`,"paymentTerms","Select payment term"), {hint:"Agreed payment term and commercial conditions"})}
     </div><div class="row two">
       ${field("Deliver to a specific location", yesNo(`${d}.specific`,"Deliver to a specific location"), {hint:"Turn on if goods go to a named facility rather than the arrival port"})}
-      ${sp ? field("Delivery location", dropdown(`${d}.location`,"deliveryLocations","Select a location",{plus:true}), {req:true, path:`${d}.location`, hint:"Warehouse, DC or cold store receiving the goods"}) : ""}
+      ${sp ? field("Delivery location", locPicker(`${d}.location`, LOC_DELIVERY, "Select a location", {plusKinds:["other"]}), {req:true, path:`${d}.location`, hint:"The warehouse, cold storage or plant receiving the goods"}) : ""}
     </div>`; },
   req:()=>[filled("delivery.period"), !S.delivery.specific || filled("delivery.location")] },
 
@@ -1947,7 +2016,8 @@ Object.assign(ACTIONS, {
     try{
       const res = await q(smt().rpc("save_master", {p: toPayload()}));
       const wasNew = !S.details.id;
-      await saveFacilities(res.id || S.details.id || (await q(smt().rpc("get_master", {p_ref: res.ref_id}))).id);
+      const mid = res.id || S.details.id || (await q(smt().rpc("get_master", {p_ref: res.ref_id}))).id;
+      await saveFacilities(mid); await saveLocSites(mid);
       const m = await withFacilities(await q(smt().rpc("get_master", {p_ref: res.ref_id})));
       S = fromMaster(m); IS_NEW = false; DIRTY = false; SHOW_ERR = false;
       if(wasNew) history.replaceState(null, "", `order.html?order=${res.ref_id}`);

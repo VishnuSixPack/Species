@@ -360,6 +360,7 @@ async function loadUserOrganisation(profile) {
 
   await loadMembers(profile.company_id);
   await loadAssociatedOrgs(profile.company_id);
+  loadSites(profile.company_id, document.getElementById('sitesList')).then(() => siteGlide(document.getElementById('stPills')));
 }
 
 async function loadMembers(companyId) {
@@ -520,7 +521,11 @@ const membersList = members?.length
       <div><h4>Members</h4>${membersList}</div>
       <div><h4>Certifications &amp; compliance</h4>${certsList}</div>
     </div>
+    <div class="dsites" style="margin-top:18px"><div class="card-header-row" style="margin-bottom:0"><h4 style="margin:0">Sites</h4>
+      <div class="st-pills"><span class="glide"></span><button class="on" data-k="">All</button><button data-k="processing_plant">Plants</button><button data-k="cold_storage">Cold storage</button><button data-k="warehouse">Warehouses</button></div></div>
+      <div id="detailSites" data-sites><div class="sites-empty">Loading sites…</div></div></div>
   `;
+  loadSites(companyId, document.getElementById('detailSites')).then(() => siteGlide(document.querySelector('#companyDetailContent .st-pills')));
 
   const suspendBtn = document.getElementById('btnSuspendCompany');
   if (company.status === 'suspended') {
@@ -1368,3 +1373,48 @@ async function changeMemberRole(memberId, newRole, name) {
   await loadFormMembers(selectedCompanyId);
 }
 // Capability styles live in organisation.html.
+
+
+/* sites:v1 ── processing plants, cold storages and warehouses owned by, leased or contracted to an organisation */
+const SITE_KINDS = [
+  { k:'processing_plant', t:'processing_plants', a:'processing_plant_access', page:'processing-plant-detail.html', label:'Processing plant', cls:'',   ic:'<path d="M3 21V11l5 3V11l5 3V7l8 4v10z"/><path d="M17 7V3h2v5"/>' },
+  { k:'cold_storage',     t:'cold_storage_facilities', a:'cold_storage_access', page:'cold-storage-detail.html', label:'Cold storage', cls:'cs', ic:'<path d="M12 2v20M4.9 6l14.2 12M4.9 18L19.1 6"/>' },
+  { k:'warehouse',        t:'warehouse_facilities', a:'warehouse_access', page:'warehouse-detail.html', label:'Warehouse', cls:'wh', ic:'<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/><path d="M7 17h10"/>' }];
+const _sEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function loadSites(companyId, el, opts){
+  opts = opts || {};
+  if(!el) return;
+  const rows = [];
+  await Promise.all(SITE_KINDS.map(async K => {
+    try{
+      const { data:own } = await dbClient.from(K.t).select('id,name,storage_type,city,country,status').eq('parent_company_id', companyId);
+      (own||[]).forEach(f => rows.push({ ...f, K, rel:'Owner' }));
+    }catch(e){}
+    try{
+      let r = await dbClient.from(K.a).select('facility_id,relation,valid_to').eq('company_id', companyId);
+      if(r.error) r = await dbClient.from(K.a).select('facility_id').eq('company_id', companyId);
+      const ids = (r.data||[]).map(x => x.facility_id).filter(id => !rows.some(z => z.id === id));
+      if(ids.length){
+        const { data:fs } = await dbClient.from(K.t).select('id,name,storage_type,city,country,status').in('id', ids);
+        (fs||[]).forEach(f => { const g = r.data.find(x => x.facility_id === f.id) || {}; rows.push({ ...f, K, rel:g.relation || 'Access', until:g.valid_to }); });
+      }
+    }catch(e){}
+  }));
+  rows.sort((a, b) => (a.rel === 'Owner' ? 0 : 1) - (b.rel === 'Owner' ? 0 : 1) || String(a.name).localeCompare(String(b.name)));
+  el._rows = rows; paintSites(el, opts.kind || '');
+}
+function paintSites(el, kind){
+  const rows = (el._rows || []).filter(r => !kind || r.K.k === kind);
+  el.innerHTML = rows.length ? `<div class="sites-list">${rows.map(r => `<div class="site-row" onclick="location.href='${r.K.page}?id=${encodeURIComponent(r.id)}'">
+      <div class="site-ic ${r.K.cls}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${r.K.ic}</svg></div>
+      <div style="min-width:0"><div class="site-n">${_sEsc(r.name)}</div><div class="site-m">${_sEsc([r.storage_type || r.K.label, [r.city, r.country].filter(Boolean).join(', ')].filter(Boolean).join(' · '))}</div></div>
+      <span class="site-rel ${r.rel === 'Owner' ? 'own' : ''}" title="${r.until ? 'Until ' + _sEsc(r.until) : ''}">${_sEsc(r.rel)}</span></div>`).join('')}</div>`
+    : `<div class="sites-empty">${(el._rows || []).length ? 'None of this kind.' : 'No sites yet. Add the processing plants, cold storages and warehouses this organisation owns or uses.'}</div>`;
+}
+function siteGlide(p){ const on = p.querySelector('.on'), g = p.querySelector('.glide'); if(!on || !g) return; g.style.width = on.offsetWidth + 'px'; g.style.transform = `translateX(${on.offsetLeft}px)`; }
+document.addEventListener('click', e => {
+  const b = e.target.closest('.st-pills button');
+  if(b){ const p = b.parentElement; p.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); siteGlide(p);
+    const list = p.closest('.sites-section, .dsites').querySelector('[data-sites]'); if(list) paintSites(list, b.dataset.k); return; }
+  if(!e.target.closest('.st-add')) document.querySelectorAll('.st-add.open').forEach(x => x.classList.remove('open'));
+});
