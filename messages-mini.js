@@ -33,6 +33,7 @@
     const css = `
     .smi-fab{position:fixed;right:24px;bottom:24px;z-index:9990;width:54px;height:54px;border-radius:50%;border:0;background:#14161a;color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 12px 30px rgba(16,24,40,.25);transition:transform .25s cubic-bezier(.2,.8,.2,1),right .3s}
     .smi-fab:hover{transform:translateY(-2px) scale(1.04)}
+    .smi-fab.twin:hover{filter:brightness(1.06)}
     .smi-fab svg{width:22px;height:22px}
     .smi-cnt{position:absolute;top:-3px;right:-3px;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#f59e0b;color:#fff;font-family:Consolas,monospace;font-size:10.5px;display:grid;place-items:center;border:2px solid #fff}
     .smi-cnt[hidden]{display:none}
@@ -76,16 +77,47 @@
     const pane = document.createElement('div'); pane.className = 'smi-p'; pane.setAttribute('role', 'dialog'); pane.setAttribute('aria-label', 'Messages');
     document.body.append(pane, fab);
 
-    /* sit next to the voice assistant (or any other button docked bottom-right) */
+    /* sit next to the voice assistant (or any other button docked bottom-right) and wear its look */
+    const DEF = { w:54, h:54 };
+    function twin(host){
+      /* the assistant's visible button: the host itself or its largest round-ish child */
+      let best = host, area = 0;
+      [host, ...host.querySelectorAll('*')].forEach(el => {
+        const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+        if(r.width < 28 || r.height < 28 || r.width > 160 || r.height > 160 || cs.visibility === 'hidden' || cs.display === 'none') return;
+        const painted = (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)') || cs.backgroundImage !== 'none';
+        if(painted && r.width * r.height > area){ area = r.width * r.height; best = el; }
+      });
+      return best;
+    }
+    function dress(src){
+      const cs = getComputedStyle(src), r = src.getBoundingClientRect();
+      const w = Math.round(r.width), h = Math.round(r.height);
+      Object.assign(fab.style, { width:w + 'px', height:h + 'px', borderRadius:cs.borderRadius, background:cs.background || cs.backgroundColor,
+        backgroundImage:cs.backgroundImage, backgroundColor:cs.backgroundColor, color:cs.color, border:cs.border, boxShadow:cs.boxShadow,
+        backdropFilter:cs.backdropFilter, webkitBackdropFilter:cs.webkitBackdropFilter });
+      const ic = fab.querySelector('svg'); if(ic){ ic.style.width = ic.style.height = Math.round(Math.min(w, h) * .42) + 'px'; }
+      fab.classList.add('twin');
+      return r;
+    }
     function dock(){
-      fab.style.right = '24px';
+      fab.style.right = '24px'; fab.style.bottom = '24px';
       const hits = document.elementsFromPoint(window.innerWidth - 50, window.innerHeight - 50);
       for(const el of hits){
         if(el === fab || fab.contains(el) || pane.contains(el) || el === document.body || el === document.documentElement) continue;
         let n = el; while(n && n !== document.body && getComputedStyle(n).position !== 'fixed') n = n.parentElement;
-        if(n && n !== document.body && n !== fab){ const r = n.getBoundingClientRect(); if(r.width < 200 && r.height < 200){ fab.style.right = (window.innerWidth - r.left + 12) + 'px'; break; } }
+        if(n && n !== document.body && n !== fab){
+          const box = n.getBoundingClientRect(); if(box.width >= 200 || box.height >= 200) continue;
+          const r = dress(twin(n));
+          const gap = 12, size = fab.getBoundingClientRect();
+          fab.style.right = (window.innerWidth - r.left + gap) + 'px';
+          fab.style.bottom = Math.max(8, Math.round(window.innerHeight - r.bottom + (r.height - size.height) / 2)) + 'px';
+          break;
+        }
       }
+      const fr = fab.getBoundingClientRect();
       pane.style.right = window.innerWidth > 520 ? fab.style.right : '';
+      pane.style.bottom = window.innerWidth > 520 ? (window.innerHeight - fr.top + 12) + 'px' : '';
     }
     setTimeout(dock, 300); setTimeout(dock, 1500); setTimeout(dock, 4000); window.addEventListener('resize', dock);
 
