@@ -330,6 +330,11 @@
   .tl-kv a.mo{color:var(--accent)} .tl-kv a.mo:hover{text-decoration:underline}
   .tl-kv em{font-style:normal;font-family:var(--mono);font-size:10.5px;color:var(--muted);background:var(--page);border-radius:999px;padding:0 7px;margin-left:4px}
   .tl-ves{padding:8px 0 2px;border-top:1px dashed var(--line);margin-top:8px}
+  .tl-more{display:inline-flex;align-items:center;gap:6px;margin-top:10px;height:28px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--white);font:inherit;font-size:12px;font-weight:300;color:var(--accent);cursor:pointer}
+  .tl-more:hover{border-color:var(--accent)}
+  .tl-more svg{transition:transform .25s}
+  .tl-more[aria-expanded="true"] svg{transform:rotate(180deg)}
+  .tl-vlist{max-height:320px;overflow:auto;margin-top:4px}
   .tl-ves:hover .tl-vn{color:var(--accent)}
   .tl-vn{font-size:13px}
   .tl-vn small{display:block;font-family:var(--mono);font-size:10px;color:var(--faint)}
@@ -499,7 +504,7 @@
   </aside>
  </div>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-shared.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 
 <script>
@@ -909,7 +914,29 @@ function build(T){
   }
   const pri = { catch:0, transship:1, landing:2, rm:3, storage:4, transform:5, shipment:6 };
   const pr = x => x.kind === 'storage' && x.stay && x.stay.stage === 'after_processing' ? 5.5 : pri[x.kind];
+  const carries = (x, lot) => x.kind === 'shipment' && (x.lots || []).some(b => norm(b.batch_lot) === norm(lot));
+  /* a lot is made before it travels: a processing step without its own date takes the date of the first shipment of its lot */
+  st.filter(x => x.kind === 'transform').forEach(x => {
+    if(x.batch && x.batch.processing_date) return;
+    const first = st.filter(y => carries(y, x.toLot) && y.date).map(y => y.date).sort()[0];
+    if(first && (!x.date || x.date > first)) x.date = first;
+  });
   st.sort((x, y) => String(x.date || '9999').localeCompare(String(y.date || '9999')) || pr(x) - pr(y));
+  /* and whatever the dates say, a processing step never comes after a shipment that carries the lot it makes
+     (likewise a raw-material storage stay never after the processing of that raw material) */
+  for(let guard = 0; guard < 50; guard++){
+    let moved = false;
+    for(let i = 0; i < st.length; i++){
+      const x = st[i]; if(x.kind !== 'transform') continue;
+      const j = st.findIndex(y => carries(y, x.toLot));
+      if(j >= 0 && j < i){ st.splice(i, 1); st.splice(j, 0, x); moved = true; break; }
+      if(x.fromRm){
+        const k = st.findIndex((y, n) => n > i && y.kind === 'storage' && y.stay && y.stay.stage === 'before_processing' && y.stay.raw_material_id && x.batch && y.stay.raw_material_id === x.batch.raw_material_id);
+        if(k > i){ const [y] = st.splice(k, 1); st.splice(i, 0, y); moved = true; break; }
+      }
+    }
+    if(!moved) break;
+  }
   return st;
 }
 
@@ -1179,7 +1206,16 @@ function tlHTML(it, n){
       return `<div class="tl-ves" data-id="${esc(c.id)}"><div class="tl-vn">${esc(e.vessel_name || c.title)}<small>${esc([e.flag_state, e.gear_type, e.fao_area ? 'FAO ' + e.fao_area : ''].filter(Boolean).join(' · '))}</small></div>
         ${kvRows([['Fishing', esc(dr(e.catch_date_from, e.catch_date_to))], ['Departed', esc([e.departure_port_name, fmt(e.departure_date)].filter(Boolean).join(' · '))],
                  ['Landed', esc([e.landing_port_name, fmt(e.landing_date)].filter(Boolean).join(' · '))], ['Catch', esc(kg(e.quantity_kg))]])}</div>`; }).join('');
-    return card(it.list[0].id, IC.catch, 'sea', `Fishing vessel${it.list.length > 1 ? 's · ' + it.list.length : ''}`, dr(it.date, it.dateEnd), esc(it.list.map(c => (c.ev && c.ev.vessel_name) || c.title).join(', ')), ves);
+    if(it.list.length === 1) return card(it.list[0].id, IC.catch, 'sea', 'Fishing vessel', dr(it.date, it.dateEnd), esc((it.list[0].ev && it.list[0].ev.vessel_name) || it.list[0].title), ves);
+    /* several vessels: a summary, the vessels themselves only when asked for */
+    const evs = it.list.map(c => c.ev || {}), uniq = a => [...new Set(a.filter(Boolean))];
+    const dep = uniq(evs.map(e => e.departure_port_name)), land = uniq(evs.map(e => e.landing_port_name)), gear = uniq(evs.map(e => e.gear_type)), flags = uniq(evs.map(e => e.flag_state));
+    const tot = evs.reduce((a, e) => a + (+e.quantity_kg || 0), 0);
+    const few = l => l.length > 2 ? l.slice(0, 2).join(', ') + ` +${l.length - 2}` : l.join(', ');
+    const sum = kvRows([['Fishing', esc(dr(evs.map(e => e.catch_date_from).filter(Boolean).sort()[0], evs.map(e => e.catch_date_to || e.catch_date_from).filter(Boolean).sort().pop()))],
+                        ['Departed', esc(few(dep))], ['Landed', esc(few(land))], ['Gear', esc(few(gear))], ['Flags', esc(few(flags))], ['Total catch', esc(tot ? kg(tot) : '')]]);
+    return card(it.list[0].id, IC.catch, 'sea', 'Fishing vessels', dr(it.date, it.dateEnd), `${it.list.length} fishing vessels`,
+      sum + `<button type="button" class="tl-more" data-more aria-expanded="false">Show the ${it.list.length} vessels<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button><div class="tl-vlist" hidden>${ves}</div>`);
   }
   if(it.type === 'transship'){ const e = S_.ev || {};
     return card(S_.id, IC.transship, 'sea', 'Transshipment', dr(S_.date, S_.dateEnd), esc('To ' + (e.carrier_vessel_name || 'carrier vessel')),
@@ -1239,7 +1275,10 @@ function renderSide(T){
     ${unmapped.length ? `<div class="note">${IC.port.replace('<svg', '<svg width="14" height="14"')}<span>${unmapped.length} step${unmapped.length > 1 ? 's have' : ' has'} no map position. Add latitude and longitude to the port (Atlas › Ports) or the cold storage / warehouse, or a position or FAO area to the catch.</span></div>` : ''}
     <div class="note">${IC.lot.replace('<svg', '<svg width="14" height="14"')}<span>Only what came before lot ${esc(T.code)} is shown. Lots made from it later are left out.</span></div>`;
   $('fitBtn2').onclick = fitAll;
-  $('sBody').querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', ev => { if(el.classList.contains('tl-it') && ev.target.closest('.tl-ves')) return; ev.stopPropagation(); const s = STAGES.find(x => x.id === el.dataset.id); if(s) select(s.isEnd ? s : (s === END ? { ...END, id:'end', isEnd:true } : s), true); }));
+  $('sBody').querySelectorAll('[data-more]').forEach(b => b.addEventListener('click', ev => { ev.stopPropagation();
+    const l = b.nextElementSibling, open = b.getAttribute('aria-expanded') !== 'true'; l.hidden = !open; b.setAttribute('aria-expanded', open);
+    b.firstChild.textContent = open ? 'Hide the vessels' : `Show the ${l.querySelectorAll('.tl-ves').length} vessels`; }));
+  $('sBody').querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', ev => { if(el.classList.contains('tl-it') && (ev.target.closest('.tl-ves') || ev.target.closest('[data-more]'))) return; ev.stopPropagation(); const s = STAGES.find(x => x.id === el.dataset.id); if(s) select(s.isEnd ? s : (s === END ? { ...END, id:'end', isEnd:true } : s), true); }));
 }
 
 /* ───────────────────────── search ───────────────────────── */
