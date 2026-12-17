@@ -1,6 +1,10 @@
 /* SmarTuna · Messages core
    Data layer, live updates and message rendering shared by messages.html and the mini chat (messages-mini.js).
    Tables and functions come from smartuna_patch_messages.sql. */
+/* GIF search uses GIPHY. Paste your GIPHY API key here (developers.giphy.com, free) to turn it on;
+   without one, the GIF tab offers uploading a GIF from the computer instead. */
+window.SMT_GIPHY_KEY = window.SMT_GIPHY_KEY || '';
+
 (function(){
   if(window.SmtMsg) return;
   const URL_ = 'https://enbdaajcromxmhgcverp.supabase.co', KEY_ = 'sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5';
@@ -94,10 +98,14 @@
   const group = (title, ids) => rpc('msg_group', { p_title:title, p_users:ids });
   const markRead = t => rpc('msg_mark_read', { p_thread:t }).catch(() => {});
   const pin = (t, on) => rpc('msg_pin', { p_thread:t, p_on:on });
+  const respond = (t, yes) => rpc('msg_respond', { p_thread:t, p_accept:!!yes });
+  const clear = t => rpc('msg_clear', { p_thread:t });
+  const setBg = (t, bg) => rpc('msg_set_bg', { p_thread:t, p_bg:bg || '' });
   const threadPeople = t => rpc('msg_thread_people', { p_thread:t });
-  async function messages(thread, before){
+  async function messages(thread, before, since){
     let q = sb().from('msg_messages').select('*').eq('thread_id', thread).order('created_at', { ascending:false }).limit(60);
     if(before) q = q.lt('created_at', before);
+    if(since) q = q.gt('created_at', since);
     const { data, error } = await q; if(error) throw error; return (data || []).map(norm).reverse();
   }
   async function send(thread, m){
@@ -213,6 +221,49 @@
     return out;
   }
 
+  /* ---------- stickers (drawn in house, no outside service) ---------- */
+  const STK = {
+    thumbs:['Thumbs up','<circle cx="60" cy="60" r="54" fill="#e8f0fe"/><path d="M38 58h12v34H38z" fill="#2f6fed"/><path d="M50 60l14-26c3-6 12-4 12 3v15h16c6 0 10 5 9 11l-5 22c-1 5-5 8-10 8H50z" fill="#ffd166" stroke="#14161a" stroke-width="3" stroke-linejoin="round"/><path d="M38 58h12v34H38z" fill="none" stroke="#14161a" stroke-width="3" stroke-linejoin="round"/>'],
+    thanks:['Thank you','<rect x="8" y="26" width="104" height="68" rx="22" fill="#2f6fed"/><path d="M38 94l-6 16 20-16" fill="#2f6fed"/><text x="60" y="68" text-anchor="middle" font-family="Poppins,Arial" font-size="19" fill="#fff">Thank you</text><circle cx="98" cy="30" r="10" fill="#ff7a90"/><path d="M93 29c0-3 4-4 5-1 1-3 5-2 5 1 0 3-5 6-5 6s-5-3-5-6z" fill="#fff"/>'],
+    hello:['Hello','<circle cx="60" cy="60" r="54" fill="#fff4d6"/><path d="M44 86c-8-10-9-24-3-36l8-14c2-4 8-2 7 2l-4 14 14-30c2-4 8-3 7 2l-9 26 16-27c2-4 8-2 7 2l-12 28 13-18c3-3 8-1 6 3l-12 24c-6 12-24 19-38 24z" fill="#ffd166" stroke="#14161a" stroke-width="3" stroke-linejoin="round"/><path d="M22 40c-3-5-2-11 2-15M98 82c4 2 8 1 11-2" stroke="#f5a524" stroke-width="4" stroke-linecap="round" fill="none"/>'],
+    heart:['Heart','<path d="M60 102S14 74 14 44c0-14 11-24 24-24 9 0 17 5 22 13 5-8 13-13 22-13 13 0 24 10 24 24 0 30-46 58-46 58z" fill="#ff5c7a" stroke="#14161a" stroke-width="3" stroke-linejoin="round"/><path d="M34 38c2-5 7-8 12-8" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none" opacity=".7"/>'],
+    party:['Celebrate','<path d="M22 102l20-58 36 36z" fill="#ffd166" stroke="#14161a" stroke-width="3" stroke-linejoin="round"/><path d="M33 72l14 14M28 86l8 8" stroke="#ff5c7a" stroke-width="5" stroke-linecap="round"/><circle cx="76" cy="26" r="6" fill="#2f6fed"/><circle cx="98" cy="46" r="5" fill="#ff5c7a"/><circle cx="92" cy="18" r="4" fill="#1f9d6b"/><path d="M58 38c4-10 0-18-6-22M84 64c10-4 18 0 22 6" stroke="#7c5cd6" stroke-width="4" stroke-linecap="round" fill="none"/><path d="M102 82l4 8 8 2-8 3-3 8-3-8-8-3 8-2z" fill="#f5a524"/>'],
+    tuna:['Tuna','<circle cx="60" cy="60" r="54" fill="#e6f4fb"/><path d="M14 62c14-20 40-28 64-22 10 2 18 8 24 14l8-12v40l-8-12c-6 6-14 12-24 14-24 6-50-2-64-22z" fill="#2c4a6e" stroke="#14161a" stroke-width="3" stroke-linejoin="round"/><path d="M18 64c18 10 44 14 70 6" stroke="#a9c7e8" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M52 40l10-14 8 16M50 82l8 12 8-12" fill="#ffd166" stroke="#14161a" stroke-width="3" stroke-linejoin="round"/><circle cx="30" cy="58" r="4" fill="#fff"/><circle cx="30" cy="58" r="2" fill="#14161a"/>'],
+    ship:['Shipped','<circle cx="60" cy="60" r="54" fill="#e8f0fe"/><rect x="30" y="38" width="16" height="14" fill="#ff7a90" stroke="#14161a" stroke-width="2.5"/><rect x="48" y="38" width="16" height="14" fill="#ffd166" stroke="#14161a" stroke-width="2.5"/><rect x="66" y="38" width="16" height="14" fill="#1f9d6b" stroke="#14161a" stroke-width="2.5"/><rect x="84" y="30" width="10" height="22" fill="#fff" stroke="#14161a" stroke-width="2.5"/><path d="M18 52h88l-12 26H28z" fill="#2f6fed" stroke="#14161a" stroke-width="3" stroke-linejoin="round"/><path d="M10 88c8 6 16 6 24 0s16-6 24 0 16 6 24 0 16-6 24 0" stroke="#2f6fed" stroke-width="4" fill="none" stroke-linecap="round"/>'],
+    plane:['On the way','<circle cx="60" cy="60" r="54" fill="#f1ecfb"/><path d="M20 66l70-34c8-4 14 4 8 10L72 66l6 30-8 4-14-24-16 10 2 12-6 3-8-16-16-6z" fill="#fff" stroke="#14161a" stroke-width="3" stroke-linejoin="round"/><path d="M14 92c10-4 22-4 30 2" stroke="#7c5cd6" stroke-width="4" fill="none" stroke-linecap="round" stroke-dasharray="2 8"/>'],
+    truck:['Delivered','<circle cx="60" cy="60" r="54" fill="#fff4d6"/><rect x="14" y="40" width="58" height="36" rx="4" fill="#f5a524" stroke="#14161a" stroke-width="3"/><path d="M72 50h18l14 14v12H72z" fill="#fff" stroke="#14161a" stroke-width="3" stroke-linejoin="round"/><circle cx="34" cy="80" r="9" fill="#14161a"/><circle cx="34" cy="80" r="3" fill="#fff"/><circle cx="88" cy="80" r="9" fill="#14161a"/><circle cx="88" cy="80" r="3" fill="#fff"/><path d="M28 58l8 8 16-16" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'],
+    approved:['Approved','<circle cx="60" cy="60" r="50" fill="#fff" stroke="#1f9d6b" stroke-width="6" stroke-dasharray="6 5"/><circle cx="60" cy="60" r="38" fill="#e6f6ee" stroke="#1f9d6b" stroke-width="3"/><text x="60" y="58" text-anchor="middle" font-family="Poppins,Arial" font-size="15" fill="#1f9d6b" letter-spacing="1">APPROVED</text><path d="M44 68l10 9 22-20" stroke="#1f9d6b" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'],
+    frozen:['Keep frozen','<circle cx="60" cy="60" r="54" fill="#e6f4fb"/><g stroke="#0e86b8" stroke-width="6" stroke-linecap="round"><path d="M60 18v84M24 39l72 42M24 81l72-42"/></g><g stroke="#0e86b8" stroke-width="4" stroke-linecap="round" fill="none"><path d="M52 24l8 8 8-8M52 96l8-8 8 8M24 52l11-3-3-11M96 68l-11 3 3 11M24 68l11 3-3 11M96 52l-11-3 3-11"/></g><circle cx="60" cy="60" r="8" fill="#fff" stroke="#0e86b8" stroke-width="4"/>'],
+    coffee:['Coffee break','<circle cx="60" cy="60" r="54" fill="#fdf0e6"/><path d="M28 50h52v22c0 14-11 24-26 24S28 86 28 72z" fill="#fff" stroke="#14161a" stroke-width="3"/><path d="M80 56h6c7 0 11 5 10 11-1 7-7 10-14 10h-4" fill="none" stroke="#14161a" stroke-width="3"/><path d="M32 52h44v8H32z" fill="#8a5a35"/><path d="M44 40c-4-6 4-8 0-16M56 40c-4-6 4-8 0-16M68 40c-4-6 4-8 0-16" stroke="#b9a18c" stroke-width="3" fill="none" stroke-linecap="round"/>']
+  };
+  const stickerSvg = (id, size) => STK[id] ? `<svg viewBox="0 0 120 120" width="${size || 120}" height="${size || 120}" role="img" aria-label="${STK[id][0]}">${STK[id][1]}</svg>` : '';
+
+  /* ---------- GIFs: GIPHY when a key is set (window.SMT_GIPHY_KEY in messages-core.js or the page) ---------- */
+  const GIPHY_KEY = () => window.SMT_GIPHY_KEY || '';
+  async function gifSearch(q){
+    if(!GIPHY_KEY()) return null;
+    const u = q ? `https://api.giphy.com/v1/gifs/search?api_key=${GIPHY_KEY()}&q=${encodeURIComponent(q)}&limit=24&rating=g`
+                : `https://api.giphy.com/v1/gifs/trending?api_key=${GIPHY_KEY()}&limit=24&rating=g`;
+    const r = await fetch(u); if(!r.ok) throw new Error('GIF search is not available right now');
+    const j = await r.json();
+    return (j.data || []).map(g => ({ id:g.id, title:g.title || 'GIF', url:g.images?.fixed_height?.url || g.images?.original?.url,
+      preview:g.images?.fixed_height_small?.url || g.images?.fixed_height?.url, w:+(g.images?.fixed_height?.width || 200), h:+(g.images?.fixed_height?.height || 200) }));
+  }
+
+  /* ---------- chat backgrounds ---------- */
+  const BGS = {
+    '':     ['Default', 'linear-gradient(180deg,#f7f9fc,#f3f6fa)'],
+    plain:  ['Plain', '#ffffff'],
+    sky:    ['Sky', 'linear-gradient(160deg,#eaf2ff 0%,#f7fbff 60%,#e9f6ff 100%)'],
+    mint:   ['Mint', 'linear-gradient(160deg,#e9f8f1,#f6fbf8)'],
+    sand:   ['Sand', 'linear-gradient(160deg,#fbf3e6,#fffaf2)'],
+    lilac:  ['Lilac', 'linear-gradient(160deg,#f1ecfb,#faf8fe)'],
+    waves:  ['Waves', "#f3f7fd url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='40'%3E%3Cpath d='M0 20c20-12 40-12 60 0s40 12 60 0' fill='none' stroke='%23dbe6f7' stroke-width='2'/%3E%3C/svg%3E\")"],
+    fish:   ['Fish', "#f6f9fc url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cg fill='none' stroke='%23dde5f0' stroke-width='2'%3E%3Cpath d='M12 30c8-8 20-8 28 0-8 8-20 8-28 0zM40 30l7-6v12z'/%3E%3Cpath d='M52 72c8-8 20-8 28 0-8 8-20 8-28 0zM80 72l7-6v12z'/%3E%3C/g%3E%3C/svg%3E\")"],
+    dots:   ['Dots', "#f8fafc url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Ccircle cx='2' cy='2' r='1.4' fill='%23d6dde8'/%3E%3C/svg%3E\")"],
+    night:  ['Night', 'linear-gradient(160deg,#1b2230,#11151d)']
+  };
+
   /* ---------- rendering ---------- */
   const FILE_IC = '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/>';
   const CARD_IC = { shipment:'<path d="M3 17h18l-2 3H5z"/><path d="M5 17V9h10l3 4v4"/><path d="M9 9V5h4"/>', lot:'<path d="M20 7l-8-4-8 4 8 4z"/><path d="M4 7v10l8 4 8-4V7"/><path d="M12 11v10"/>',
@@ -224,6 +275,15 @@
     const mine = m.sender_id === S.me.id;
     if(m.deleted_at) return `<div class="sm-msg ${mine ? 'me' : ''}" data-id="${m.id}"><div class="sm-b sm-del">Message deleted</div></div>`;
     if(m.kind === 'system') return `<div class="sm-sys">${esc(m.body)}</div>`;
+    if(m.kind === 'sticker' || m.kind === 'gif'){
+      const g = (m.attachments || [])[0] || {};
+      const art = m.kind === 'sticker' ? `<span class="sm-stk">${stickerSvg(m.body, 132)}</span>`
+        : `<a class="sm-gif" href="${esc(g.url || '#')}" target="_blank" rel="noopener"><img src="${esc(g.url || '')}" alt="${esc(g.name || 'GIF')}" loading="lazy" style="aspect-ratio:${g.w && g.h ? g.w + '/' + g.h : 'auto'}"><span>GIF</span></a>`;
+      const mineS = m.sender_id === S.me.id;
+      const whoS = !mineS && o.showName ? `<div class="sm-who">${esc(m.sender_name || 'Someone')}</div>` : '';
+      const sideS = !mineS && o.avatar ? `<span class="sm-side">${o.avatar}</span>` : (!mineS && o.gap ? '<span class="sm-side"></span>' : '');
+      return `<div class="sm-msg ${mineS ? 'me' : ''} ${o.tight ? 'tight' : ''}" data-id="${m.id}">${sideS}<div class="sm-col">${whoS}${art}${o.time !== false ? `<div class="sm-time">${hhmm(new Date(m.created_at))}</div>` : ''}</div></div>`;
+    }
     const imgs = (m.attachments || []).filter(a => /^image\//.test(a.type)), files = (m.attachments || []).filter(a => !/^image\//.test(a.type) && !/^audio\//.test(a.type));
     const voice = (m.attachments || []).find(a => /^audio\//.test(a.type));
     let inner = '';
@@ -303,6 +363,12 @@
   .sm-wave i{width:3px;border-radius:2px;background:currentColor;opacity:.35;transition:opacity .15s}
   .sm-wave i.p{opacity:1}
   .sm-dur{font-family:Consolas,monospace;font-size:11px;opacity:.75;min-width:30px;text-align:right}
+  .sm-stk{display:block;width:132px;height:132px;filter:drop-shadow(0 6px 14px rgba(16,24,40,.12));animation:smpop .35s cubic-bezier(.2,.8,.2,1)}
+  .sm-stk svg{width:100%;height:100%}
+  @keyframes smpop{from{transform:scale(.7);opacity:0}}
+  .sm-gif{position:relative;display:block;max-width:260px;border-radius:16px;overflow:hidden;background:#e9edf3}
+  .sm-gif img{display:block;width:100%;height:auto;max-height:260px;object-fit:cover}
+  .sm-gif span{position:absolute;left:8px;bottom:8px;font-family:Consolas,monospace;font-size:9.5px;color:#fff;background:rgba(20,22,26,.55);border-radius:6px;padding:1px 6px}
   .sm-typing{display:inline-flex;gap:3px;align-items:center}
   .sm-typing i{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.4;animation:smdot 1s infinite}
   .sm-typing i:nth-child(2){animation-delay:.15s} .sm-typing i:nth-child(3){animation-delay:.3s}
@@ -312,6 +378,7 @@
 
   window.SmtMsg = { sb, esc, when, dayLabel, hhmm, initials, colorOf, avatar, svg, init, get me(){ return S.me; }, get orgs(){ return S.orgs; }, get online(){ return S.online; },
     typingIn: t => S.typing.get(t), on:fn => (S.listeners.add(fn), () => S.listeners.delete(fn)),
-    inbox, people, orgList, direct, orgThread, team, group, markRead, pin, threadPeople, messages, send, remove, typing,
+    inbox, people, orgList, direct, orgThread, team, group, markRead, pin, respond, clear, setBg, threadPeople, messages, send, remove, typing,
+    STK, stickerSvg, gifSearch, BGS, get gifReady(){ return !!GIPHY_KEY(); },
     upload, signAll, hydrate, recorder, fmtDur, cardSearch, CARD_TYPES, CARD_IC, bubble };
 })();

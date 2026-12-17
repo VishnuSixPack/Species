@@ -137,7 +137,7 @@
         const s = q.value.trim().toLowerCase(), rows = THREADS.filter(t => !s || [t.title, t.subtitle].some(v => String(v || '').toLowerCase().includes(s)));
         L.innerHTML = rows.length ? rows.map(t => { const ty = M.typingIn(t.id);
           return `<div class="smi-th" data-id="${t.id}">${M.avatar(t, 40, t.kind === 'direct' && M.online.has(t.other_id))}<div style="min-width:0"><div class="n">${esc(t.title || 'Conversation')}</div>
-            <div class="p ${ty ? 'ty' : ''}">${ty ? 'typing…' : t.last_preview ? (t.last_mine ? 'You: ' : '') + esc(t.last_preview) : esc(t.subtitle || '')}</div></div>
+            <div class="p ${ty ? 'ty' : ''}">${t.status === 'pending' ? 'Message request' : ty ? 'typing…' : t.last_preview ? (t.last_mine ? 'You: ' : '') + esc(t.last_preview) : esc(t.subtitle || '')}</div></div>
             <div class="r"><span class="tm">${M.when(t.last_message_at)}</span>${t.unread ? `<span class="u">${t.unread}</span>` : ''}</div></div>`; }).join('')
           : `<div class="smi-none">${THREADS.length ? 'Nothing matches.' : 'No conversations yet.'}<br><a href="messages.html" style="color:#2f6fed">Start one in Messages</a></div>`;
       };
@@ -147,9 +147,25 @@
     }
     async function openThread(id){
       CUR = THREADS.find(t => t.id === id); if(!CUR) return;
-      MSGS = []; PEND = []; paintChat();
-      try{ MSGS = await M.messages(id); }catch(e){}
+      MSGS = []; PEND = [];
+      if(CUR.status === 'pending'){ paintRequest(); return; }
+      paintChat();
+      try{ MSGS = await M.messages(id, null, CUR.cleared_at); }catch(e){}
       drawMsgs(); M.markRead(id).then(() => { CUR.unread = 0; SmtMsgBadge(total()); });
+    }
+    function paintRequest(){
+      const t = CUR;
+      pane.innerHTML = `<div class="smi-h"><button class="smi-ib" data-back title="Back">${S('<path d="M15 6l-6 6 6 6"/>')}</button><div class="t"><b>Message request</b></div>
+          <button class="smi-ib" data-x title="Close">${S('<path d="M6 6l12 12M18 6L6 18"/>', 16)}</button></div>
+        <div class="smi-sc" style="display:grid;place-items:center;text-align:center"><div style="padding:20px">${M.avatar(t, 56)}
+          <div style="font-size:15px;margin:12px 0 4px">${esc(t.kind === 'group' ? (t.requested_by || 'Someone') + ' added you to ' + (t.title || 'a group') : (t.title || 'Someone') + ' wants to message you')}</div>
+          <div style="font-size:12px;color:#6b7380;line-height:1.6;margin-bottom:16px">${esc(t.kind === 'direct' && t.subtitle ? 'From ' + t.subtitle + '. ' : '')}Their messages stay hidden until you accept.</div>
+          <div style="display:flex;gap:8px;justify-content:center"><button data-no style="height:36px;padding:0 16px;border:1px solid #e6e8ec;border-radius:999px;background:#fff;font:inherit;cursor:pointer">Decline</button>
+          <button data-yes style="height:36px;padding:0 16px;border:0;border-radius:999px;background:#14161a;color:#fff;font:inherit;cursor:pointer">Accept</button></div></div></div>`;
+      pane.querySelector('[data-back]').onclick = () => { CUR = null; paintList(); };
+      pane.querySelector('[data-x]').onclick = () => fab.click();
+      pane.querySelector('[data-yes]').onclick = async () => { await M.respond(t.id, true); await refresh(); openThread(t.id); };
+      pane.querySelector('[data-no]').onclick = async () => { await M.respond(t.id, false); CUR = null; await refresh(); paintList(); };
     }
     function paintChat(){
       const t = CUR, ty = M.typingIn(t.id), on = t.kind === 'direct' && M.online.has(t.other_id);
