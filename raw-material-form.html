@@ -245,11 +245,12 @@
      Each event type gets its own column plan, but all three keep the
      same outer columns so the header still lines up. */
   .crow{display:grid;gap:12px;align-items:center;padding:12px 0;
-        grid-template-columns:76px 1.7fr 78px 1.2fr 1.45fr 108px 36px 36px;}
+        grid-template-columns:76px 1.6fr 116px 1.2fr 1.45fr 108px 36px 36px;}
   .crow.tship,.crow.unload{grid-template-columns:76px 1.7fr 2fr 1.45fr 108px 36px 36px;}
+  .crow.move{grid-template-columns:76px .95fr 1.35fr 1.35fr 1.45fr 108px 36px 36px;}
   .crow + .crow{border-top:1px solid var(--rule);}
   .crow-head{display:grid;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--border);
-             margin-bottom:2px;grid-template-columns:76px 1.7fr 78px 1.2fr 1.45fr 108px 36px 36px;}
+             margin-bottom:2px;grid-template-columns:76px 1.6fr 116px 1.2fr 1.45fr 108px 36px 36px;}
   .crow-head span{font-size:10.5px;color:var(--muted);}
   /* The step column is fixed width and centre-aligned so the tags line
      up down the page regardless of how long the label is. */
@@ -401,6 +402,7 @@
   .fnode.catch{border-left:3px solid var(--primary);}
   .fnode.tship{border-left:3px solid var(--warn-fg);}
   .fnode.unload{border-left:3px solid var(--good-fg);}
+  .fnode.move{border-left:3px solid #b7791f;}
   .fnode-k{font-size:8.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);}
   .fnode-n{font-size:12.5px;font-weight:600;margin-top:3px;line-height:1.3;word-break:break-word;}
   .fnode-m{font-size:10.5px;color:var(--muted);margin-top:2px;}
@@ -699,7 +701,7 @@
     </div>
 
     <div class="crow-head" id="crowHead">
-      <span>Step</span><span>Vessel / Port</span><span>FAO</span><span>Gear</span>
+      <span>Step</span><span>Vessel / Port</span><span>FAO areas</span><span>Gear</span>
       <span>Dates</span><span id="qtyHead">Quantity (kg)</span><span></span><span></span>
     </div>
     <div id="catchHost"></div>
@@ -809,7 +811,7 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-shared.js"></script>
 <script>
 const SUPABASE_URL='https://enbdaajcromxmhgcverp.supabase.co';
 const SUPABASE_KEY='sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5';
@@ -841,6 +843,13 @@ async function handleLogout(){ if(dbClient) await dbClient.auth.signOut(); locat
 
 /* ---------- picker (same component as the shipment form) ---------- */
 const P={}; let pSeq=0;
+function placePicker(c,i,side,ph){
+  return picker(c[side+'_name'],[],(v,row)=>{
+    CATCHES[i][side+'_name']=v;
+    CATCHES[i][side+'_kind']=row?row._kind:(v?'other':null);
+    CATCHES[i][side+'_id']=row?row._id:null;
+  },{searchable:true,allowNew:true,source:'places',placeholder:ph});
+}
 function picker(value,opts,handler,cfg){
   cfg=cfg||{}; const id='p'+(++pSeq);
   P[id]={opts,handler,searchable:!!cfg.searchable,allowNew:!!cfg.allowNew,source:cfg.source||null};
@@ -1120,7 +1129,7 @@ function setUnit(u){
   toast(`Quantities now shown in ${u}. Stored values are unchanged.`);
 }
 let CATCHES=[], SPECIES=[], TRANSFORMS=[];
-let LOOK={species:[],companies:[],countries:[],vessels:[],ports:[],fisheries:[],farms:[]};
+let LOOK={species:[],companies:[],countries:[],vessels:[],ports:[],places:[],fisheries:[],farms:[]};
 let ORG_ID=null, SAVING=false, REF_AUTO=true;
 const EDIT_ID=new URLSearchParams(location.search).get('id');
 
@@ -1410,14 +1419,21 @@ function toggleEezOpt(i,el){
   txt.classList.toggle('placeholder',!vals.length);
 }
 
+function faoShort(v){ var a=String(v||'').split(/\s*[,;]\s*/).filter(Boolean); return !a.length?'FAO':a.length===1?a[0]:a[0]+' +'+(a.length-1); }
 function toggleCrowFao(i,el){
   el.classList.toggle('on');
   var wrap=el.closest('.msel');
   var vals=[...wrap.querySelectorAll('.msel-opt.on')].map(function(o){return o.dataset.val;});
   CATCHES[i].fao_area=vals.join(', ');
   var txt=wrap.querySelector('.msel-text');
-  txt.textContent=vals.length?vals.join(', '):'FAO';
+  txt.textContent=faoShort(CATCHES[i].fao_area); wrap.title=vals.length?'FAO '+vals.join(', '):'';
   txt.classList.toggle('placeholder',!vals.length);
+  var n=wrap.querySelector('.fao-n'); if(n) n.textContent=vals.length?vals.length+' selected':'Select one or more';
+}
+function clearCrowFao(i,btn){
+  var wrap=btn.closest('.msel'); wrap.querySelectorAll('.msel-opt.on').forEach(function(o){o.classList.remove('on');});
+  CATCHES[i].fao_area=''; var txt=wrap.querySelector('.msel-text'); txt.textContent='FAO'; txt.classList.add('placeholder'); wrap.title='';
+  var n=wrap.querySelector('.fao-n'); if(n) n.textContent='Select one or more';
 }
 
 function toggleMsel(id){document.getElementById(id).classList.toggle('open');}
@@ -1469,17 +1485,19 @@ const EVENT_TYPES = [
   {k:'Unloading', n:'Unloading at port', tag:'Unload', cls:'tag-unload',
    d:'Discharged at the port of landing — the end of the chain before processing.',
    ic:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v10"/><path d="M8 9l4 4 4-4"/><path d="M3 17h18"/><path d="M5 21h14"/></svg>'},
-  {k:'Truck Transport', n:'Truck transport', tag:'Truck', cls:'tag-truck',
-   d:'Moved by truck from port or transshipment point to the processing facility.',
-   ic:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 3h15v13H1z"/><path d="M16 8h4l3 5v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>'},
+  {k:'Transport', n:'Transport', tag:'Transport', cls:'tag-truck',
+   d:'Moved from one place to another (point A to point B) by road, reefer truck, rail, river, sea or air.',
+   ic:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="17" r="2.5"/><circle cx="19" cy="7" r="2.5"/><path d="M7.5 17h5a3 3 0 0 0 3-3v-4a3 3 0 0 1 1-2.2"/></svg>'},
 ];
+const TRANSPORT_MODES = ['Truck','Reefer truck','Rail','River / barge','Sea','Air','Other'];
+/* where a transport starts or ends: a port, airport, cold storage, warehouse, processing plant, or a typed place */
+const PLACE_KIND = { port:'Port', airport:'Airport', cold_storage:'Cold storage', warehouse:'Warehouse', processing_plant:'Processing plant' };
 const TRANSFER_TO = [
   {k:'Reefer vessel',    d:'A refrigerated carrier that takes the fish on to port.'},
   {k:'Reefer container', d:'Stuffed straight into a refrigerated container.'},
   {k:'Support vessel',   d:'Any other vessel — tender, supply or mothership.'},
-  {k:'Truck',            d:'Land transport by truck to the processing facility.'},
 ];
-const isTransfer = t => t==='Transshipment' || t==='Unloading' || t==='Truck Transport';
+const isTransfer = t => t==='Transshipment' || t==='Unloading' || t==='Transport' || t==='Truck Transport';
 const typeMeta = t => EVENT_TYPES.find(e=>e.k===t) || EVENT_TYPES[0];
 
 const TRIP_FIELDS = ['fao_area','gear_type','catch_date_from','catch_date_to','trip_no',
@@ -1559,6 +1577,12 @@ function newEvent(type, to){
     c.transfer_to=to||'Reefer vessel'; c.transship_where='At sea';
     if(c.transfer_to==='Reefer container')
       c.containers=[{container_no:'',seal_no:'',container_type:'',temperature_c:''}];
+  }
+  if(type==='Transport'){
+    c.transport_mode='Truck';
+    const prev=[...CATCHES].reverse().find(x=>x.event_type!=='Catch');
+    if(prev && prev.event_type==='Transport' && prev.to_name){ c.from_name=prev.to_name; c.from_kind=prev.to_kind; c.from_id=prev.to_id; c.transfer_date=prev.transfer_date_to||prev.transfer_date||''; }
+    else if(prev && prev.event_type==='Unloading' && prev.landing_port_name){ c.from_name=prev.landing_port_name; c.from_kind='port'; c.from_id=prev.landing_port_id||null; c.transfer_date=prev.landing_date||''; }
   }
   if(type==='Unloading'){
     const src=lastCatch();
@@ -1665,15 +1689,19 @@ function renderCatches(){
           renderChain();
         },{searchable:true,allowNew:true,source:'vessels',placeholder:'Search the Vessels module…'})}</div>
         <div style="position:relative;">
-          <div class="msel" id="fao_crow_${i}">
+          <div class="msel" id="fao_crow_${i}" title="${c.fao_area?'FAO '+esc(c.fao_area):''}">
             <div class="msel-display" onclick="toggleMsel('fao_crow_${i}')" style="height:36px;font-size:12px;">
-              <span class="msel-text${c.fao_area?' ':' placeholder'}" style="font-size:11px;">${c.fao_area||'FAO'}</span>
+              <span class="msel-text${c.fao_area?' ':' placeholder'}" style="font-size:11.5px;white-space:nowrap;">${esc(faoShort(c.fao_area))}</span>
               <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
             </div>
-            <div class="msel-drop" style="min-width:180px;">
+            <div class="msel-drop" style="min-width:260px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;padding:2px 4px 8px;border-bottom:1px solid var(--rule);margin-bottom:4px;">
+                <span class="fao-n" style="font-family:var(--mono);font-size:10.5px;color:var(--muted);">${(c.fao_area||'').split(/\s*[,;]\s*/).filter(Boolean).length?(c.fao_area||'').split(/\s*[,;]\s*/).filter(Boolean).length+' selected':'Select one or more'}</span>
+                <button type="button" onclick="clearCrowFao(${i},this)" style="background:none;border:none;font:inherit;font-size:11px;color:var(--muted);cursor:pointer;">Clear</button>
+              </div>
               <div class="eez-opts">${FAO_AREAS.map(function(f){
                 var lbl=f._label||f;
-                var vals=(c.fao_area||'').split(', ');
+                var vals=(c.fao_area||'').split(/\s*[,;]\s*/);
                 var on=vals.includes(lbl);
                 return '<div class="msel-opt'+(on?' on':'')+'" data-val="'+lbl+'" onclick="toggleCrowFao('+i+',this)">'+
                   '<span class="check"><svg viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;3.5&quot;><polyline points=&quot;20 6 9 17 4 12&quot;/></svg></span>'+
@@ -1704,6 +1732,17 @@ function renderCatches(){
         },{placeholder:'Transshipped onto…'})}</div>
         <div class="crow-dates">${datePicker(c.transfer_date,v=>{CATCHES[i].transfer_date=v;},'From')}${
           datePicker(c.transfer_date_to,v=>{CATCHES[i].transfer_date_to=v;},'To')}</div>
+        ${qty}${btns}</div>`;
+    }else if(c.event_type==='Transport'){
+      const same=c.from_name&&c.to_name&&c.from_name.trim().toLowerCase()===c.to_name.trim().toLowerCase();
+      row=`<div class="crow move">${idx}
+        <div>${picker(c.transport_mode||'Truck',opt(TRANSPORT_MODES),v=>{ CATCHES[i].transport_mode=v; },{placeholder:'Mode'})}</div>
+        <div>${placePicker(c,i,'from','From (point A)…')}</div>
+        <div>${placePicker(c,i,'to','To (point B)…')}${same?'<div class="hint" style="color:var(--bad-fg,#c53030)">Same place as the start</div>':''}</div>
+        <div class="crow-dates">${datePicker(c.transfer_date,v=>{CATCHES[i].transfer_date=v;},'Departed')}${
+          datePicker(c.transfer_date_to,v=>{
+            if(v && CATCHES[i].transfer_date && v<CATCHES[i].transfer_date){ toast('Arrival cannot be before departure'); return; }
+            CATCHES[i].transfer_date_to=v;},'Arrived')}</div>
         ${qty}${btns}</div>`;
     }else{
       row=`<div class="crow unload">${idx}
@@ -1948,6 +1987,23 @@ function detailHTML(c,i){
         will normally be challenged on the catch certificate.</div>`;
   }
 
+  /* ---------- TRANSPORT: point A to point B, any mode ---------- */
+  if(c.event_type==='Transport'){
+    const m=c.transport_mode||'Truck';
+    const vLbl=m==='Air'?'Flight No':(m==='Sea'||m==='River / barge')?'Vessel / barge':m==='Rail'?'Train / wagon No':'Vehicle plate';
+    const dLbl=m==='Air'?'AWB No':(m==='Sea'||m==='River / barge')?'B/L No':m==='Rail'?'Rail waybill (CIM)':'CMR / delivery note';
+    html+=`<div class="cdetail-h"><span>Transport · ${esc(m)}</span></div><div class="grid">
+      <div><label>From (point A)</label>${placePicker(c,i,'from','Port, airport, cold storage, warehouse, plant…')}</div>
+      <div><label>To (point B)</label>${placePicker(c,i,'to','Port, airport, cold storage, warehouse, plant…')}</div>
+      <div><label>Departed</label>${datePicker(c.transfer_date,v=>{CATCHES[i].transfer_date=v;})}</div>
+      <div><label>Arrived</label>${datePicker(c.transfer_date_to,v=>{CATCHES[i].transfer_date_to=v;})}</div>
+      ${t('Carrier / haulier','carrier_name','Company that moved it')}
+      ${t(vLbl,'vehicle_no')}
+      ${t(dLbl,'document_no','If available')}
+      ${t('Container No','container_no','If containerised')}
+    </div>`;
+  }
+
   /* ---------- UNLOADING ---------- */
   if(c.event_type==='Unloading'){
     html+=`<div class="cdetail-h"><span>Unloading at port</span></div><div class="grid">
@@ -1980,7 +2036,7 @@ function removeContainer(i,j){ CATCHES[i].containers.splice(j,1); renderCatches(
 function renderCatchTally(){
   const host=$('catchTally'); if(!host) return;
   if(!CATCHES.length){ host.innerHTML='';
-    $('catchSub').textContent='Fishing vessel → transshipment → unloading at port'; return; }
+    $('catchSub').textContent='Fishing vessel → transshipment → unloading at port → transport'; return; }
 
   const catches=CATCHES.filter(c=>c.event_type==='Catch');
   const tships=CATCHES.filter(c=>c.event_type==='Transshipment').length;
@@ -1992,6 +2048,7 @@ function renderCatchTally(){
     `${catches.length} catch${catches.length===1?'':'es'}`,
     tships?`${tships} transshipment${tships===1?'':'s'}`:null,
     unloads?`${unloads} unloading${unloads===1?'':'s'}`:null,
+    (n=>n?`${n} transport${n===1?'':'s'}`:null)(CATCHES.filter(c=>c.event_type==='Transport').length),
   ].filter(Boolean).join(' · ') + ' — only catches add weight';
 
   if(!declared&&!total){ host.innerHTML=`<div class="tally none">Enter a lot quantity and the catch quantities behind it</div>`; return; }
@@ -2332,6 +2389,9 @@ function flowNodes(){
                 ? (c.containers?.[0]?.container_no || c.carrier_vessel_name || `Container ${k}`)
                 : (c.carrier_vessel_name||`Carrier ${k}`),
               meta:c.transship_where||''};
+    if(c.event_type==='Transport')
+      return {k, cls:'move', kind:'Transport · '+(c.transport_mode||'Truck'),
+              name:[c.from_name||'?', c.to_name||'?'].join(' → '), meta:c.transfer_date||''};
     return {k, cls:'unload', kind:'Unloading',
             name:c.landing_port_name||`Port ${k}`, meta:c.landing_date||''};
   });
@@ -2341,11 +2401,11 @@ function ensureFlow(){
   const nodes=flowNodes();
   if(!FLOW) FLOW={nodes:{},edges:[]};
   // lay out anything new; drop positions for events that are gone
-  const cols={catch:0,tship:1,unload:2};
-  const counts={0:0,1:0,2:0};
+  const cols={catch:0,tship:1,unload:2,move:3};
+  const counts={0:0,1:0,2:0,3:0};
   nodes.forEach(n=>{
     const col=cols[n.cls];
-    const host=$('flowHost'), W=host&&host.clientWidth||900, gap=Math.max(270,Math.floor((W-60-210)/2));
+    const host=$('flowHost'), W=host&&host.clientWidth||900, gap=Math.max(nodes.some(x=>x.cls==='move')?230:270,Math.floor((W-60-210)/(nodes.some(x=>x.cls==='move')?3:2)));
     if(!FLOW.nodes[n.k]) FLOW.nodes[n.k]={x:30+col*gap, y:24+counts[col]*92};
     counts[col]++;
   });
@@ -2561,6 +2621,12 @@ async function loadLookups(){
     _ref:pick(f,['certificate_code','certificate_no','asc_id','code']),
     _sub:[pick(f,['species','target_species']),pick(f,['country','location'])].filter(Boolean).join(' · ')})).filter(x=>x._label);
 
+  let sites=[]; try{ const r=await dbClient.schema('smartuna').from('v_sites').select('*').order('name'); sites=r.data||[]; }catch(e){}
+  const ap=await grab('airports',2000);
+  LOOK.places=[
+    ...LOOK.ports.map(p=>({...p,_kind:'port',_sub:['Port',p._sub].filter(Boolean).join(' · ')})),
+    ...ap.map(a=>({_id:a.id,_kind:'airport',_label:pick(a,['name','airport_name']),_sub:['Airport',pick(a,['iata_code','iata']),pick(a,['country'])].filter(Boolean).join(' · ')})).filter(x=>x._label),
+    ...sites.map(s=>({_id:s.id,_kind:s.kind,_label:s.name,_sub:[PLACE_KIND[s.kind]||'Site',s.owner_name,s.city,s.country].filter(Boolean).join(' · ')})).filter(x=>x._label)];
   const miss=[!LOOK.species.length&&'species',!LOOK.vessels.length&&'vessels',
               !LOOK.companies.length&&'companies'].filter(Boolean);
   if(miss.length) banner(`No list came back for: <b>${miss.join(', ')}</b>. Those fields still accept typed
@@ -2762,7 +2828,18 @@ async function save(){
           observer_present:(c.observer_present===true||c.observer_present===false)?c.observer_present:null,
           observer_name:c.observer_name||null,
         };
-        const {data:ev,error}=await dbClient.from('raw_material_catches').insert(row).select('id').single();
+        if(c.event_type==='Transport') Object.assign(row,{
+          transport_mode:c.transport_mode||null,
+          from_kind:c.from_kind||null, from_id:safeUuid(c.from_id), from_name:c.from_name||null,
+          to_kind:c.to_kind||null, to_id:safeUuid(c.to_id), to_name:c.to_name||null,
+          carrier_name:c.carrier_name||null, vehicle_no:c.vehicle_no||null, document_no:c.document_no||null });
+        let ev=null, error=null;
+        for(let tries=0; tries<12; tries++){
+          ({data:ev,error}=await dbClient.from('raw_material_catches').insert(row).select('id').single());
+          const miss=error && (/Could not find the '(\w+)' column/.exec(error.message||'') || /column "(\w+)" of relation/.exec(error.message||''));
+          if(!miss || !(miss[1] in row)) break;
+          noteSkipped('raw_material_catches',[miss[1]]); delete row[miss[1]];
+        }
         if(error) throw error;
 
         // vessel × species, only meaningful with more than one catching vessel
@@ -2838,7 +2915,7 @@ async function loadExisting(){
     splits.forEach(s=>{ (bySplit[s.catch_event_id] ||= {})[s.line_no]=s.quantity_kg; });
 
     const byEv={}; conts.forEach(k=>{ (byEv[k.catch_event_id] ||= []).push(k); });
-    CATCHES=(c||[]).map(x=>({...x, event_type:x.event_type||'Catch',
+    CATCHES=(c||[]).map(x=>({...x, ...(x.event_type==='Truck Transport'?{event_type:'Transport', transport_mode:x.transport_mode||'Truck'}:{}), event_type:x.event_type==='Truck Transport'?'Transport':(x.event_type||'Catch'),
       containers:byEv[x.id]||[], species_split:bySplit[x.id]||{}}));
     try{
       const {data:d}=await dbClient.from('raw_material_documents').select('*')

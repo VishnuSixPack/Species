@@ -197,6 +197,9 @@
       const codes = [...J.codes.values()].map(c => c.code);
       if(codes.length){ const { data:b } = await db.from('storage_stays').select('*').or(ors(['batch_lot'], codes)); (b || []).forEach(x => J.stays.set(x.id, x)); }
     }catch(e){}
+    // Transport events recorded on the raw material itself (point A to point B)
+    J.moves = [];
+    try{ const { data } = await db.from('raw_material_catches').select('*').eq('raw_material_id', rm.id).in('event_type', ['Transport', 'Truck Transport']).order('line_no'); J.moves = data || []; }catch(e){}
     // deliveries out of stock (smartuna_patch_stock.sql): of the raw material itself or of any code made from it
     J.deliveries = [];
     try{
@@ -259,6 +262,15 @@
         sub:[s.shipment_ref, s.transport_mode, s.status, [s.exporter_name, s.importer_name].filter(Boolean).join(' → ')].filter(Boolean).join(' · '),
         href:'shipment-detail.html?id=' + encodeURIComponent(s.id) });
     }
+    // Transport events on the raw material: a move with no shipment record of its own
+    for(const m of (J.moves || [])){
+      const mode = m.transport_mode || 'Truck', page = { cold_storage:'cold-storage-detail.html', warehouse:'warehouse-detail.html', processing_plant:'processing-plant-detail.html' };
+      ev.push({ kind:'sent', move:m, mode: /air/i.test(mode) ? 'Air' : /rail/i.test(mode) ? 'Rail' : /^sea$/i.test(mode) ? 'Sea' : 'Road', lots:[], date:day(m.transfer_date), end:day(m.transfer_date_to), subjects:[J.root],
+        from: m.from_name ? { name:m.from_name, kind:m.from_kind, id:m.from_id } : null, place: m.to_name ? { name:m.to_name, kind:m.to_kind, id:m.to_id } : null,
+        title:'Transport · ' + mode + (m.from_name || m.to_name ? ' · ' + [m.from_name || '?', m.to_name || '?'].join(' → ') : ''),
+        sub:[m.carrier_name, m.vehicle_no, m.document_no, m.quantity_kg ? kg(m.quantity_kg) : ''].filter(Boolean).join(' · ') || 'Recorded on the raw material',
+        href: page[m.to_kind] && m.to_id ? page[m.to_kind] + '?id=' + encodeURIComponent(m.to_id) : null });
+    }
     // deliveries from a site's stock, one row per lot, site and recipient
     const groups = new Map();
     for(const m of (J.deliveries || [])){
@@ -279,7 +291,8 @@
         href: page && m.party_id ? page + '?id=' + encodeURIComponent(m.party_id) : (m.party_kind === 'company' && m.party_id ? 'organisation.html?id=' + encodeURIComponent(m.party_id) : null) });
     }
     const pri = { received:0, stored:1, processed:2, sent:3, delivered:4 };
-    ev.sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')) || pri[a.kind] - pri[b.kind]);
+    const rank = x => x.move ? 1.5 : pri[x.kind];   // a transport on the processing day brings the raw material to the plant first
+    ev.sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')) || rank(a) - rank(b));
     // keep each code after the step that made it, whatever the dates say
     for(let g = 0; g < 40; g++){
       let moved = false;
@@ -315,7 +328,7 @@
     for(const x of ev){
       if(x.kind === 'processed' && !x.implied && x.date){
         if(rec && x.subjects.some(c => same(c, J.root)) && x.date < rec) W.push({ t:`${x.title} on ${fmt(x.date)}, before ${J.root} was received (${fmt(rec)}).` });
-        const inbound = ev.find(y => y.kind === 'sent' && y.end && y.end > x.date && y.place && x.place && placeKey(y.place) === placeKey(x.place) && y.subjects.some(c => x.subjects.some(q => same(q, c))));
+        const inbound = ev.find(y => y.kind === 'sent' && y.ship && y.end && y.end > x.date && y.place && x.place && placeKey(y.place) === placeKey(x.place) && y.subjects.some(c => x.subjects.some(q => same(q, c))));
         if(inbound) W.push({ t:`${x.title} on ${fmt(x.date)}, but ${inbound.ship.shipment_ref || 'the shipment'} only arrives there on ${fmt(inbound.end)}.` });
       }
       if(x.kind === 'stored' && rec && x.subjects.some(c => same(c, J.root)) && x.date && x.date < rec)
@@ -327,7 +340,7 @@
       // sent while still stored
       ev.filter(y => y.kind === 'sent' && y.date && y.subjects.some(c => same(c, subj))).forEach(y => {
         if(s.date && s.end && y.date > s.date && y.date < s.end)
-          W.push({ t:`${y.ship.shipment_ref || 'A shipment'} leaves on ${fmt(y.date)}, while ${subj} is recorded at ${s.place.name} until ${fmt(s.end)}.` });
+          W.push({ t:`${y.ship ? (y.ship.shipment_ref || 'A shipment') : 'A transport'} leaves on ${fmt(y.date)}, while ${subj} is recorded at ${s.place.name} until ${fmt(s.end)}.` });
       });
       // processed somewhere else while still stored here
       ev.filter(y => y.kind === 'processed' && !y.implied && y.date && y.place && placeKey(y.place) !== placeKey(s.place) && y.subjects.some(c => same(c, subj))).forEach(y => {
