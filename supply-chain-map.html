@@ -643,6 +643,17 @@ const LIVE = {
       return (runs || []).map(r => ({ ...r, inputs:(ins || []).filter(x => x.run_id === r.id), outputs:(outs || []).filter(x => x.run_id === r.id) }));
     }catch(e){ return []; }
   },
+  /* stock lots of these codes at any site, with all their movements (smartuna_patch_stock.sql) */
+  async stockLots(codes){
+    if(!codes.length) return [];
+    try{
+      const or = codes.map(c => `lot_code.ilike.${String(c).replace(/[,()*%"]/g,'')}`).join(',');
+      const { data:lots, error } = await db.from('stock_lots').select('*').is('deleted_at', null).or(or); if(error) throw error;
+      const ids = (lots || []).map(l => l.id); if(!ids.length) return [];
+      const { data:mv } = await db.from('stock_moves').select('*').in('lot_id', ids).is('deleted_at', null).order('move_date').order('created_at');
+      return (lots || []).map(l => ({ ...l, moves:(mv || []).filter(m => m.lot_id === l.id) }));
+    }catch(e){ return []; }
+  },
   /* deliveries out of a site's stock (smartuna_patch_stock.sql) of any of these lot codes */
   async stockOut(codes){
     if(!codes.length) return [];
@@ -760,6 +771,7 @@ const DEMO_SRC = {
   async sites(pairs){ return []; },
   async codesMade(codes){ return []; },
   async stockOut(codes){ return []; },
+  async stockLots(codes){ return []; },
   async suggest(q){ const s = new Map(); D.batches.forEach(b => { if(norm(b.batch_lot).startsWith(norm(q))) s.set(b.batch_lot, b.batch_lot); });
     return [...s.values()].map(c => ({ code:c, sub:'Sample lot' })); },
 };
@@ -828,13 +840,15 @@ async function trace(code){
   }
   T.ships = ships;
   /* deliveries from stock: everything of the searched lot; of earlier codes only those that went on to a place in this chain */
-  const outs = await SRC.stockOut([...T.searched]);
+  const [outs, sLots] = await Promise.all([SRC.stockOut([...T.searched]), SRC.stockLots([...T.searched])]);
+  T.stockLots = sLots;
   const chainSites = new Set([...[...T.runs.values()].map(r => r.plant_kind + ':' + r.plant_id),
     ...ships.flatMap(s => [s.origin_site_kind + ':' + s.origin_site_id, s.destination_site_kind + ':' + s.destination_site_id])]);
   T.stockOut = outs.filter(m => norm(m.lot_code) === norm(code) || chainSites.has(m.party_kind + ':' + m.party_id));
   const sitePairs = [...T.runs.values()].filter(r => r.plant_kind && r.plant_id).map(r => ({ kind:r.plant_kind, id:r.plant_id }));
   ships.forEach(s => { SITE_KINDS.includes(s.delivery_location_kind) && s.delivery_location_id && sitePairs.push({ kind:s.delivery_location_kind, id:s.delivery_location_id }); });
   ships.forEach(s => { s.origin_site_id && sitePairs.push({ kind:s.origin_site_kind, id:s.origin_site_id }); s.destination_site_id && sitePairs.push({ kind:s.destination_site_kind, id:s.destination_site_id }); });
+  (T.stockLots || []).forEach(l => SITE_KINDS.includes(l.site_kind) && l.site_id && sitePairs.push({ kind:l.site_kind, id:l.site_id }));
   (T.stockOut || []).forEach(m => { SITE_KINDS.includes(m.site_kind) && m.site_id && sitePairs.push({ kind:m.site_kind, id:m.site_id }); SITE_KINDS.includes(m.party_kind) && m.party_id && sitePairs.push({ kind:m.party_kind, id:m.party_id }); });
   T.sites = sitePairs.length ? await SRC.sites(sitePairs) : [];
   T.masters = new Map((await SRC.masters([...new Set(ships.map(s => s.master_order_id).filter(Boolean))])).map(m => [m.id, m]));
@@ -1055,6 +1069,25 @@ function build(T){
       href: DEMO || !r.facility_id ? null : (r.facility_kind === 'warehouse' ? 'warehouse-detail.html' : 'cold-storage-detail.html') + '?id=' + encodeURIComponent(r.facility_id),
       hrefLbl:'Open ' + kl.toLowerCase() });
   }
+  // stock held at a site (Stock tab): when it came in, what went out, what is left
+  for(const l of (T.stockLots || [])){
+    if((T.stays || []).some(r => r.facility_id === l.site_id && norm(r.batch_lot) === norm(l.lot_code))) continue;
+    const site = siteAt(T, l.site_kind, l.site_id) || { name:l.site_name || 'Site', ok:false };
+    const u = l.base_unit || 'unit', pl = (n, x) => { x = String(x || '').toLowerCase().replace(/s$/, ''); return !x || x === 'kg' || n === 1 ? x : /(x|ch|sh)$/.test(x) ? x + 'es' : x + 's'; };
+    let bal = 0, inQ = 0, outQ = 0, zeroOn = null;
+    (l.moves || []).forEach(m => { const q = +m.base_qty || 0; if(m.direction === 'in'){ inQ += q; bal += q; } else if(m.direction === 'out'){ outQ += q; bal -= q; } else bal += q;
+      bal = Math.round(bal * 1000) / 1000; zeroOn = bal <= 0 ? m.move_date : null; });
+    const first = (l.moves || []).find(m => m.direction === 'in'), outs = (l.moves || []).filter(m => m.direction === 'out');
+    const fac = l.site_kind === 'cold_storage' ? 'cold_storage' : 'warehouse', kl = { cold_storage:'Cold storage', warehouse:'Warehouse', processing_plant:'Processing plant' }[l.site_kind] || 'Site';
+    const qtxt = n => n.toLocaleString('en-GB', { maximumFractionDigits:2 }) + ' ' + pl(n, u);
+    st.push({ id:'sk-' + l.id, kind:'storage', fac, stockLot:l, title:site.name,
+      sub:[kl, 'stock', site.country].filter(Boolean).join(' · '), date:first ? first.move_date : null, dateEnd:zeroOn,
+      at: site.ok ? { lat:site.lat, lng:site.lng, name:site.name } : null, listOnly: !site.ok,
+      lots:[{ batch_lot:l.lot_code }], stockIn:qtxt(inQ), stockOut:outs.length ? qtxt(outQ) + ' in ' + outs.length + ' deliver' + (outs.length === 1 ? 'y' : 'ies') : '', stockLeft:qtxt(Math.max(0, bal)), kindLbl:kl,
+      fields:[['Holds', 'Lot ' + l.lot_code], ['Came in', qtxt(inQ)], ['Delivered', outs.length ? qtxt(outQ) : ''], ['In stock', qtxt(Math.max(0, bal))], ['From', l.received_from]],
+      href: DEMO || !l.site_id ? null : ({ cold_storage:'cold-storage-detail.html', warehouse:'warehouse-detail.html', processing_plant:'processing-plant-detail.html' }[l.site_kind] || 'warehouse-detail.html') + '?id=' + encodeURIComponent(l.site_id),
+      hrefLbl:'Open the site' });
+  }
   // processing steps recorded as such (where, when, what went in and came out)
   const madeByRun = new Set();
   for(const r of T.runs.values()){
@@ -1145,7 +1178,18 @@ function build(T){
   for(let guard = 0; guard < 50; guard++){
     let moved = false;
     for(let i = 0; i < st.length; i++){
-      const x = st[i]; if(x.kind !== 'transform') continue;
+      const x = st[i];
+      // a shipment's delivery leg comes after its other legs
+      if(x.delivery && x.ship){
+        let j = -1; st.forEach((y, n) => { if(n > i && y.kind === 'shipment' && y.ship === x.ship && !y.delivery) j = n; });
+        if(j > i){ st.splice(i, 1); st.splice(j, 0, x); moved = true; break; }
+      }
+      // stock taken in from a shipment (or a delivery) comes after the leg that brought it
+      if(x.stockLot && (x.stockLot.source_kind === 'shipment' || x.stockLot.source_kind === 'delivery')){
+        let j = -1; st.forEach((y, n) => { if(n > i && y.kind === 'shipment' && ((y.ship && y.ship.id === x.stockLot.source_id) || (y.stock && (y.moves || []).some(m => m.id === x.stockLot.source_id)))) j = n; });
+        if(j > i){ st.splice(i, 1); st.splice(j, 0, x); moved = true; break; }
+      }
+      if(x.kind !== 'transform') continue;
       const outs = x.toLots || [x.toLot];
       const j = st.findIndex(y => outs.some(l => carries(y, l) || (y !== x && y.kind === 'transform' && y.run && y.run.inputs.some(q => norm(q.batch_code) === norm(l)) && !(x.run && x.run.inputs.some(q => norm(q.batch_code) === norm(l))))));
       if(j >= 0 && j < i){ st.splice(i, 1); st.splice(j, 0, x); moved = true; break; }
@@ -1455,6 +1499,11 @@ function tlHTML(it, n){
   if(it.type === 'rm'){ const f = Object.fromEntries((S_.fields || []).filter(x => x[1]));
     return card(S_.id, IC.rm, '', 'Raw material', fmt(S_.date), esc(S_.title) + (S_.rm && S_.rm.name ? ` <small>${esc(S_.rm.name)}</small>` : ''),
       kvRows([['Supplier', esc(f.Supplier)], ['Applicant', esc(f.Applicant)], ['Processor', esc(f.Processor)], ['Buyer', esc(f.Buyer)], ['Fishery', esc(f.Fishery)], ['Quantity', esc(f.Quantity)]])); }
+  if(it.type === 'storage' && S_.stockLot){ const l = S_.stockLot;
+    return card(S_.id, IC[S_.fac], S_.fac, `In stock at ${S_.kindLbl.toLowerCase()}`, dr(S_.date, S_.dateEnd), esc(S_.title),
+      kvRows([['In / out', esc([fmt(S_.date), S_.dateEnd ? fmt(S_.dateEnd) : 'still there'].filter(Boolean).join(' → '))],
+              ['Came in', esc(S_.stockIn + (l.received_from ? ' · from ' + l.received_from : ''))], ['Delivered', esc(S_.stockOut)], ['In stock', esc(S_.stockLeft)], ['Receipt', esc(l.source_ref)]])
+      + `<div class="tl-lots"><span class="lot${norm(l.lot_code) === norm(CUR.code) ? ' hit' : ''}">${esc(l.lot_code)}</span></div>`); }
   if(it.type === 'storage'){ const r = S_.stay || {}, d = r.date_in && r.date_out ? Math.round((new Date(r.date_out) - new Date(r.date_in)) / 864e5) : null;
     return card(S_.id, IC[S_.fac], S_.fac, `Stored at ${S_.fac === 'warehouse' ? 'warehouse' : 'cold storage'}`, dr(r.date_in, r.date_out), esc(S_.title),
       kvRows([['In / out', esc([fmt(r.date_in), r.date_out ? fmt(r.date_out) : 'still there'].filter(Boolean).join(' → ')) + (d != null ? ` <em>${d} day${d === 1 ? '' : 's'}</em>` : '')],
