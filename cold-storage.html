@@ -333,6 +333,7 @@
   .album-back{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--white);font:inherit;font-size:12px;color:var(--muted);cursor:pointer}
   .album-back:hover{color:var(--accent);border-color:var(--accent)}
   #mapPickerEl{height:440px;width:100%}
+  .upload-toast.bad{background:#c53030;border-radius:16px;max-width:min(640px,90vw);line-height:1.45}
   .upload-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;z-index:3000;box-shadow:0 14px 34px rgba(16,24,40,.2)}
   @media (max-width:1150px){ .main-grid{grid-template-columns:1fr} .side{position:static} }
   @media (max-width:760px){
@@ -684,7 +685,7 @@
 
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-shared.js"></script>
 <script>
 /* defined in the original inside the supabase <script src> tag, where browsers ignore it */
 function updateCertTag(prefix, tagId){
@@ -1035,7 +1036,9 @@ $('csForm').addEventListener('submit', async e=>{
     toast('Cold storage saved','ok');
     setTimeout(()=>location.href='cold-storage-list.html',900);
   }catch(err){
-    console.error(err); toast(err.message||'Something went wrong',true); $('saveBtn').disabled=false;
+    const why=[err&&err.message, err&&err.details, err&&err.hint].filter(Boolean).join(' · ') || String(err);
+    console.error('Save failed: ' + why + (err&&err.code ? ' [' + err.code + ']' : ''), err);
+    toast('Could not save: ' + why, true); $('saveBtn').disabled=false;
   }
 });
 
@@ -1341,13 +1344,38 @@ document.addEventListener('click', e => {
 // ── COVER PHOTO ──────────────────────────────────────────────────
 const CS_BUCKET = 'cold-storage';
 
+/* Every file gets a new name, so nothing is overwritten (overwriting needs more storage rights).
+   Problems are shown to the user, not only in the console. */
+const UPLOAD_TYPES = ['image/jpeg','image/png','image/webp','image/gif','image/avif','application/pdf'];
+const UPLOAD_MAX = 20 * 1024 * 1024;
+let UPLOAD_ERRORS = [];
+function uploadProblem(file, msg) { UPLOAD_ERRORS.push(`${file.name}: ${msg}`); }
 async function uploadToStorage(file, folder) {
-  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+  if (file.size > UPLOAD_MAX) { uploadProblem(file, 'larger than 20 MB'); return null; }
+  if (file.type && !UPLOAD_TYPES.includes(file.type)) {
+    uploadProblem(file, /heic|heif/i.test(file.type) ? 'HEIC photos cannot be shown in a browser. Save it as JPG or PNG first.' : 'use JPG, PNG, WebP, GIF or PDF');
+    return null;
+  }
+  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
   const path = `${folder}/${crypto.randomUUID()}.${ext}`;
-  const { error } = await sb.storage.from(CS_BUCKET).upload(path, file, { upsert: true, contentType: file.type });
-  if (error) { console.error('Upload error:', error); return null; }
+  const { error } = await sb.storage.from(CS_BUCKET).upload(path, file, { upsert: false, contentType: file.type || undefined, cacheControl: '3600' });
+  if (error) {
+    console.error('Upload error:', error);
+    const m = String(error.message || error.error || error);
+    uploadProblem(file, /bucket not found/i.test(m) ? `the "${CS_BUCKET}" storage bucket is missing. Run smartuna_patch_site_images.sql in Supabase.`
+      : /row-level security|unauthori[sz]ed|403|permission/i.test(m) ? `uploads are not allowed yet. Run smartuna_patch_site_images.sql in Supabase.`
+      : /mime|type/i.test(m) ? 'this file type is not accepted' : /size|large/i.test(m) ? 'the file is too large' : m);
+    return null;
+  }
   const { data } = sb.storage.from(CS_BUCKET).getPublicUrl(path);
   return data.publicUrl;
+}
+function reportUploadErrors() {
+  if (!UPLOAD_ERRORS.length) return;
+  const t = showUploadToast('Upload failed. ' + UPLOAD_ERRORS.join(' · '));
+  t.classList.add('bad'); UPLOAD_ERRORS = [];
+  t.style.cursor = 'pointer'; t.title = 'Click to close'; t.onclick = () => t.remove();
+  setTimeout(() => t.remove(), 9000);
 }
 
 function triggerCoverUpload() {
@@ -1358,6 +1386,7 @@ async function handleCoverPhoto(input) {
   const file = input.files[0];
   if (!file) return;
   const toast = showUploadToast('Uploading cover photo...');
+  input.value = '';
   const url = await uploadToStorage(file, 'covers');
   if (url) {
     document.getElementById('cover_photo_url').value = url;
@@ -1366,7 +1395,7 @@ async function handleCoverPhoto(input) {
     document.getElementById('coverPhotoPlaceholder').style.display = 'none';
     document.getElementById('coverPhotoWrap').classList.add('has-photo');
   }
-  toast.remove();
+  toast.remove(); reportUploadErrors();
 }
 
 function loadCoverPhoto(url) {
@@ -1553,12 +1582,12 @@ async function handleAlbumFiles(input, type) {
   if (!album) return;
   const toast = showUploadToast(`Uploading ${files.length} file${files.length > 1 ? 's' : ''}...`);
   for (const file of files) {
-    const url = await uploadToStorage(file, `gallery/${album.name.toLowerCase().replace(/\s+/g,'-')}`);
+    const url = await uploadToStorage(file, `gallery/${album.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || 'album'}`);
     if (url) {
       album.items.push({ id: crypto.randomUUID(), url, type, name: file.name });
     }
   }
-  toast.remove();
+  toast.remove(); reportUploadErrors();
   renderAlbumDetail(album);
 }
 

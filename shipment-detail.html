@@ -698,7 +698,7 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-shared.js"></script>
 <script>
 /* =====================================================================
    SUPABASE
@@ -723,6 +723,8 @@ const MODES = {
       ['Port of Loading','origin_name'],
       ['Port of Transshipment (s)','transit_names'],
       ['Port of Discharge','destination_name'],
+      ['Deliver to','delivery_location'],
+      ['Delivery address','delivery_address'],
     ],
     carriage:[
       ['Container','container_no'],
@@ -739,6 +741,7 @@ const MODES = {
       ['Purchase Order No','purchase_order_no'],
       ['Arrival Date','arrival_date','date'],
       ['Container Discharge','container_discharge_date','date'],
+      ['Destination Delivery','destination_delivery_date','date'],
     ],
     liveSub:'Container position and voyage route',
     liveNote:'Container tracking needs a carrier data feed (Vizion, Terminal49, SeaRates or similar). Once you pick a provider, this panel renders the live route and milestone timeline.',
@@ -750,6 +753,8 @@ const MODES = {
       ['Airport of Departure','origin_name'],
       ['Transit Airport (s)','transit_names'],
       ['Airport of Arrival','destination_name'],
+      ['Deliver to','delivery_location'],
+      ['Delivery address','delivery_address'],
     ],
     carriage:[
       ['AWB No','awb_no'],
@@ -765,6 +770,7 @@ const MODES = {
       ['Invoice No','invoice_no'],
       ['Purchase Order No','purchase_order_no'],
       ['Arrival Date','arrival_date','date'],
+      ['Destination Delivery','destination_delivery_date','date'],
     ],
     liveSub:'Flight status and route',
     liveNote:'Flight tracking needs an air cargo feed (FlightAware, Cargo iQ or the airline\'s own AWB lookup). This panel renders the live leg once a provider is connected.',
@@ -776,6 +782,8 @@ const MODES = {
       ['Place of Loading','origin_name'],
       ['Transit Point (s)','transit_names'],
       ['Place of Delivery','destination_name'],
+      ['Deliver to','delivery_location'],
+      ['Delivery address','delivery_address'],
     ],
     carriage:[
       ['CMR No','cmr_no'],
@@ -792,6 +800,7 @@ const MODES = {
       ['Invoice No','invoice_no'],
       ['Purchase Order No','purchase_order_no'],
       ['Delivery Date','arrival_date','date'],
+      ['Destination Delivery','destination_delivery_date','date'],
     ],
     liveSub:'Vehicle position and route',
     liveNote:'Road tracking needs a telematics feed (the haulier\'s GPS provider, or a CMR e-doc platform). This panel renders the live route once a provider is connected.',
@@ -956,7 +965,7 @@ function cellLink(label, raw, href){
 /* Party cell. Companies link to the Organisation page by id. Cold storages and warehouses are saved by
    name only (the *_org_id columns point at companies), so they are matched by name in smartuna.v_party_directory
    and link to their own module, with a small tag. */
-const FACILITY = { cold_storage:{label:'Cold storage', page:'cold-storage-detail.html'}, warehouse:{label:'Warehouse', page:'warehouse-detail.html'} };
+const FACILITY = { cold_storage:{label:'Cold storage', page:'cold-storage-detail.html'}, warehouse:{label:'Warehouse', page:'warehouse-detail.html'}, processing_plant:{label:'Processing plant', page:'processing-plant-detail.html'} };
 let PARTY_DIR = null;
 function partyCell(label, name, orgId){
   if(orgId) return cellLink(label, name, 'organisation.html?id='+orgId);
@@ -972,7 +981,7 @@ async function loadPartyDir(){
   const ids = [SHIPMENT.exporter_org_id, SHIPMENT.importer_org_id, SHIPMENT.processor_org_id];
   if(!names.length || ids.every(Boolean)) return;
   try{
-    const {data, error} = await dbClient.schema('smartuna').from('v_party_directory').select('kind,id,name').in('kind',['cold_storage','warehouse']).in('name', names);
+    const {data, error} = await dbClient.schema('smartuna').from('v_party_directory').select('kind,id,name').in('kind',['cold_storage','warehouse','processing_plant']).in('name', names);
     if(error) throw error;
     PARTY_DIR = new Map((data||[]).map(r=>[String(r.name).trim().toLowerCase(), r]));
     if(PARTY_DIR.size) render();

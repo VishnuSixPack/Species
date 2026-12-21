@@ -1888,11 +1888,14 @@ const portLabel = p => [p.main_port_name, p.country].filter(Boolean).join(", ") 
 const productLabel = p => p ? `${p.gtin ? p.gtin+" — " : ""}${p.name||""}` : "";
 /* Party directory: companies + cold storages + warehouses (smartuna.v_party_directory).
    Falls back to companies only until smartuna_patch_warehouse.sql has been run. */
-const PARTY_KIND = {company:"", cold_storage:"Cold storage", warehouse:"Warehouse"};
+const PARTY_KIND = {company:"", cold_storage:"Cold storage", warehouse:"Warehouse", processing_plant:"Processing plant"};
 async function fetchParties(){
   try{
-    const rows = await fetchAll(()=>smt().from("v_party_directory").select("kind,id,name,gln,country,code,created_at").order("name").order("id"));
-    return rows.map(r=>({id:r.id, kind:r.kind, company_name:r.name, gln:r.gln, country:r.country, company_code:r.code, created_at:r.created_at}));
+    /* owner_name comes with smartuna_patch_parties_sites.sql (which also adds processing plants); older views lack it */
+    let rows;
+    try{ rows = await fetchAll(()=>smt().from("v_party_directory").select("kind,id,name,gln,country,code,created_at,owner_name").order("name").order("id")); }
+    catch(e0){ rows = await fetchAll(()=>smt().from("v_party_directory").select("kind,id,name,gln,country,code,created_at").order("name").order("id")); }
+    return rows.map(r=>({id:r.id, kind:r.kind, company_name:r.name, gln:r.gln, country:r.country, company_code:r.code, created_at:r.created_at, owner:r.owner_name||""}));
   }catch(e){
     console.warn("Party directory unavailable, using companies only:", e && e.message || e);
     try{
@@ -2049,7 +2052,7 @@ const blankItem = () => ({product:"", product_id:null, species:"", species_id:nu
 /* optional cards that start switched off; a card that already holds data stays on */
 const OFF_BY_DEFAULT = {
   courier: x => x.courier.company || x.courier.tracking || x.courier.dispatch || x.courier.received,
-  dest:    x => x.dest.date,
+  dest:    x => x.dest.date || x.dest.to || x.dest.address,
   pay:     x => x.pay.term,
   proc:    x => x.proc.same || x.proc.processor || x.proc.country || x.proc.setpoint,
   fin:     x => x.fin.lcNo || x.fin.lcIssue || x.fin.lcDue
@@ -2070,7 +2073,7 @@ function buildDefault(){
     arr:{port:"", country:"", planned:"", scheduled:"", actual:""},
     com:{invNo:"", invDate:"", due:"", rule:"", ruleLabel:""},
     courier:{company:"", tracking:"", dispatch:"", received:""},
-    dest:{date:""}, pay:{term:""},
+    dest:{date:"", to:"", address:""}, pay:{term:""},
     proc:{same:false, processor:"", country:"", setpoint:""},
     fin:{lcNo:"", lcIssue:"", lcDue:""},
     _off:{}
@@ -2113,7 +2116,7 @@ async function loadRefs(){
     const row = {id: kind==="company" ? o.id : null, facilityId: kind==="company" ? null : o.id, kind, name, label, gln:(o.gln||"").trim(), country:o.country||""};
     REFS.orgByLabel.set(label, row); if(kind==="company") REFS.orgById.set(o.id, row);
     if(!REFS.orgByName.has(k)) REFS.orgByName.set(k, row);
-    const sub = [kl, o.country].filter(Boolean).join(" · ");
+    const sub = [kl || "Organisation", o.owner && o.owner.toLowerCase()!==k ? "Owned by " + o.owner : "", o.country].filter(Boolean).join(" · ");
     return sub ? {value:label, sub} : label;
   });
   OPT.countries = countries.map(c=>c.country).filter(Boolean);
@@ -2435,7 +2438,7 @@ function fromRows(s, legs, vsl, items, lots){
     arr:{port: s.destination_site_id ? siteLabel(s.destination_site_kind, s.destination_site_id, s.destination_name) : main ? pl(main.destination_port_id, main.destination_name) : pl(s.destination_port_id, s.destination_name), country:s.destination_country||"", planned:s.arrival_planned||"", scheduled:s.arrival_date||"", actual:s.container_discharge_date||""},
     com:{invNo:s.invoice_no||"", invDate:s.invoice_date||"", due:s.payment_due_date||"", rule:s.due_rule||"", ruleLabel:""},
     courier:{company:s.courier_company||"", tracking:s.courier_awb_no||"", dispatch:s.courier_sent_date||"", received:s.docs_received_date||""},
-    dest:{date:s.destination_delivery_date||""}, pay:{term:s.payment_terms||""},
+    dest:{date:s.destination_delivery_date||"", to:delivLabel(s), address:s.delivery_address||""}, pay:{term:s.payment_terms||""},
     proc:{same:!!s.exporter_is_processor, processor:s.processor_name||"", country:s.processing_country||"", setpoint:str(s.reefer_setpoint_c)},
     fin:{lcNo:s.lc_no||"", lcIssue:s.lc_issue_date||"", lcDue:s.lc_due_date||""},
     _off:{}
@@ -2472,6 +2475,7 @@ function headerRow(){
     payment_terms:nul(S.pay.term),
     courier_company:nul(S.courier.company), courier_awb_no:nul(S.courier.tracking), courier_sent_date:nul(S.courier.dispatch), docs_received_date:nul(S.courier.received),
     destination_delivery_date:nul(S.dest.date),
+    ...delivRow(S.dest.to), delivery_address:nul(S.dest.address),
     exporter_is_processor:!!S.proc.same, processor_name:procName, processing_country:nul(S.proc.country),
     reefer_setpoint_c: /reefer/i.test(L.loadType||"") ? numOrNull(S.proc.setpoint) : null,
     lc_no:nul(S.fin.lcNo), lc_issue_date:nul(S.fin.lcIssue), lc_due_date:nul(S.fin.lcDue)
@@ -2793,9 +2797,10 @@ SECTIONS.push(
   render(){
     return `<div class="row two">
       ${field("Delivery date", datePicker("dest.date","Select date"), {hint:"Date the goods are delivered at destination", after: S.dest.date && S.arr.planned && S.dest.date < S.arr.planned ? `<p class="after bad">Delivery is before the planned arrival (${fmtDate(S.arr.planned)}).</p>` : ""})}
-      ${field("Deliver to", lockBox(esc(S.arr.port ? `${S.arr.port} (arrival port)` : "Arrival port"),{title:"Follows the arrival port"}), {hint:"Delivery location"})}
+      ${field("Deliver to", locPicker("dest.to", DELIV_KINDS, "Search", {plusKinds:DELIV_KINDS.map(k=>k[0])}), {path:"dest.to", hint: S.arr.port ? `Leave empty if it is delivered at ${S.arr.port}` : "Port, processing plant, cold storage, warehouse or organisation. You can also type a place."})}
+      ${field("Delivery address", textIn("dest.address","Street, city (optional)"), {hint:"Shown on the shipment and the map card"})}
     </div>`; },
-  req:null, all:()=>[filled("dest.date")] },
+  req:null, all:()=>[filled("dest.date"), filled("dest.to")] },
 
 { id:"pay", group:"Additional", title:"Payment term",
   render(){ return `<div class="row two">${field("Payment term", dropdown("pay.term","paymentTerms","Select payment term"), {hint:"Agreed payment term and commercial conditions"})}</div>`; },
@@ -3345,6 +3350,29 @@ document.addEventListener("click", e=>{
 
 const LOC_KINDS = air => air ? [["airport","Airport","airports","Search airports"],["plant","Processing plant","loc_plant","Search processing plants"],["cs","Cold storage","loc_cs","Search cold storages"],["wh","Warehouse","loc_wh","Search warehouses"]]
                              : [["port","Port","ports","Search ports"],["plant","Processing plant","loc_plant","Search processing plants"],["cs","Cold storage","loc_cs","Search cold storages"],["wh","Warehouse","loc_wh","Search warehouses"]];
+
+/* destination delivery: where the goods go after arrival */
+const DELIV_KINDS = [["port","Port","ports","Search ports"],["plant","Processing plant","loc_plant","Search processing plants"],["cs","Cold storage","loc_cs","Search cold storages"],["wh","Warehouse","loc_wh","Search warehouses"],["org","Organisation","orgs","Search organisations"]];
+const DELIV_LOCKIND = { port:"port", processing_plant:"plant", cold_storage:"cs", warehouse:"wh", company:"org", other:"org" };
+function delivRow(label){
+  const v = String(label||"").trim();
+  if(!v) return {delivery_location:null, delivery_location_kind:null, delivery_location_id:null};
+  const st = siteOf(v); if(st) return {delivery_location:st.name, delivery_location_kind:st.kind, delivery_location_id:st.id};
+  const pid = REFS.portByLabel.get(v); if(pid){ const p = REFS.ports.find(x=>x.id===pid); return {delivery_location:p ? p.main_port_name : v, delivery_location_kind:"port", delivery_location_id:pid}; }
+  const o = REFS.orgByLabel.get(v);
+  if(o) return o.kind==="company" ? {delivery_location:o.name, delivery_location_kind:"company", delivery_location_id:o.id}
+                                  : {delivery_location:o.name, delivery_location_kind:o.kind, delivery_location_id:o.facilityId};
+  return {delivery_location:v, delivery_location_kind:"other", delivery_location_id:null};
+}
+function delivLabel(s){
+  const k = s.delivery_location_kind, id = s.delivery_location_id, n = s.delivery_location || "";
+  if(k) LOCKIND["dest.to"] = DELIV_LOCKIND[k] || "org";
+  if(!n && !id) return "";
+  if(k==="port" && id) return REFS.portById.get(id) || n;
+  if(k==="company" && id) return orgLabelOf(id, n);
+  if(SITE_KIND[k] && id) return siteLabel(k, id, n);
+  return n;
+}
 
 /* ---------- start ---------- */
 (async function start(){

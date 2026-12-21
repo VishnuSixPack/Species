@@ -815,6 +815,7 @@ async function trace(code){
   }
   T.ships = ships;
   const sitePairs = [...T.runs.values()].filter(r => r.plant_kind && r.plant_id).map(r => ({ kind:r.plant_kind, id:r.plant_id }));
+  ships.forEach(s => { SITE_KINDS.includes(s.delivery_location_kind) && s.delivery_location_id && sitePairs.push({ kind:s.delivery_location_kind, id:s.delivery_location_id }); });
   ships.forEach(s => { s.origin_site_id && sitePairs.push({ kind:s.origin_site_kind, id:s.origin_site_id }); s.destination_site_id && sitePairs.push({ kind:s.destination_site_kind, id:s.destination_site_id }); });
   T.sites = sitePairs.length ? await SRC.sites(sitePairs) : [];
   T.masters = new Map((await SRC.masters([...new Set(ships.map(s => s.master_order_id).filter(Boolean))])).map(m => [m.id, m]));
@@ -830,7 +831,8 @@ async function trace(code){
   const [fc, fw] = await Promise.all([SRC.facilities('cold_storage', fk('cold_storage')), SRC.facilities('warehouse', fk('warehouse'))]);
   T.facilities = [...fc.map(f => ({ ...f, kind:'cold_storage' })), ...fw.map(f => ({ ...f, kind:'warehouse' }))];
   const pIds = new Set(), pNames = new Set();
-  ships.forEach(s => { [s.origin_port_id, s.destination_port_id].forEach(x => x && pIds.add(x)); [s.origin_name, s.destination_name].forEach(x => x && pNames.add(x)); });
+  ships.forEach(s => { [s.origin_port_id, s.destination_port_id].forEach(x => x && pIds.add(x)); [s.origin_name, s.destination_name].forEach(x => x && pNames.add(x));
+    if(s.delivery_location_kind === 'port'){ s.delivery_location_id && pIds.add(s.delivery_location_id); s.delivery_location && pNames.add(s.delivery_location); } });
   legs.forEach(l => { [l.origin_port_id, l.destination_port_id].forEach(x => x && pIds.add(x)); [l.origin_name, l.destination_name].forEach(x => x && pNames.add(x)); });
   catches.forEach(c => { [c.landing_port_id, c.departure_port_id].forEach(x => x && pIds.add(x)); c.landing_port_name && pNames.add(c.landing_port_name); });
   T.ports = await SRC.ports([...pIds], [...pNames]);
@@ -842,7 +844,7 @@ async function trace(code){
   T.legFacilities = left2.length ? await SRC.facilitiesByName(left2) : [];
   // organisations whose own pin places a processing step: processor (or exporter) of each shipment, processor party of each raw material
   const orgIds = new Set();
-  ships.forEach(s => [s.processor_org_id, s.exporter_org_id].forEach(x => x && orgIds.add(x)));
+  ships.forEach(s => [s.processor_org_id, s.exporter_org_id, s.delivery_location_kind === 'company' ? s.delivery_location_id : null].forEach(x => x && orgIds.add(x)));
   (T.parties || []).forEach(p => p.company_id && /processor/i.test(p.role || '') && orgIds.add(p.company_id));
   T.companies = await SRC.companies([...orgIds]);
   return T;
@@ -878,6 +880,19 @@ function orgAt(T, id){
   return lat != null && lng != null && !isNaN(lat) && !isNaN(lng) ? { lat, lng, name:c.company_name, org:c } : null;
 }
 /* a site picked on the shipment (processing plant, cold storage, warehouse), by its id */
+const SITE_KINDS = ['processing_plant','cold_storage','warehouse'];
+/* where a shipment's goods were delivered after arrival (smartuna_patch_shipment_delivery.sql) */
+function deliveryAt(T, s){
+  const k = s.delivery_location_kind, id = s.delivery_location_id, n = s.delivery_location;
+  if(!k && !n) return null;
+  let p = null;
+  if(SITE_KINDS.includes(k)) p = siteAt(T, k, id);
+  else if(k === 'port') p = portOf(T, id, n);
+  else if(k === 'company'){ const o = orgAt(T, id); p = o ? { name:o.name, country:o.org.country || '', lat:o.lat, lng:o.lng, ok:true } : null; }
+  p = p || { name:n || 'Delivery place', ok:false };
+  if(!p.name) p.name = n || 'Delivery place';
+  return { ...p, kindLbl:{ port:'Port', processing_plant:'Processing plant', cold_storage:'Cold storage', warehouse:'Warehouse', company:'Organisation' }[k] || 'Place' };
+}
 function siteAt(T, kind, id){
   const f = kind && id && (T.sites || []).find(x => x.kind === kind && x.id === id); if(!f) return null;
   const la = f.latitude != null ? +f.latitude : null, ln = f.longitude != null ? +f.longitude : null;
@@ -939,6 +954,17 @@ function build(T){
         fields:[['Exporter', s.exporter_name], ['Importer', s.importer_name], ['Carrier', l.carrier_name], ['Document', l.document_no], ['Vessel', ves.join(', ')], ['Container', l.container_no || s.container_no]],
         href: DEMO ? null : 'shipment-detail.html?id=' + encodeURIComponent(s.id), hrefLbl:'Open shipment' });
     });
+    const dl = deliveryAt(T, s), lastLeg = st.filter(x => x.kind === 'shipment' && x.ship === s).pop();
+    if(dl && lastLeg){
+      const from = lastLeg.b, same = norm(from.name) === norm(dl.name) || (from.ok && dl.ok && Math.abs(from.lat - dl.lat) < 1e-4 && Math.abs(from.lng - dl.lng) < 1e-4);
+      if(same){ lastLeg.fields.push(['Delivered to', [dl.name, s.delivery_address].filter(Boolean).join(' · ')]); }
+      else st.push({ id:'s-' + s.id + '-d', kind:'shipment', mode:'Road', delivery:true, ship:s, leg:{ leg_no:'D', transport_mode:'Road' }, ves:[],
+        title: s.shipment_ref || 'Shipment', sub:'Delivered to ' + dl.name,
+        date: s.destination_delivery_date || lastLeg.dateEnd || lastLeg.date, dateEnd: s.destination_delivery_date || null,
+        a:{ ...from }, b:dl, lots:lastLeg.lots,
+        fields:[['Delivered to', dl.name], ['Kind', dl.kindLbl], ['Address', s.delivery_address], ['Delivery date', fmtY(s.destination_delivery_date)]],
+        href: DEMO ? null : 'shipment-detail.html?id=' + encodeURIComponent(s.id), hrefLbl:'Open shipment' });
+    }
   }
   // storage stays: a raw material before processing, or a lot after processing
   for(const r of (T.stays || [])){
@@ -1258,7 +1284,7 @@ function lotChips(lots){ return lots && lots.length ? `<div class="tl-lots">${lo
 function buildTimeline(){
   const items = [], landing = STAGES.find(s => s.kind === 'landing'), tships = STAGES.filter(s => s.kind === 'transship');
   const landAt = landing && landing.at ? { ...landing.at, type:'port' } : null;
-  let vesselsDone = false, shipN = 0;
+  let vesselsDone = false, shipN = 0; const LETTER_OF = {};
   for(const s of STAGES){
     if(s.kind === 'landing') continue;
     if(s.kind === 'catch'){
@@ -1273,8 +1299,9 @@ function buildTimeline(){
     if(s.kind === 'storage'){ const p = s.at ? { ...s.at, type: s.fac === 'warehouse' ? 'warehouse' : 'cold storage' } : null; items.push({ type:'storage', s, start:p, end:p }); continue; }
     if(s.kind === 'transform'){ const p = s.at ? { ...s.at, type:'processing plant', name: s.plant || s.at.name } : null; items.push({ type:'process', s, start:p, end:p }); continue; }
     if(s.kind === 'shipment'){
-      const t = p => p.ok ? { lat:p.lat, lng:p.lng, name:p.short || p.name, type: p.airport ? 'airport' : p.facility === 'warehouse' ? 'warehouse' : p.facility === 'processing_plant' ? 'processing plant' : p.facility ? 'cold storage' : 'port' } : null;
-      items.push({ type:'ship', s, letter:String.fromCharCode(65 + (shipN++ % 26)), start:t(s.a), end:t(s.b) });
+      const t = p => p.ok ? { lat:p.lat, lng:p.lng, name:p.short || p.name, type: p.airport ? 'airport' : p.kindLbl === 'Organisation' ? 'organisation' : p.kindLbl === 'Place' ? 'delivery place' : p.facility === 'warehouse' ? 'warehouse' : p.facility === 'processing_plant' ? 'processing plant' : p.facility ? 'cold storage' : 'port' } : null;
+      const lt = s.delivery && LETTER_OF[s.ship && s.ship.id] ? LETTER_OF[s.ship.id] : String.fromCharCode(65 + (shipN++ % 26)); if(s.ship) LETTER_OF[s.ship.id] = lt;
+      items.push({ type:'ship', s, letter:lt, start:t(s.a), end:t(s.b) });
     }
   }
   // moves between consecutive stops ("Port to cold storage", "Cold storage to processing plant", ...)
@@ -1339,10 +1366,11 @@ function tlHTML(it, n){
               ['Product', esc([i.product_name, i.product_form].filter(Boolean).join(' · '))], ['Expiry', esc(fmtY(b.expiry_date))]])); }
   if(it.type === 'ship'){ const l = S_.leg || {}, sh = S_.ship || {};
     const kmTxt = S_.km ? Math.round(S_.km).toLocaleString('en-GB') + ' km' : '';
-    return card(S_.id, IC[S_.mode] || IC.Sea, (S_.mode || 'Sea').toLowerCase(), `Shipment ${it.letter} · ${esc(S_.mode)}`, dr(S_.date, S_.dateEnd),
+    return card(S_.id, IC[S_.mode] || IC.Sea, (S_.mode || 'Sea').toLowerCase(), S_.delivery ? `Shipment ${it.letter} · Delivery` : `Shipment ${it.letter} · ${esc(S_.mode)}`, dr(S_.date, S_.dateEnd),
       `${esc(sh.shipment_ref || 'Shipment')}`,
       `<div class="tl-route"><span title="${esc(S_.a.name)}">${esc(S_.a.short || S_.a.name || '—')}</span><i></i><span title="${esc(S_.b.name)}">${esc(S_.b.short || S_.b.name || '—')}</span></div>`
       + kvRows([['Distance', esc(kmTxt)], ['Master order', moLink(sh.master_order_id)], ['From → to', esc([sh.exporter_name, sh.importer_name].filter(Boolean).join(' → '))], ['Carrier', esc(l.carrier_name)], ['Vessel', esc((S_.ves || []).join(', '))],
+                ...(S_.delivery ? [['Delivered to', esc([S_.b.name, S_.b.kindLbl].filter(Boolean).join(' · '))], ['Address', esc(sh.delivery_address)]] : []),
                 [S_.mode === 'Air' ? 'AWB' : S_.mode === 'Road' ? 'CMR' : 'B/L', esc(l.document_no)], ['Vehicle', esc(l.vehicle_plate)], ['Container', esc(l.container_no || sh.container_no)]])
       + lotChips(S_.lots)); }
   return '';

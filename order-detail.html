@@ -342,7 +342,7 @@
     <section class="card rv" style="--i:3"><div class="card-h"><span class="lbl">LOGISTICS AND DELIVERY</span></div><div class="kv" id="kvLog"><div class="w2"><span class="sk"></span></div></div></section>
   </div>
 </div></main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-shared.js"></script>
 
 <script>
 (function(){
@@ -448,9 +448,10 @@ function paint(){
   const ps = (M.parties || []).map(x => ({ role:x.role, name:x.organization_name, id:x.organization_id, ref:x.party_reference, gln:x.gln || x.module_gln }))
     .concat(M.fac.map(x => ({ role:x.role, name:x.party_name, kind:x.party_kind, fid:x.facility_id, ref:x.party_reference, gln:x.gln })));
   $('parties').innerHTML = ps.length ? ps.map(x => {
-    const href = x.kind === 'warehouse' ? 'warehouse-detail.html?id=' + x.fid : x.kind === 'cold_storage' ? 'cold-storage-detail.html?id=' + x.fid : '';
+    const SK = { warehouse:['warehouse-detail.html','Warehouse'], cold_storage:['cold-storage-detail.html','Cold storage'], processing_plant:['processing-plant-detail.html','Processing plant'] }[x.kind];
+    const href = SK && x.fid ? SK[0] + '?id=' + encodeURIComponent(x.fid) : (x.id ? 'organisation.html?id=' + encodeURIComponent(x.id) : '');
     const nm = href ? `<a href="${href}">${esc(x.name)}</a>` : esc(x.name || '—');
-    const tag = x.kind ? `<span class="kind ${x.kind === 'cold_storage' ? 'cs' : ''}">${x.kind === 'cold_storage' ? 'Cold storage' : 'Warehouse'}</span>` : '';
+    const tag = SK ? `<span class="kind ${x.kind === 'cold_storage' ? 'cs' : ''}">${SK[1]}</span>` : '';
     return `<div class="pty"><span class="r">${esc(String(x.role || '').toUpperCase())}</span><div><b>${nm}${tag}</b><small>${[x.ref ? 'Ref ' + x.ref : '', x.gln ? 'GLN ' + x.gln : ''].filter(Boolean).map(esc).join(' · ') || '&nbsp;'}</small></div></div>`;
   }).join('') : '<div class="help">No parties on this order.</div>';
   $('cC').textContent = CHILD.length ? '· ' + CHILD.length : '';

@@ -983,7 +983,7 @@ body *{font-weight:400!important}
   </div>
 </main>
 <div class="mobile-save"><span class="progress"></span><button type="button" class="btn primary" data-action="save"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3"/><rect x="8" y="13" width="8" height="6"/></svg>Save order</button></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="supabase-shared.js"></script>
 <script>
 /* =====================================================================
    Shared form core: state paths, controls, section cards, side nav,
@@ -1503,11 +1503,14 @@ const portLabel = p => [p.main_port_name, p.country].filter(Boolean).join(", ") 
 const productLabel = p => p ? `${p.gtin ? p.gtin+" — " : ""}${p.name||""}` : "";
 /* Party directory: companies + cold storages + warehouses (smartuna.v_party_directory).
    Falls back to companies only until smartuna_patch_warehouse.sql has been run. */
-const PARTY_KIND = {company:"", cold_storage:"Cold storage", warehouse:"Warehouse"};
+const PARTY_KIND = {company:"", cold_storage:"Cold storage", warehouse:"Warehouse", processing_plant:"Processing plant"};
 async function fetchParties(){
   try{
-    const rows = await fetchAll(()=>smt().from("v_party_directory").select("kind,id,name,gln,country,code,created_at").order("name").order("id"));
-    return rows.map(r=>({id:r.id, kind:r.kind, company_name:r.name, gln:r.gln, country:r.country, company_code:r.code, created_at:r.created_at}));
+    /* owner_name comes with smartuna_patch_parties_sites.sql (which also adds processing plants); older views lack it */
+    let rows;
+    try{ rows = await fetchAll(()=>smt().from("v_party_directory").select("kind,id,name,gln,country,code,created_at,owner_name").order("name").order("id")); }
+    catch(e0){ rows = await fetchAll(()=>smt().from("v_party_directory").select("kind,id,name,gln,country,code,created_at").order("name").order("id")); }
+    return rows.map(r=>({id:r.id, kind:r.kind, company_name:r.name, gln:r.gln, country:r.country, company_code:r.code, created_at:r.created_at, owner:r.owner_name||""}));
   }catch(e){
     console.warn("Party directory unavailable, using companies only:", e && e.message || e);
     try{
@@ -1543,7 +1546,7 @@ async function loadRefs(){
     const row = {id: kind==="company" ? o.id : null, facilityId: kind==="company" ? null : o.id, kind, name, label, gln:(o.gln||"").trim(), country:o.country||""};
     REFS.orgByLabel.set(label, row); if(kind==="company") REFS.orgById.set(o.id, row);
     if(!REFS.orgByName.has(k)) REFS.orgByName.set(k, row);
-    const sub = [kl, o.country].filter(Boolean).join(" · ");
+    const sub = [kl || "Organisation", o.owner && o.owner.toLowerCase()!==k ? "Owned by " + o.owner : "", o.country].filter(Boolean).join(" · ");
     return sub ? {value:label, sub} : label;
   });
   OPT.countries = countries.map(c=>c.country); countries.forEach(c=>{ REFS.countryByName.set(c.country, c.id); REFS.countryById.set(c.id, c.country); });
@@ -1741,7 +1744,7 @@ async function saveFacilities(masterId){
   if(!list.length) return;
   const rows = list.map(({x,i})=>{ const r = facOf(x.party); return {master_id:masterId, organization_id:null, party_name:r.name, party_kind:r.kind, facility_id:r.facilityId, role:x.role, party_reference:x.ref||null, gln:x.gln||r.gln||null, sort_order:i+1}; });
   try{ await q(smt().from("master_parties").insert(rows)); }
-  catch(e){ throw new Error("The master order is saved, but its cold storage / warehouse parties weren't. Run smartuna_patch_master_parties.sql in the Supabase SQL editor, then save again. (" + errText(e) + ")"); }
+  catch(e){ throw new Error("The master order is saved, but its site parties (cold storage, warehouse or processing plant) weren't. Run smartuna_patch_parties_sites.sql in the Supabase SQL editor, then save again. (" + errText(e) + ")"); }
 }
 
 /* ---------- sites as locations (processing plants, cold storages, warehouses) ---------- */

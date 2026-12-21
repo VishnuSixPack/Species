@@ -43,6 +43,7 @@
   .jr-ic.stored{background:#e6f4fb;color:#0e86b8}.jr-ic.stored.warehouse{background:#fdf4e3;color:#b7791f}
   .jr-ic.processed{background:#fce7f3;color:#9d174d}
   .jr-ic.received{background:#e8f6ee;color:#1f8a4c}
+  .jr-ic.delivered{background:#ede9fe;color:#5b21b6}
   .jr-ic.gap{background:#fff;border:1px dashed #e0a43a;color:#d97706}
   .jr-dt{font-size:12.5px;padding-top:3px}
   .jr-dt span{display:block;font-family:var(--mono,Consolas,monospace);font-size:10.5px;color:var(--faint,#9aa1ad);margin-top:1px}
@@ -110,6 +111,7 @@
     Rail: SV('<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 10h14M9 21l-2-4M15 21l2-4"/>'),
     processed: SV('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'),
     gap: SV('<path d="M5 12h2M10 12h2M15 12h2"/><path d="M19 9l3 3-3 3"/>'),
+    delivered: SV('<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M15 15h6M18 12l3 3-3 3"/>'),
     warn: SV('<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>'),
     plus: SV('<path d="M12 5v14M5 12h14"/>'),
     edit: SV('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
@@ -126,6 +128,7 @@
   const kg = v => v == null || v === '' ? '' : Number(v).toLocaleString('en-GB', { maximumFractionDigits:2 }) + ' kg';
   const fmt = s => { if(!s) return ''; const d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' }); };
   const day = s => s ? String(s).slice(0, 10) : '';
+  const pluralU = (n, u) => { u = String(u || '').trim().toLowerCase().replace(/s$/, ''); if(!u || u === 'kg' || Math.abs(n) === 1) return u; if(/(x|ch|sh)$/.test(u)) return u + 'es'; return u + 's'; };
   const placeKey = p => p ? norm(String(p.name || '').split(' · ')[0]) : '';
   const SITE_LBL = { processing_plant:'Processing plant', cold_storage:'Cold storage', warehouse:'Warehouse', other:'Other' };
 
@@ -194,6 +197,15 @@
       const codes = [...J.codes.values()].map(c => c.code);
       if(codes.length){ const { data:b } = await db.from('storage_stays').select('*').or(ors(['batch_lot'], codes)); (b || []).forEach(x => J.stays.set(x.id, x)); }
     }catch(e){}
+    // deliveries out of stock (smartuna_patch_stock.sql): of the raw material itself or of any code made from it
+    J.deliveries = [];
+    try{
+      const codes = [...J.codes.values()].map(c => c.code), got = new Map();
+      const a = await db.from('stock_moves').select('*').eq('direction', 'out').is('deleted_at', null).eq('raw_material_id', rm.id);
+      (a.data || []).forEach(m => got.set(m.id, m));
+      if(codes.length){ const b = await db.from('stock_moves').select('*').eq('direction', 'out').is('deleted_at', null).or(ors(['lot_code'], codes)); (b.data || []).forEach(m => got.set(m.id, m)); }
+      J.deliveries = [...got.values()];
+    }catch(e){}
     try{ const { data } = await db.schema('smartuna').from('v_sites').select('*').order('name'); J.sites = data || []; }catch(e){ J.sites = []; }
     return J;
   }
@@ -247,7 +259,26 @@
         sub:[s.shipment_ref, s.transport_mode, s.status, [s.exporter_name, s.importer_name].filter(Boolean).join(' → ')].filter(Boolean).join(' · '),
         href:'shipment-detail.html?id=' + encodeURIComponent(s.id) });
     }
-    const pri = { received:0, stored:1, processed:2, sent:3 };
+    // deliveries from a site's stock, one row per lot, site and recipient
+    const groups = new Map();
+    for(const m of (J.deliveries || [])){
+      const code = m.lot_code && J.codes.has(norm(m.lot_code)) ? subjOf(m.lot_code) : J.root;
+      const k = [m.site_id, norm(code), m.party_kind, m.party_id || norm(m.party_name)].join('|');
+      const g = groups.get(k) || { code, m, list:[] }; g.list.push(m); groups.set(k, g);
+    }
+    for(const g of groups.values()){
+      const L = g.list.sort((a, b) => String(a.move_date).localeCompare(String(b.move_date))), m = g.m;
+      const tot = L.reduce((t, x) => t + (+x.base_qty || 0), 0), u = m.base_unit || m.unit || '';
+      const kgT = L.reduce((t, x) => t + (x.kg != null ? +x.kg : 0), 0);
+      const units = tot.toLocaleString('en-GB', { maximumFractionDigits:2 }) + ' ' + pluralU(tot, u);
+      const page = { cold_storage:'cold-storage-detail.html', warehouse:'warehouse-detail.html', processing_plant:'processing-plant-detail.html' }[m.party_kind];
+      ev.push({ kind:'delivered', date:day(L[0].move_date), end: L.length > 1 ? day(L[L.length - 1].move_date) : '', subjects:[g.code],
+        from: m.site_name ? { name:m.site_name, kind:m.site_kind, id:m.site_id } : null,
+        title:`Delivered to ${m.party_name || '—'}${m.site_name ? ' from ' + m.site_name : ''}`,
+        sub:[L.length + (L.length === 1 ? ' delivery' : ' deliveries'), units, kgT ? kg(kgT) : '', L.map(x => x.reference).filter(Boolean).slice(0, 4).join(', ') + (L.filter(x => x.reference).length > 4 ? ' …' : '')].filter(Boolean).join(' · '),
+        href: page && m.party_id ? page + '?id=' + encodeURIComponent(m.party_id) : (m.party_kind === 'company' && m.party_id ? 'organisation.html?id=' + encodeURIComponent(m.party_id) : null) });
+    }
+    const pri = { received:0, stored:1, processed:2, sent:3, delivered:4 };
     ev.sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')) || pri[a.kind] - pri[b.kind]);
     // keep each code after the step that made it, whatever the dates say
     for(let g = 0; g < 40; g++){
@@ -265,6 +296,7 @@
       out.push({ kind:'gap', date, subjects:[code], a, b, title:'Moved from ' + a.name + ' to ' + b.name, sub:'No shipment recorded between these two places' }); };
     for(const x of ev){
       if(x.kind === 'stored'){ x.subjects.forEach(c => { const p = at.get(norm(c)); if(p && x.place && placeKey(p) !== placeKey(x.place)) gap(c, p, x.place, x.date); at.set(norm(c), x.place); }); }
+      else if(x.kind === 'delivered'){ x.subjects.forEach(c => { const p = at.get(norm(c)); if(p && x.from && placeKey(p) !== placeKey(x.from)) gap(c, p, x.from, x.date); }); }
       else if(x.kind === 'sent'){ x.subjects.forEach(c => { const p = at.get(norm(c)); if(p && x.from && placeKey(p) !== placeKey(x.from)) gap(c, p, x.from, x.date); if(x.place) at.set(norm(c), x.place); }); }
       else if(x.kind === 'processed'){
         x.subjects.forEach(c => { const p = at.get(norm(c)); if(p && x.place && placeKey(p) !== placeKey(x.place)) gap(c, p, x.place, x.date); });
@@ -348,11 +380,11 @@
     const warns = W.length ? `<div class="jr-warns">${W.map((w, i) => `<div class="jr-w">${IC.warn}<div>${esc(w.t)}</div>${w.fix ? `<button class="jr-btn sm" data-jr="fix" data-i="${i}">Set date out to ${esc(fmt(w.fix.date))}</button>` : ''}${w.add ? `<button class="jr-btn sm" data-jr="addimp" data-i="${i}">Add processing step</button>` : ''}</div>`).join('')}</div>` : '';
     const row = x => {
       const ic = x.kind === 'stored' ? IC[x.fac] || IC.cold_storage : x.kind === 'sent' ? IC[x.mode] || IC.Road : IC[x.kind];
-      const kd = { received:'Received', stored:'Stored', sent:'Sent', processed:x.implied ? 'Processed (from a lot line)' : 'Processed', gap:'Not recorded' }[x.kind];
+      const kd = { received:'Received', stored:'Stored', sent:'Sent', delivered:'Delivered from stock', processed:x.implied ? 'Processed (from a lot line)' : 'Processed', gap:'Not recorded' }[x.kind];
       const dates = x.date ? `${fmt(x.date)}${x.end && x.end !== x.date ? `<span>to ${fmt(x.end)}</span>` : (x.kind === 'stored' ? '<span>no date out</span>' : '')}` : '<span>no date</span>';
       let chips = '';
       if(x.kind === 'processed') chips = `<div class="jr-chips">${x.subjects.map(c => `<span class="jr-chip in">${esc(c)}</span>`).join('')}<span class="jr-arrow">→</span>${(x.made || []).map(c => chip(c)).join('') || '<span class="jr-sb">no batch codes</span>'}</div>`;
-      else if(x.kind === 'sent' || x.kind === 'stored') chips = x.subjects.length ? `<div class="jr-chips">${x.subjects.map(c => chip(c, 'in')).join('')}</div>` : '';
+      else if(x.kind === 'sent' || x.kind === 'stored' || x.kind === 'delivered') chips = x.subjects.length ? `<div class="jr-chips">${x.subjects.map(c => chip(c, 'in')).join('')}</div>` : '';
       const act = x.kind === 'processed' && !x.implied ? `<div class="jr-act"><button class="jr-btn sm" data-jr="edit" data-id="${esc(x.run.id)}">${IC.edit}Edit</button></div>`
         : x.kind === 'gap' ? `<div class="jr-act"><a class="jr-btn sm" href="shipment-form.html">${IC.plus}Add shipment</a></div>`
         : x.implied ? `<div class="jr-act"><button class="jr-btn sm" data-jr="addimp2" data-from="${esc(x.subjects[0])}" data-to="${esc(x.made[0])}" data-date="${esc(x.date || '')}">${IC.plus}Add step</button></div>` : '<div></div>';
