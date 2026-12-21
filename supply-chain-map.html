@@ -626,6 +626,20 @@ const LIVE = {
     }catch(e){}
     return [...new Map(out.map(r => [r.id, r])).values()];
   },
+  /* processing steps (smartuna_patch_processing.sql) that made any of these codes, with their inputs and outputs */
+  async codesMade(codes){
+    if(!codes.length) return [];
+    try{
+      const or = codes.map(c => `code.ilike.${String(c).replace(/[,()*%"]/g,'')}`).join(',');
+      const { data:bc, error } = await db.from('batch_codes').select('run_id').or(or); if(error) throw error;
+      const ids = [...new Set((bc || []).map(b => b.run_id))]; if(!ids.length) return [];
+      const [{ data:runs }, { data:ins }, { data:outs }] = await Promise.all([
+        db.from('processing_runs').select('*').in('id', ids).is('deleted_at', null),
+        db.from('processing_inputs').select('*').in('run_id', ids).order('line_no'),
+        db.from('batch_codes').select('*').in('run_id', ids).order('line_no')]);
+      return (runs || []).map(r => ({ ...r, inputs:(ins || []).filter(x => x.run_id === r.id), outputs:(outs || []).filter(x => x.run_id === r.id) }));
+    }catch(e){ return []; }
+  },
   /* sites picked as a shipment's departure or arrival (processing plant, cold storage, warehouse) */
   async sites(pairs){
     const TB = { processing_plant:'processing_plants', cold_storage:'cold_storage_facilities', warehouse:'warehouse_facilities' }, out = [];
@@ -732,6 +746,7 @@ const DEMO_SRC = {
   async facilitiesByName(names){ return []; },
   async batchesByRm(ids, refs){ const R = new Set(refs.map(norm)); return D.batches.filter(b => ids.includes(b.raw_material_id) || R.has(norm(b.raw_material_ref)) || R.has(norm(b.batch_lot))); },
   async sites(pairs){ return []; },
+  async codesMade(codes){ return []; },
   async suggest(q){ const s = new Map(); D.batches.forEach(b => { if(norm(b.batch_lot).startsWith(norm(q))) s.set(b.batch_lot, b.batch_lot); });
     return [...s.values()].map(c => ({ code:c, sub:'Sample lot' })); },
 };
@@ -744,7 +759,7 @@ const SRC = DEMO || !db ? DEMO_SRC : LIVE;
      previous_shipment_id on its shipment     -> earlier leg of the same journey
    Lots made later FROM the searched lot are never read, so a search for BT001 stops at BT001. */
 async function trace(code){
-  const T = { code, batches:new Map(), shipIds:new Set(), rmIds:new Set(), links:[], searched:new Set() };
+  const T = { code, batches:new Map(), shipIds:new Set(), rmIds:new Set(), links:[], searched:new Set(), runs:new Map() };
   let frontier = [code], depth = 0;
   while(frontier.length && depth++ < 10){
     frontier.forEach(c => T.searched.add(norm(c)));
@@ -757,6 +772,14 @@ async function trace(code){
       else if(b.raw_material_ref && b.ref_type !== 'cc'){
         const r = b.raw_material_ref.trim();
         if(norm(r) !== norm(b.batch_lot)){ refs.add(r); if(!T.searched.has(norm(r))) next.add(r); T.links.push({ from:r, to:b.batch_lot, batch:b }); }
+      }
+    }
+    // processing steps that made these codes: their inputs are a raw material or earlier codes
+    for(const r of await SRC.codesMade(frontier)){
+      if(T.runs.has(r.id)) continue; T.runs.set(r.id, r);
+      for(const i of r.inputs){
+        if(i.raw_material_id) T.rmIds.add(i.raw_material_id);
+        else if(i.batch_code){ refs.add(i.batch_code); if(!T.searched.has(norm(i.batch_code))) next.add(i.batch_code); }
       }
     }
     // a ref might be a raw material number typed in by hand
@@ -776,7 +799,8 @@ async function trace(code){
       const rmId = b.raw_material_id || (rmRows.find(r => norm(r.rm_ref) === norm(b.raw_material_ref) || norm(r.rm_ref) === norm(b.batch_lot)) || {}).id;
       if(!rmId || !T.rmIds.has(rmId)) continue;
       if(!s.destination_site_kind && !s.origin_site_kind) continue;          // only moves between sites
-      const cut = [...T.batches.values()].filter(x => x.raw_material_id === rmId && !x._inbound).map(x => x.processing_date).filter(Boolean).sort().pop();
+      const cut = [...[...T.batches.values()].filter(x => x.raw_material_id === rmId && !x._inbound).map(x => x.processing_date),
+                   ...[...T.runs.values()].filter(r => r.inputs.some(i => i.raw_material_id === rmId)).map(r => r.processing_date)].filter(Boolean).sort().pop();
       const d = s.departure_date || s.shipment_date;
       if(cut ? (d && d > cut) : s.destination_site_kind !== 'processing_plant') continue;   // must leave before the processing
       T.batches.set(b.id, { ...b, raw_material_id: rmId, _inbound: true }); T.shipIds.add(s.id);
@@ -790,7 +814,7 @@ async function trace(code){
     ships = ships.concat(await SRC.shipments(prev));
   }
   T.ships = ships;
-  const sitePairs = [];
+  const sitePairs = [...T.runs.values()].filter(r => r.plant_kind && r.plant_id).map(r => ({ kind:r.plant_kind, id:r.plant_id }));
   ships.forEach(s => { s.origin_site_id && sitePairs.push({ kind:s.origin_site_kind, id:s.origin_site_id }); s.destination_site_id && sitePairs.push({ kind:s.destination_site_kind, id:s.destination_site_id }); });
   T.sites = sitePairs.length ? await SRC.sites(sitePairs) : [];
   T.masters = new Map((await SRC.masters([...new Set(ships.map(s => s.master_order_id).filter(Boolean))])).map(m => [m.id, m]));
@@ -799,7 +823,7 @@ async function trace(code){
     SRC.legs(sids), SRC.vessels(sids), SRC.items([...new Set([...T.batches.values()].map(b => b.shipment_item_id).filter(Boolean))]),
     SRC.rms([...T.rmIds]), SRC.catches([...T.rmIds])]);
   Object.assign(T, { legs, vessels, items, rms, catches });
-  const lotCodes = [...new Set([...T.batches.values()].map(b => b.batch_lot).filter(Boolean))];
+  const lotCodes = [...new Set([...[...T.batches.values()].map(b => b.batch_lot), ...[...T.runs.values()].flatMap(r => [...r.outputs.map(o => o.code).filter(c => T.searched.has(norm(c))), ...r.inputs.map(i => i.batch_code)])].filter(Boolean))];
   const [stays, parties] = await Promise.all([SRC.stays([...T.rmIds], lotCodes), SRC.parties([...T.rmIds])]);
   T.stays = stays; T.parties = parties;
   const fk = k => [...new Set(stays.filter(x => x.facility_kind === k && x.facility_id).map(x => x.facility_id))];
@@ -933,10 +957,23 @@ function build(T){
       href: DEMO || !r.facility_id ? null : (r.facility_kind === 'warehouse' ? 'warehouse-detail.html' : 'cold-storage-detail.html') + '?id=' + encodeURIComponent(r.facility_id),
       hrefLbl:'Open ' + kl.toLowerCase() });
   }
+  // processing steps recorded as such (where, when, what went in and came out)
+  const madeByRun = new Set();
+  for(const r of T.runs.values()){
+    const outs = r.outputs.map(o => o.code); outs.forEach(c => madeByRun.add(norm(c)));
+    const ins = r.inputs.map(i => i.raw_material_id ? ((T.rms.find(m => m.id === i.raw_material_id) || {}).rm_ref || 'raw material') : i.batch_code).filter(Boolean);
+    const site = siteAt(T, r.plant_kind, r.plant_id), at = site && site.ok ? { lat:site.lat, lng:site.lng, name:site.name, plant:true } : null;
+    const rmIn = r.inputs.find(i => i.raw_material_id);
+    const plant = r.plant_name || (site && site.name) || '';
+    st.push({ id:'pr-' + r.id, kind:'transform', run:r, fromRm: !!rmIn, batch:{ raw_material_id: rmIn ? rmIn.raw_material_id : null, processing_date:r.processing_date }, plant,
+      fromLot: ins.join(', '), toLot: outs.join(', '), toLots: outs, title:(r.process_type || 'Processed') + ' into ' + (outs.join(', ') || '—'),
+      sub: [plant, r.process_type, site && site.country].filter(Boolean).join(' · ') || 'Processing', date:r.processing_date, dateEnd:r.date_end, at, listOnly: !at,
+      fields:[['From', ins.join(', ')], ['Into', outs.join(', ')], ['Where', plant], ['What', r.process_type], ['In', kg(r.quantity_in_kg)], ['Out', kg(r.quantity_out_kg)], ['Processed', fmtY(r.processing_date)]] });
+  }
   // processing steps: raw material -> first lot, at the processor's own pin
   const seenRp = new Set();
   for(const b of T.batches.values()){
-    if(!b.raw_material_id || b.ref_type === 'cc' || b._inbound) continue;
+    if(!b.raw_material_id || b.ref_type === 'cc' || b._inbound || madeByRun.has(norm(b.batch_lot))) continue;
     const rm = T.rms.find(r => r.id === b.raw_material_id); if(!rm) continue;
     const key = rm.id + '|' + norm(b.batch_lot); if(seenRp.has(key)) continue; seenRp.add(key);
     const sh = T.ships.find(s => s.id === b.shipment_id);
@@ -959,7 +996,7 @@ function build(T){
     let at = childShip ? orgAt(T, childShip.processor_org_id) || orgAt(T, childShip.exporter_org_id) : null;
     if(!at && parentShip){ const p = portOf(T, parentShip.destination_port_id, parentShip.destination_name); if(p.ok) at = { lat:p.lat, lng:p.lng, name:p.name }; }
     if(!at && childShip){ const p = portOf(T, childShip.origin_port_id, childShip.origin_name); if(p.ok) at = { lat:p.lat, lng:p.lng, name:p.name }; }
-    if(st.some(x => x.kind === 'transform' && norm(x.fromLot) === norm(lk.from) && norm(x.toLot) === norm(lk.to))) continue;
+    if(madeByRun.has(norm(lk.to)) || st.some(x => x.kind === 'transform' && norm(x.fromLot) === norm(lk.from) && norm(x.toLot) === norm(lk.to))) continue;
     st.push({ id:'x-' + lk.batch.id, kind:'transform', batch:lk.batch, item:T.items.find(x => x.id === lk.batch.shipment_item_id), plant:(at && at.org && at.org.company_name) || (childShip && (childShip.processor_name || childShip.exporter_name)) || '', fromLot:lk.from, toLot:lk.to, title:'Processed into ' + lk.to,
       sub: [childShip && (childShip.processor_name || childShip.exporter_name), childShip && childShip.processing_country].filter(Boolean).join(' · ') || 'Processing',
       date: lk.batch.processing_date || (childShip && childShip.shipment_date), at, listOnly: !at,
@@ -971,7 +1008,7 @@ function build(T){
   /* a lot is made before it travels: a processing step without its own date takes the date of the first shipment of its lot */
   st.filter(x => x.kind === 'transform').forEach(x => {
     if(x.batch && x.batch.processing_date) return;
-    const first = st.filter(y => carries(y, x.toLot) && y.date).map(y => y.date).sort()[0];
+    const first = st.filter(y => (x.toLots || [x.toLot]).some(l => carries(y, l)) && y.date).map(y => y.date).sort()[0];
     if(first && (!x.date || x.date > first)) x.date = first;
   });
   st.sort((x, y) => String(x.date || '9999').localeCompare(String(y.date || '9999')) || pr(x) - pr(y));
@@ -989,7 +1026,8 @@ function build(T){
     let moved = false;
     for(let i = 0; i < st.length; i++){
       const x = st[i]; if(x.kind !== 'transform') continue;
-      const j = st.findIndex(y => carries(y, x.toLot));
+      const outs = x.toLots || [x.toLot];
+      const j = st.findIndex(y => outs.some(l => carries(y, l) || (y !== x && y.kind === 'transform' && y.run && y.run.inputs.some(q => norm(q.batch_code) === norm(l)) && !(x.run && x.run.inputs.some(q => norm(q.batch_code) === norm(l))))));
       if(j >= 0 && j < i){ st.splice(i, 1); st.splice(j, 0, x); moved = true; break; }
       if(x.fromRm && x.batch){
         const k2 = st.findIndex((y, n) => n > i && y.kind === 'shipment' && (y.lots || []).some(b => b._inbound && b.raw_material_id === x.batch.raw_material_id));
@@ -1249,7 +1287,7 @@ function buildTimeline(){
         const km = Math.round(hv(last, it.start));
         // a storage or plant next to a port/airport is a transfer, the rest is a road move
         out.push({ type:'move', label: last.carrier ? 'Carrier vessel journey to port' : `${cap(last.type)} to ${it.start.type}`,
-          from:last.name, to:it.start.name, km, mode: last.carrier ? 'Sea' : 'Road' });
+          from:last.name, to:it.start.name, km, mode: last.carrier ? 'Sea' : 'Road', none: !last.carrier });
       }
     }
     out.push(it);
@@ -1263,7 +1301,7 @@ function buildTimeline(){
 function tlHTML(it, n){
   const S_ = it.s, hit = it.type === 'ship' && (S_.lots || []).some(b => norm(b.batch_lot) === norm(CUR.code));
   const node = (ic, cls) => `<span class="tl-node ${cls || ''}">${ic}</span>`;
-  if(it.type === 'move') return `<div class="tl-move"><span class="tl-mv-ic">${it.mode === 'Sea' ? IC.Sea : IC.Road}</span><div><b>${esc(it.label)}</b><span>${esc(it.from || '—')} → ${esc(it.to || '—')}${it.km ? ' · ' + it.km.toLocaleString('en-GB') + ' km' : ''}</span></div></div>`;
+  if(it.type === 'move') return `<div class="tl-move"><span class="tl-mv-ic">${it.mode === 'Sea' ? IC.Sea : IC.Road}</span><div><b>${esc(it.label)}</b><span>${esc(it.from || '—')} → ${esc(it.to || '—')}${it.km ? ' · ' + it.km.toLocaleString('en-GB') + ' km' : ''}${it.none ? ' · no shipment recorded' : ''}</span></div></div>`;
   const card = (id, ic, cls, kind, when, title, body) => `<div class="tl-it${hit ? ' hit' : ''}" data-id="${esc(id)}">${node(ic, cls)}<div class="tl-card">
       <div class="tl-h"><span class="tl-k">${kind}</span><span class="tl-d">${esc(when || '')}</span></div><div class="tl-t">${title}</div>${body}</div></div>`;
   if(it.type === 'vessels'){
@@ -1294,8 +1332,10 @@ function tlHTML(it, n){
               ['Holds', esc(S_.fields.find(x => x[0] === 'Holds')?.[1] || '')], ['Quantity', esc([kg(r.quantity_kg), r.packages ? r.packages + ' pkgs' : ''].filter(Boolean).join(' · '))],
               ['Temperature', r.temperature_c != null ? esc(r.temperature_c + ' °C') : ''], ['Receipt', esc(r.reference)]])); }
   if(it.type === 'process'){ const b = S_.batch || {}, i = S_.item || {};
-    return card(S_.id, IC.transform, 'proc', 'Processing plant', fmt(S_.date), esc(S_.plant || S_.sub || 'Processing'),
-      kvRows([['Processed', esc(fmtY(b.processing_date || S_.date))], ['From', esc((S_.fromRm ? 'Raw material ' : 'Lot ') + S_.fromLot)], ['Into lot', `<span class="lot${norm(S_.toLot) === norm(CUR.code) ? ' hit' : ''}">${esc(S_.toLot)}</span>`],
+    const r = S_.run || {};
+    return card(S_.id, IC.transform, 'proc', r.id ? (r.process_type || 'Processing') : 'Processing plant', dr(S_.date, S_.dateEnd), esc(S_.plant || S_.sub || 'Processing'),
+      kvRows([['Processed', esc(fmtY(b.processing_date || S_.date))], ['From', esc((S_.fromRm ? 'Raw material ' : 'Lot ') + S_.fromLot)], ['Into lot', (S_.toLots || [S_.toLot]).map(l => `<span class="lot${norm(l) === norm(CUR.code) ? ' hit' : ''}">${esc(l)}</span>`).join(' ')],
+              ['In / out', esc([kg(r.quantity_in_kg), kg(r.quantity_out_kg)].filter(Boolean).join(' → ') + (r.quantity_in_kg && r.quantity_out_kg ? ' · yield ' + Math.round(r.quantity_out_kg / r.quantity_in_kg * 100) + '%' : ''))],
               ['Product', esc([i.product_name, i.product_form].filter(Boolean).join(' · '))], ['Expiry', esc(fmtY(b.expiry_date))]])); }
   if(it.type === 'ship'){ const l = S_.leg || {}, sh = S_.ship || {};
     const kmTxt = S_.km ? Math.round(S_.km).toLocaleString('en-GB') + ' km' : '';

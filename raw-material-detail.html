@@ -482,7 +482,7 @@
       Storage</div>
     <div class="nav-s" data-sec="usage" onclick="showSec(this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5"/></svg>
-      Used In</div>
+      Journey</div>
   </div>
   <div class="main-pane">
   <div class="crumb"><a href="raw-material-list.html">Raw materials</a> / <span id="crumbNow">—</span></div>
@@ -562,9 +562,10 @@
   </div>
 
   <div class="card" data-section="usage">
-    <div class="card-head"><div><div class="card-title">Used In</div>
-      <div class="card-sub">Shipment lots drawing on this raw material</div></div></div>
-    <div id="usedHost"></div>
+    <div class="card-head"><div><div class="card-title">Journey</div>
+      <div class="card-sub">Received, stored, sent and processed, in date order, with every batch code made from it</div></div></div>
+    <div id="journeyHost"></div>
+    <div id="usedHost" hidden></div>
   </div>
 
   <!-- document viewer modal -->
@@ -591,7 +592,7 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-shared.js"></script>
 <script>
 const SUPABASE_URL='https://enbdaajcromxmhgcverp.supabase.co';
 const SUPABASE_KEY='sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5';
@@ -1222,7 +1223,8 @@ async function load(){
 
     try{ const {data:pt}=await dbClient.from('raw_material_parties').select('*').eq('raw_material_id',id).order('line_no'); PARTIES=pt||[]; }catch(e){ PARTIES=[]; }
     render(); renderParties();
-    if(window.StorageStays) StorageStays.mount($('stayHost'),{db:dbClient, subject:{raw_material_id:id}, stage:'before_processing'});
+    if(window.StorageStays) StorageStays.mount($('stayHost'),{db:dbClient, subject:{raw_material_id:id}, stage:'before_processing', onChange:()=>{ if(window.JOURNEY) JOURNEY.refresh(); }});
+    if(window.RmJourney) window.JOURNEY = RmJourney.mount($('journeyHost'),{db:dbClient, rm:r});
   }catch(err){
     console.error('Load failed:',err);
     document.querySelector('.wrap').innerHTML=`<div class="card" style="text-align:center;padding:50px;">
@@ -1272,6 +1274,7 @@ load(); loadProfile();
 </div>
 
 <script src="storage-stays.js"></script>
+<script src="rm-journey.js"></script>
 <script src="module-loader.js"></script>
 <script>
 if (typeof window.launchModule !== 'function') { window.launchModule = function(url){ window.location.href = url; }; }

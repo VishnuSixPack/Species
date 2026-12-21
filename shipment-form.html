@@ -2038,6 +2038,7 @@ let RAW = null;                         /* the saved public.shipments row */
 let MAIN_RAW = null;                    /* the saved main-carriage leg */
 let PRE_LEGS = [], POST_LEGS = [];      /* rail / truck legs before or after it, kept as they are */
 let ORG_ID = null, MIXED = [], MASTER = null, ALLOC = null, SAVED_QTY = 0;
+const BATCHCODE = new Map();
 const PROD = new Map(), SPEC = new Map(), RMREF = new Map(), CCREF = new Map(), SHIPREF = new Map(), SHIPREF_ID = new Map(), VESSEL = new Map();
 const GRP = {Sea:"sea", Air:"air", Truck:"truck"};
 const tag = () => "";
@@ -2138,6 +2139,21 @@ async function loadRefs(){
   vessels.forEach(v=>{ const n = pick(v,["current_name","vessel_name","name"]); if(n) VESSEL.set(n.toLowerCase(), {id:v.id, imo:pick(v,["imo","imo_number","imo_no"])}); });
   OPT.rmLots = rms.filter(r=>!r.deleted_at).map(r=>{ const l = pick(r,["rm_ref","reference"]); if(!l) return null; RMREF.set(l, r.id);
     const sub = [pick(r,["species_name"]), r.quantity_kg ? `${r.quantity_kg} kg` : ""].filter(Boolean).join(" · "); return sub ? {value:l, sub} : l; }).filter(Boolean);
+  /* batch codes made by processing steps (smartuna_patch_processing.sql): a lot can be one of them, or be made from one */
+  BATCHCODE.clear();
+  try{
+    const {data:bc0, error:bcErr} = await SB.from("batch_codes").select("code,product_form,quantity_kg,run_id").order("code").limit(5000);
+    if(bcErr) throw bcErr;
+    const runIds = [...new Set((bc0||[]).map(b=>b.run_id))], runs = new Map();
+    for(let i = 0; i < runIds.length; i += 200){ const {data:rr} = await SB.from("processing_runs").select("id,processing_date,process_type,deleted_at").in("id", runIds.slice(i, i+200)); (rr||[]).forEach(r=>runs.set(r.id, r)); }
+    const bc = (bc0||[]).filter(b=>runs.has(b.run_id)).map(b=>({...b, processing_runs:runs.get(b.run_id)}));
+    const seen = new Set(OPT.rmLots.map(optVal).map(v=>v.toLowerCase()));
+    (bc||[]).filter(b=>!(b.processing_runs && b.processing_runs.deleted_at)).forEach(b=>{
+      const k = String(b.code||"").trim(); if(!k) return; BATCHCODE.set(k.toLowerCase(), b);
+      if(seen.has(k.toLowerCase())) return; seen.add(k.toLowerCase());
+      OPT.rmLots.push({value:k, sub:["Batch code", b.processing_runs && b.processing_runs.process_type, b.product_form, b.quantity_kg ? `${b.quantity_kg} kg` : ""].filter(Boolean).join(" · ")});
+    });
+  }catch(e){ /* processing steps not set up yet */ }
   OPT.ccRefs = ccs.map(c=>{ const l = c.cc_ref || ""; if(!l) return null; CCREF.set(l, c.id);
     const sub = [c.species_common, c.issuing_country, c.verified_weight_kg ? `${c.verified_weight_kg} kg` : ""].filter(Boolean).join(" · "); return sub ? {value:l, sub} : l; }).filter(Boolean);
   ships.filter(s=>!s.deleted_at && s.shipment_ref).forEach(s=>{ SHIPREF.set(s.shipment_ref, s.id); SHIPREF_ID.set(s.id, s.shipment_ref); });
@@ -2547,7 +2563,7 @@ async function persist(){
     for(const l of it.lots){
       if(!String(l.packages||"").trim() && !String(l.batch||"").trim() && !String(l.rmRef||"").trim()) continue;
       await tol("shipment_batches", {shipment_item_id:ins.id, shipment_id:sid, organisation_id:org, line_no:++j,
-        packages:numOrNull(l.packages), batch_lot:nul(l.batch), processing_date:nul(l.prodDate), expiry_date:nul(l.expiry),
+        packages:numOrNull(l.packages), batch_lot:nul(l.batch) || (l.refType!=="cc" && BATCHCODE.has(String(l.rmRef||"").trim().toLowerCase()) ? String(l.rmRef).trim() : null), processing_date:nul(l.prodDate), expiry_date:nul(l.expiry),
         raw_material_ref:nul(l.rmRef), raw_material_id:(l.refType==="cc" ? CCREF.get(l.rmRef) : RMREF.get(l.rmRef)) || null, ref_type:l.rmRef ? l.refType : null}, null);
     }
   }
@@ -2639,7 +2655,7 @@ function lotRow(i, j, l){
     ${datePicker(`${b}.prodDate`,"Processing date")}
     ${datePicker(`${b}.expiry`,"Expiry date")}
     <div class="rmcell"><span class="seg" role="group" aria-label="Reference type"><button type="button" class="${cc?"":"on"}" data-action="lotRef" data-i="${i}" data-j="${j}" data-t="rm" aria-pressed="${!cc}" title="Raw material lot">RM</button><button type="button" class="${cc?"on":""}" data-action="lotRef" data-i="${i}" data-j="${j}" data-t="cc" aria-pressed="${cc}" title="Catch certificate">CC</button></span>
-      ${dropdown(`${b}.rmRef`, cc ? "ccRefs" : "rmLots", cc ? "Search catch certificates" : "Search raw material lots", {plus:true})}</div>
+      ${dropdown(`${b}.rmRef`, cc ? "ccRefs" : "rmLots", cc ? "Search catch certificates" : "Raw material or batch code", {plus:true})}</div>
     <button type="button" class="lot-rm" data-action="rmLot" data-i="${i}" data-j="${j}" aria-label="Remove lot">${XICON}</button></div>`;
 }
 function otherLegsBox(){

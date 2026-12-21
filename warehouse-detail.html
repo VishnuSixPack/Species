@@ -381,7 +381,7 @@
   <div id="content"><div class="skel"></div><div class="skel"></div></div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-shared.js"></script>
 <script>
 const SUPABASE_URL='https://enbdaajcromxmhgcverp.supabase.co';
 const SUPABASE_ANON='sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5';
@@ -566,10 +566,10 @@ function render(f,contacts,certs,grants,isAdmin){
           ${grants.map(g=>`<div class="org-row"><span>${esc(g.companies?.company_name||'Company')}<small class="when" style="display:block">${[g.valid_from?'From '+fmtD(g.valid_from):'',g.valid_to?'to '+fmtD(g.valid_to):''].filter(Boolean).join(' ')}</small></span><span class="rel">${esc(g.relation||'Access')}</span></div>`).join('')}
           ${!grants.length?'<div class="muted" style="margin-top:8px">No leases or contracts. Use Edit, then "Leased or contracted by".</div>':''}</div>
         ${f.gallery_items?`<div class="card"><div class="card-h"><div class="card-t">Gallery</div></div><div id="detailAlbumsGrid" class="detail-albums-grid"></div></div>`:''}
-        <div class="card"><div class="card-h"><div class="card-t">Inventory</div><span class="soon">Coming soon</span></div>
-          <div class="inv-flow"><span>Stock in</span><i>/</i><span>Store</span><i>/</i><span>Stock out</span></div></div>
+        <div class="card" id="siteActivity"></div>
       </div>
     </div>`;
+  if(window.SiteActivity) SiteActivity.mount($('siteActivity'),{db:sb, kind:SITE_KIND_KEY, id});
   if(f.gallery_items){ try{ renderDetailAlbums(typeof f.gallery_items==='string'?JSON.parse(f.gallery_items):f.gallery_items); }catch(e){} }
 }
 
@@ -616,6 +616,7 @@ function closeDetailAlbum(){ $('detailAlbumLightbox')?.classList.remove('open');
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeDetailAlbum(); });
 </script>
 
+<script src="site-activity.js"></script>
 <script src="module-loader.js"></script>
 <script>
 if (typeof window.launchModule !== 'function') { window.launchModule = function(url){ window.location.href = url; }; }
