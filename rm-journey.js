@@ -437,16 +437,15 @@
       <div class="jr-mh"><h3>${run ? 'Edit processing step' : 'Add processing step'}</h3><button class="jr-x" data-m="close" aria-label="Close">${IC.x}</button></div>
       <div class="jr-mb">
         <div class="jr-g">
-          <div class="jr-f s2"><label>What was done</label><input class="jr-in" id="jrType" list="jrTypes" placeholder="e.g. Peeling and cleaning" value="${esc(M.process_type)}"><datalist id="jrTypes">${PROCESS_TYPES.map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
+          <div class="jr-f s2"><label>What was done</label><input class="jr-in" id="jrType" placeholder="e.g. Peeling and cleaning" value="${esc(M.process_type)}"></div>
           <div class="jr-f"><label>Processing date</label><input class="jr-in" type="date" id="jrDate" value="${esc(M.processing_date)}"></div>
           <div class="jr-f"><label>End date (optional)</label><input class="jr-in" type="date" id="jrEnd" value="${esc(M.date_end)}"></div>
-          <div class="jr-f s2"><label>Where (processing plant or site)</label><input class="jr-in" id="jrPlant" list="jrSites" placeholder="Search your sites, or type a name" value="${esc(M.plant)}"><datalist id="jrSites">${sites.map(s => `<option value="${esc(siteLbl(s))}">${esc([s.owner_name, s.city, s.country].filter(Boolean).join(' · '))}</option>`).join('')}</datalist></div>
+          <div class="jr-f s2"><label>Where (processing plant or site)</label><input class="jr-in" id="jrPlant" placeholder="Search your sites, or type a name" value="${esc(M.plant)}"></div>
           <div class="jr-f"><label>Reference (optional)</label><input class="jr-in" id="jrRef" placeholder="e.g. PR-2026-0004" value="${esc(M.ref)}"></div>
         </div>
         <div><div class="jr-sec">Went in <small>The raw material, or batch codes from an earlier step</small></div>
           <div class="jr-rh" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr) 34px;margin:8px 0 4px"><span>Raw material or batch code</span><span>Kg</span><span></span></div>
           <div class="jr-rows" id="jrIns"></div>
-          <datalist id="jrCodes">${known.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
           <div class="jr-tools" style="margin-top:8px"><button class="jr-btn sm" data-m="addIn">${IC.plus}Add input</button><span class="jr-bal" id="jrBal"></span></div></div>
         <div><div class="jr-sec">Came out <small>New batch codes, or keep the same code</small></div>
           <div class="jr-rh" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,1.6fr) 34px;margin:8px 0 4px"><span>Batch code</span><span>Kg</span><span>Packages</span><span>Product form</span><span></span></div>
@@ -474,11 +473,15 @@
       b.textContent = i || o ? `${kg(i) || '0 kg'} in · ${kg(o) || '0 kg'} out${i && o ? ' · yield ' + Math.round(o / i * 100) + '%' : ''}${i && o > i ? ' · more out than in' : ''}` : '';
     };
     const paintRows = () => {
-      $m('#jrIns').innerHTML = M.ins.map((x, i) => `<div class="jr-r i"><input class="jr-in" data-k="code" list="jrCodes" placeholder="${esc(J.root)}" value="${esc(x.code)}" aria-label="Input ${i + 1}"><input class="jr-in" data-k="kg" type="number" step="any" min="0" placeholder="Kg" value="${esc(x.kg)}" aria-label="Kg in"><button class="jr-rm" data-m="rmIn" data-i="${i}" aria-label="Remove input">${IC.x}</button></div>`).join('');
+      $m('#jrIns').innerHTML = M.ins.map((x, i) => `<div class="jr-r i"><input class="jr-in" data-k="code" placeholder="${esc(J.root)}" value="${esc(x.code)}" aria-label="Input ${i + 1}"><input class="jr-in" data-k="kg" type="number" step="any" min="0" placeholder="Kg" value="${esc(x.kg)}" aria-label="Kg in"><button class="jr-rm" data-m="rmIn" data-i="${i}" aria-label="Remove input">${IC.x}</button></div>`).join('');
       $m('#jrOuts').innerHTML = M.outs.map((x, i) => `<div class="jr-r o"><input class="jr-in" data-k="code" placeholder="e.g. PL-${yr}-BT-001" value="${esc(x.code)}" aria-label="Batch code ${i + 1}"><input class="jr-in" data-k="kg" type="number" step="any" min="0" placeholder="Kg" value="${esc(x.kg)}" aria-label="Kg out"><input class="jr-in" data-k="pk" type="number" min="0" placeholder="0" value="${esc(x.packages)}" aria-label="Packages"><input class="jr-in" data-k="form" placeholder="e.g. Peeled and cleaned, frozen" value="${esc(x.form)}" aria-label="Product form"><button class="jr-rm" data-m="rmOut" data-i="${i}" aria-label="Remove batch code">${IC.x}</button></div>`).join('');
+      mask.querySelectorAll('#jrIns [data-k=code]').forEach(inp => SmtCombo(inp, { free:true, minWidth:260, items:() => known.map(c => ({ value:c, label:c, tag: norm(c) === norm(J.root) ? 'Raw material' : 'Batch code' })) }));
       bal();
     };
     paintRows();
+    SmtCombo($m('#jrType'), { free:true, minWidth:240, items:() => PROCESS_TYPES.map(t => ({ value:t, label:t })) });
+    SmtCombo($m('#jrPlant'), { free:true, minWidth:380, groups:[['processing_plant','Plants'], ['cold_storage','Cold storages'], ['warehouse','Warehouses']],
+      items:() => sites.map(s => ({ value:siteLbl(s), label:s.name, tag:SITE_LBL[s.kind] || 'Site', group:s.kind, sub:[s.owner_name ? 'Owned by ' + s.owner_name : '', s.city, s.country].filter(Boolean).join(' · ') })) });
     mask.addEventListener('input', e => { if(e.target.closest('.jr-r')){ sync(); bal(); } });
     const close = () => { mask.remove(); document.removeEventListener('keydown', onKey); };
     const onKey = e => { if(e.key === 'Escape') close(); };
@@ -539,6 +542,68 @@
       }
     }
     setTimeout(() => $m(pre.from || run ? '#jrType' : '#jrType').focus(), 50);
+  }
+
+  /* ───── house picker: replaces the browser's own suggestion lists (datalist) ─────
+     SmtCombo(input, { items:()=>[{value,label,sub,tag,group}], groups:[[key,label]], free:true, onPick(item) }) */
+  if(!window.SmtCombo){
+    const CCSS = `
+    .smc{position:fixed;z-index:9700;background:#fff;border:1px solid var(--line,#e6e8ec);border-radius:16px;box-shadow:0 18px 48px rgba(20,22,26,.16);font-family:Poppins,system-ui,sans-serif;font-weight:300;color:var(--ink,#14161a);overflow:hidden;animation:smcIn .18s cubic-bezier(.16,1,.3,1) both}
+    @keyframes smcIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+    .smc-g{display:flex;gap:4px;padding:8px 8px 6px;border-bottom:1px solid var(--line,#eef0f3);overflow-x:auto;scrollbar-width:none}
+    .smc-g button{border:0;background:none;font:inherit;font-size:11.5px;font-weight:300;color:var(--muted,#6b7380);height:26px;padding:0 10px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
+    .smc-g button:hover{color:var(--ink,#14161a)}
+    .smc-g button.on{background:var(--low-bg,#edf3fe);color:var(--accent,#2f6fed)}
+    .smc-l{max-height:280px;overflow:auto;padding:6px}
+    .smc-i{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 10px;border-radius:11px;cursor:pointer}
+    .smc-i.on{background:var(--low-bg,#edf3fe)}
+    .smc-i .n{font-size:13px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .smc-i .n mark{background:none;color:var(--accent,#2f6fed)}
+    .smc-i .t{font-family:var(--mono,Consolas,monospace);font-size:10px;color:var(--muted,#6b7380);background:var(--page,#f4f5f7);border-radius:999px;padding:2px 8px;white-space:nowrap}
+    .smc-i .s{grid-column:1/-1;font-size:11.5px;color:var(--muted,#6b7380);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .smc-e{padding:12px 10px;font-size:12px;color:var(--muted,#6b7380)}
+    .smc-f{font-size:12.5px;color:var(--accent,#2f6fed)}`;
+    const st = document.createElement('style'); st.textContent = CCSS; document.head.appendChild(st);
+    const escC = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const hl = (t, q) => { const s = escC(t); if(!q) return s; const i = String(t).toLowerCase().indexOf(q); return i < 0 ? s : escC(String(t).slice(0, i)) + '<mark>' + escC(String(t).slice(i, i + q.length)) + '</mark>' + escC(String(t).slice(i + q.length)); };
+    window.SmtCombo = function(input, o){
+      if(!input || input._smc) return; input._smc = true;
+      input.setAttribute('autocomplete', 'off'); input.removeAttribute('list');
+      input.setAttribute('role', 'combobox'); input.setAttribute('aria-expanded', 'false'); input.setAttribute('aria-autocomplete', 'list');
+      let box = null, grp = 'all', act = 0, shown = [], typed = false;
+      const place = () => { if(!box) return; const r = input.getBoundingClientRect(), w = Math.max(r.width, o.minWidth || 260);
+        const below = window.innerHeight - r.bottom, up = below < 240 && r.top > below;
+        box.style.left = Math.min(r.left, window.innerWidth - w - 8) + 'px'; box.style.width = w + 'px';
+        if(up){ box.style.top = ''; box.style.bottom = (window.innerHeight - r.top + 6) + 'px'; } else { box.style.bottom = ''; box.style.top = (r.bottom + 6) + 'px'; } };
+      const close = () => { if(box){ box.remove(); box = null; input.setAttribute('aria-expanded', 'false'); window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place); } };
+      const pick = it => { input.value = it.value; input._pick = it.raw || it; input.dispatchEvent(new Event('input', { bubbles:true })); input.dispatchEvent(new Event('change', { bubbles:true })); close(); o.onPick && o.onPick(it); };
+      const paint = () => {
+        const q = typed ? input.value.trim().toLowerCase() : '', all = (typeof o.items === 'function' ? o.items() : o.items) || [];
+        shown = all.filter(it => (grp === 'all' || it.group === grp) && (!q || q.split(/\s+/).every(w => [it.label || it.value, it.sub, it.tag].some(x => String(x || '').toLowerCase().includes(w))))).slice(0, 200);
+        if(act >= shown.length) act = 0;
+        const free = o.free && q && !all.some(it => String(it.value).toLowerCase() === q);
+        const groups = o.groups ? `<div class="smc-g">${[['all','All'], ...o.groups].map(([k, l]) => `<button type="button" data-g="${k}" class="${k === grp ? 'on' : ''}">${escC(l)}</button>`).join('')}</div>` : '';
+        box.innerHTML = groups + `<div class="smc-l" role="listbox">${shown.map((it, i) => `<div class="smc-i${i === act ? ' on' : ''}" role="option" aria-selected="${i === act}" data-i="${i}"><span class="n">${hl(it.label || it.value, q)}</span>${it.tag ? `<span class="t">${escC(it.tag)}</span>` : ''}${it.sub ? `<span class="s">${escC(it.sub)}</span>` : ''}</div>`).join('')}
+          ${!shown.length ? `<div class="smc-e">${free ? '' : (o.empty || 'No matches')}</div>` : ''}${free ? `<div class="smc-i" data-free="1"><span class="n smc-f">Use “${escC(input.value.trim())}”</span></div>` : ''}</div>`;
+        box.querySelector('.smc-i.on')?.scrollIntoView({ block:'nearest' });
+      };
+      const open = () => { if(box){ paint(); return; } box = document.createElement('div'); box.className = 'smc'; document.body.appendChild(box);
+        input.setAttribute('aria-expanded', 'true'); place(); paint(); window.addEventListener('scroll', place, true); window.addEventListener('resize', place);
+        box.addEventListener('mousedown', e => { e.preventDefault(); const g = e.target.closest('[data-g]'); if(g){ grp = g.dataset.g; act = 0; paint(); return; }
+          const f = e.target.closest('[data-free]'); if(f){ close(); input._pick = null; o.onPick && o.onPick(null); return; }
+          const r = e.target.closest('[data-i]'); if(r) pick(shown[+r.dataset.i]); });
+        box.addEventListener('mousemove', e => { const r = e.target.closest('[data-i]'); if(r && +r.dataset.i !== act){ act = +r.dataset.i; box.querySelectorAll('.smc-i').forEach((x, i) => x.classList.toggle('on', x.dataset.i == act)); } }); };
+      input._smcRefresh = () => { if(box) paint(); };
+      input.addEventListener('click', () => { if(!box){ typed = false; open(); } });
+      input.addEventListener('input', e => { if(!e.isTrusted) return; typed = true; input._pick = null; act = 0; open(); });
+      input.addEventListener('blur', () => setTimeout(close, 120));
+      input.addEventListener('keydown', e => {
+        if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); if(!box) open(); act = Math.max(0, Math.min(shown.length - 1, act + (e.key === 'ArrowDown' ? 1 : -1))); paint(); }
+        else if(e.key === 'Enter' && box){ if(shown[act]){ e.preventDefault(); pick(shown[act]); } else close(); }
+        else if(e.key === 'Escape' && box){ e.preventDefault(); e.stopPropagation(); close(); }
+        else if(e.key === 'Tab') close();
+      }, true);
+    };
   }
 
   window.RmJourney = { mount, load, events, checks };

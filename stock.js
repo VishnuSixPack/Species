@@ -318,7 +318,7 @@
         <div class="st-f s2"><label>Product</label><input class="st-in" id="sProd" value="${v('product_name')}" placeholder="e.g. Tuna chunks in brine, 185 g"></div>
         ${lot ? '' : `<div class="st-f"><label>Date in</label><input class="st-in" type="date" id="sDate" value="${esc(pre.date || today())}"></div>
         <div class="st-f"><label>Quantity in</label><input class="st-in" type="number" step="any" min="0" id="sQty" value="${esc(pre.qty ?? '')}" placeholder="10000"></div>`}
-        <div class="st-f"><label>Counted in</label><input class="st-in" id="sUnit" list="sUnits" value="${esc(baseNow)}" placeholder="can"><datalist id="sUnits">${UNITS.map(u => `<option value="${u}">`).join('')}</datalist></div>
+        <div class="st-f"><label>Counted in</label><input class="st-in" id="sUnit" value="${esc(baseNow)}" placeholder="can"></div>
         <div class="st-f"><label>Kg per <span id="sUL">${esc(baseNow)}</span> (optional)</label><input class="st-in" type="number" step="any" min="0" id="sKg" value="${esc((lot ? L.kg_per_unit : pre.kg_per_unit) ?? '')}" placeholder="e.g. 0.185"></div>
         <div class="st-f s2"><label>Came from (optional)</label><input class="st-in" id="sFrom" value="${v('received_from')}" placeholder="e.g. Cochin Port, SH-0231"></div>
         <div class="st-f s2"><label>Reference (optional)</label><input class="st-in" id="sRef" value="${v('source_ref')}" placeholder="Receipt or GRN number"></div>
@@ -329,9 +329,12 @@
       <div class="st-f s4"><label>Notes (optional)</label><textarea class="st-in" id="sNotes">${v('notes')}</textarea></div>`,
       `<button class="st-btn" data-c>Cancel</button><button class="st-btn pri" id="sSave">${lot ? 'Save' : 'Add to stock'}</button>`);
     const $ = M.$;
+    const unitItems = () => UNITS.map(u => ({ value:u, label:u, sub: u === 'kg' ? 'Weight' : '' }));
+    SmtCombo($('#sUnit'), { items:unitItems, free:true, minWidth:200 });
     const paintPacks = () => {
       const b = sing($('#sUnit').value || 'unit'); $('#sUL').textContent = b;
-      $('#sPacks').innerHTML = packs.map((p, i) => `<div class="st-pk">1 <input class="st-in" data-p="unit" data-i="${i}" list="sUnits" value="${esc(p.unit || '')}" placeholder="carton"> = <input class="st-in" type="number" step="any" min="0" data-p="per" data-i="${i}" value="${esc(p.per ?? '')}" placeholder="24"> <span>${esc(plural(2, b))}</span><button class="st-rm" data-rm="${i}" aria-label="Remove pack size">${IC.x}</button></div>`).join('');
+      $('#sPacks').innerHTML = packs.map((p, i) => `<div class="st-pk">1 <input class="st-in" data-p="unit" data-i="${i}" value="${esc(p.unit || '')}" placeholder="carton"> = <input class="st-in" type="number" step="any" min="0" data-p="per" data-i="${i}" value="${esc(p.per ?? '')}" placeholder="24"> <span>${esc(plural(2, b))}</span><button class="st-rm" data-rm="${i}" aria-label="Remove pack size">${IC.x}</button></div>`).join('');
+      M.el.querySelectorAll('[data-p=unit]').forEach(inp => SmtCombo(inp, { items:unitItems, free:true, minWidth:200 }));
       prev();
     };
     const cur = () => ({ base_unit: sing($('#sUnit').value || ''), kg_per_unit: num($('#sKg').value), packs: packs.filter(p => p.unit && +p.per > 0).map(p => ({ unit:sing(p.unit), per:+p.per })) });
@@ -383,14 +386,22 @@
         <div class="st-f"><label>${dir === 'adjust' ? 'Change (+ or −)' : 'Quantity'}</label><input class="st-in" type="number" step="any" ${dir === 'adjust' ? '' : 'min="0"'} id="mQty" placeholder="${dir === 'adjust' ? '-12' : '250'}"></div>
         <div class="st-f"><label>Unit</label><select class="st-in" id="mUnit">${us.map(u => `<option value="${esc(u.unit)}" ${u.unit === defUnit ? 'selected' : ''}>${esc(plural(2, u.unit))}${u.per !== 1 && u.unit !== 'kg' ? ` (${nf(u.per)} ${esc(plural(u.per, base))})` : ''}</option>`).join('')}</select></div>
         <div class="st-f"><label>${dir === 'out' ? 'Delivery note' : 'Reference'} (optional)</label><input class="st-in" id="mRef" placeholder="${dir === 'out' ? 'e.g. DN-0042' : 'e.g. GRN-118'}"></div>
-        ${dir === 'out' ? `<div class="st-f s3"><label>Delivered to</label><input class="st-in" id="mTo" list="mParties" placeholder="Search organisations, cold storages, warehouses, plants" value="${esc(party ? party.party_name ? (party.party_kind && party.party_kind !== 'other' ? party.party_name + ' · ' + KIND_LBL[party.party_kind] : party.party_name) : '' : '')}"><datalist id="mParties"></datalist></div>
+        ${dir === 'out' ? `<div class="st-f s3"><label>Delivered to</label><input class="st-in" id="mTo" placeholder="Search organisations, cold storages, warehouses, plants" value="${esc(party && party.party_name ? party.party_name : '')}"></div>
         <div class="st-f"><label>Vehicle (optional)</label><input class="st-in" id="mVeh" placeholder="e.g. KL-07-AB-1234"></div>` : ''}
         <div class="st-f s4"><label>Notes (optional)</label><textarea class="st-in" id="mNotes" placeholder="${dir === 'adjust' ? 'Why: count difference, damaged cans …' : ''}"></textarea></div>
       </div><div class="st-prev" id="mPrev"></div>`,
       `<button class="st-btn" data-c>Cancel</button><button class="st-btn pri" id="mSave">${dir === 'out' ? 'Save delivery' : 'Save'}</button>`);
     const $ = M.$;
     let parties = [];
-    if(dir === 'out'){ partyDir(st.db).then(p => { parties = p.filter(x => !(x.kind === st.kind && x.id === st.id)); $('#mParties').innerHTML = parties.map(x => `<option value="${esc(x.label)}">${esc([x.owner_name ? 'Owned by ' + x.owner_name : '', x.country].filter(Boolean).join(' · '))}</option>`).join(''); }); }
+    if(dir === 'out'){
+      const to = $('#mTo');
+      if(party && party.party_name) to._pick = { kind:party.party_kind, id:party.party_id, name:party.party_name };
+      SmtCombo(to, { minWidth:380, free:true, empty:'No matches. Keep typing to use the name as written.',
+        groups:[['company','Organisations'], ['cold_storage','Cold storages'], ['warehouse','Warehouses'], ['processing_plant','Plants']],
+        items:() => parties.map(x => ({ value:x.name, label:x.name, tag:KIND_LBL[x.kind] || 'Organisation', group:x.kind,
+          sub:[x.owner_name && norm(x.owner_name) !== norm(x.name) ? 'Owned by ' + x.owner_name : '', x.country].filter(Boolean).join(' · '), raw:x })) });
+      partyDir(st.db).then(p => { parties = p.filter(x => !(x.kind === st.kind && x.id === st.id)); to._smcRefresh && to._smcRefresh(); });
+    }
     const toBase = () => { const qv = num($('#mQty').value), u = us.find(x => x.unit === $('#mUnit').value) || us[0]; return qv == null ? null : Math.round(qv * u.per * 1e6) / 1e6; };
     const prev = () => { const b = toBase(), el = $('#mPrev'); if(b == null){ el.style.display = 'none'; return; } el.style.display = '';
       const after = Math.round((dir === 'out' ? lot.bal - b : lot.bal + b) * 1000) / 1000;
@@ -408,10 +419,10 @@
       if(dir === 'adjust') rec.qty = qv;
       if(dir === 'out'){
         const t = $('#mTo').value.trim(); if(!t) return M.err('Pick who it was delivered to.');
-        const p = parties.find(x => x.label === t) || parties.find(x => norm(x.name) === norm(t));
-        if(p) Object.assign(rec, { party_kind:p.kind, party_id:p.id, party_name:p.name });
-        else if(party && t === $('#mTo').defaultValue) Object.assign(rec, { party_kind:party.party_kind, party_id:party.party_id, party_name:party.party_name });
-        else Object.assign(rec, { party_kind:'other', party_id:null, party_name:t.replace(/ · (Organisation|Cold storage|Warehouse|Processing plant)$/, '') });
+        const pk = $('#mTo')._pick, byName = parties.filter(x => norm(x.name) === norm(t));
+        const p = pk && norm(pk.name) === norm(t) ? pk : (byName.length === 1 ? byName[0] : null);
+        if(p && p.kind !== 'other' && p.id) Object.assign(rec, { party_kind:p.kind, party_id:p.id, party_name:p.name });
+        else Object.assign(rec, { party_kind:'other', party_id:null, party_name:t });
         rec.vehicle = $('#mVeh').value.trim() || null;
       }
       const btn = $('#mSave'); btn.disabled = true;
@@ -430,6 +441,68 @@
     const { error } = await st.db.from('stock_moves').update({ deleted_at:new Date().toISOString() }).eq('id', id);
     if(error) return toast('Could not remove: ' + error.message, true);
     toast('Movement removed'); refresh(st);
+  }
+
+  /* ───── house picker: replaces the browser's own suggestion lists (datalist) ─────
+     SmtCombo(input, { items:()=>[{value,label,sub,tag,group}], groups:[[key,label]], free:true, onPick(item) }) */
+  if(!window.SmtCombo){
+    const CCSS = `
+    .smc{position:fixed;z-index:9700;background:#fff;border:1px solid var(--line,#e6e8ec);border-radius:16px;box-shadow:0 18px 48px rgba(20,22,26,.16);font-family:Poppins,system-ui,sans-serif;font-weight:300;color:var(--ink,#14161a);overflow:hidden;animation:smcIn .18s cubic-bezier(.16,1,.3,1) both}
+    @keyframes smcIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+    .smc-g{display:flex;gap:4px;padding:8px 8px 6px;border-bottom:1px solid var(--line,#eef0f3);overflow-x:auto;scrollbar-width:none}
+    .smc-g button{border:0;background:none;font:inherit;font-size:11.5px;font-weight:300;color:var(--muted,#6b7380);height:26px;padding:0 10px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
+    .smc-g button:hover{color:var(--ink,#14161a)}
+    .smc-g button.on{background:var(--low-bg,#edf3fe);color:var(--accent,#2f6fed)}
+    .smc-l{max-height:280px;overflow:auto;padding:6px}
+    .smc-i{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 10px;border-radius:11px;cursor:pointer}
+    .smc-i.on{background:var(--low-bg,#edf3fe)}
+    .smc-i .n{font-size:13px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .smc-i .n mark{background:none;color:var(--accent,#2f6fed)}
+    .smc-i .t{font-family:var(--mono,Consolas,monospace);font-size:10px;color:var(--muted,#6b7380);background:var(--page,#f4f5f7);border-radius:999px;padding:2px 8px;white-space:nowrap}
+    .smc-i .s{grid-column:1/-1;font-size:11.5px;color:var(--muted,#6b7380);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .smc-e{padding:12px 10px;font-size:12px;color:var(--muted,#6b7380)}
+    .smc-f{font-size:12.5px;color:var(--accent,#2f6fed)}`;
+    const st = document.createElement('style'); st.textContent = CCSS; document.head.appendChild(st);
+    const escC = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const hl = (t, q) => { const s = escC(t); if(!q) return s; const i = String(t).toLowerCase().indexOf(q); return i < 0 ? s : escC(String(t).slice(0, i)) + '<mark>' + escC(String(t).slice(i, i + q.length)) + '</mark>' + escC(String(t).slice(i + q.length)); };
+    window.SmtCombo = function(input, o){
+      if(!input || input._smc) return; input._smc = true;
+      input.setAttribute('autocomplete', 'off'); input.removeAttribute('list');
+      input.setAttribute('role', 'combobox'); input.setAttribute('aria-expanded', 'false'); input.setAttribute('aria-autocomplete', 'list');
+      let box = null, grp = 'all', act = 0, shown = [], typed = false;
+      const place = () => { if(!box) return; const r = input.getBoundingClientRect(), w = Math.max(r.width, o.minWidth || 260);
+        const below = window.innerHeight - r.bottom, up = below < 240 && r.top > below;
+        box.style.left = Math.min(r.left, window.innerWidth - w - 8) + 'px'; box.style.width = w + 'px';
+        if(up){ box.style.top = ''; box.style.bottom = (window.innerHeight - r.top + 6) + 'px'; } else { box.style.bottom = ''; box.style.top = (r.bottom + 6) + 'px'; } };
+      const close = () => { if(box){ box.remove(); box = null; input.setAttribute('aria-expanded', 'false'); window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place); } };
+      const pick = it => { input.value = it.value; input._pick = it.raw || it; input.dispatchEvent(new Event('input', { bubbles:true })); input.dispatchEvent(new Event('change', { bubbles:true })); close(); o.onPick && o.onPick(it); };
+      const paint = () => {
+        const q = typed ? input.value.trim().toLowerCase() : '', all = (typeof o.items === 'function' ? o.items() : o.items) || [];
+        shown = all.filter(it => (grp === 'all' || it.group === grp) && (!q || q.split(/\s+/).every(w => [it.label || it.value, it.sub, it.tag].some(x => String(x || '').toLowerCase().includes(w))))).slice(0, 200);
+        if(act >= shown.length) act = 0;
+        const free = o.free && q && !all.some(it => String(it.value).toLowerCase() === q);
+        const groups = o.groups ? `<div class="smc-g">${[['all','All'], ...o.groups].map(([k, l]) => `<button type="button" data-g="${k}" class="${k === grp ? 'on' : ''}">${escC(l)}</button>`).join('')}</div>` : '';
+        box.innerHTML = groups + `<div class="smc-l" role="listbox">${shown.map((it, i) => `<div class="smc-i${i === act ? ' on' : ''}" role="option" aria-selected="${i === act}" data-i="${i}"><span class="n">${hl(it.label || it.value, q)}</span>${it.tag ? `<span class="t">${escC(it.tag)}</span>` : ''}${it.sub ? `<span class="s">${escC(it.sub)}</span>` : ''}</div>`).join('')}
+          ${!shown.length ? `<div class="smc-e">${free ? '' : (o.empty || 'No matches')}</div>` : ''}${free ? `<div class="smc-i" data-free="1"><span class="n smc-f">Use “${escC(input.value.trim())}”</span></div>` : ''}</div>`;
+        box.querySelector('.smc-i.on')?.scrollIntoView({ block:'nearest' });
+      };
+      const open = () => { if(box){ paint(); return; } box = document.createElement('div'); box.className = 'smc'; document.body.appendChild(box);
+        input.setAttribute('aria-expanded', 'true'); place(); paint(); window.addEventListener('scroll', place, true); window.addEventListener('resize', place);
+        box.addEventListener('mousedown', e => { e.preventDefault(); const g = e.target.closest('[data-g]'); if(g){ grp = g.dataset.g; act = 0; paint(); return; }
+          const f = e.target.closest('[data-free]'); if(f){ close(); input._pick = null; o.onPick && o.onPick(null); return; }
+          const r = e.target.closest('[data-i]'); if(r) pick(shown[+r.dataset.i]); });
+        box.addEventListener('mousemove', e => { const r = e.target.closest('[data-i]'); if(r && +r.dataset.i !== act){ act = +r.dataset.i; box.querySelectorAll('.smc-i').forEach((x, i) => x.classList.toggle('on', x.dataset.i == act)); } }); };
+      input._smcRefresh = () => { if(box) paint(); };
+      input.addEventListener('click', () => { if(!box){ typed = false; open(); } });
+      input.addEventListener('input', e => { if(!e.isTrusted) return; typed = true; input._pick = null; act = 0; open(); });
+      input.addEventListener('blur', () => setTimeout(close, 120));
+      input.addEventListener('keydown', e => {
+        if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); if(!box) open(); act = Math.max(0, Math.min(shown.length - 1, act + (e.key === 'ArrowDown' ? 1 : -1))); paint(); }
+        else if(e.key === 'Enter' && box){ if(shown[act]){ e.preventDefault(); pick(shown[act]); } else close(); }
+        else if(e.key === 'Escape' && box){ e.preventDefault(); e.stopPropagation(); close(); }
+        else if(e.key === 'Tab') close();
+      }, true);
+    };
   }
 
   window.SiteStock = { mount, unitsOf, balText, plural, sing };
