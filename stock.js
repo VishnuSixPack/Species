@@ -162,19 +162,39 @@
     // on its way in
     const inc = [];
     const has = (sk, sid, code) => st.lots.some(l => l.source_kind === sk && l.source_id === sid && (!code || norm(l.lot_code) === norm(code)));
+    /* shipments that arrive here or name this site as "Deliver to"; the function also shows shipments made by other organisations */
     try{
-      const { data:ships } = await db.from('shipments').select('id,shipment_ref,arrival_date,departure_date,shipment_date,origin_name,deleted_at').eq('destination_site_kind', kind).eq('destination_site_id', id).is('deleted_at', null);
-      const sids = (ships || []).map(s => s.id);
-      if(sids.length){
-        const [{ data:bs }, { data:its }] = await Promise.all([db.from('shipment_batches').select('*').in('shipment_id', sids), db.from('shipment_items').select('*').in('shipment_id', sids)]);
-        (bs || []).forEach(b => { const s = ships.find(x => x.id === b.shipment_id), it = (its || []).find(x => x.id === b.shipment_item_id) || (its || []).find(x => x.shipment_id === b.shipment_id);
-          const code = b.batch_lot || (s && s.shipment_ref); if(!code || has('shipment', s.id, code)) return;
-          const unit = sing((it && it.package_type) || 'carton'), pk = +b.packages || null;
-          const kpu = it && +it.net_weight_kg > 0 && +it.number_of_packages > 0 ? +it.net_weight_kg / +it.number_of_packages : null;
-          inc.push({ type:'shipment', icon:'ship', title:`${code} on ${s.shipment_ref || 'a shipment'}`, sub:[s.origin_name ? 'From ' + s.origin_name : '', s.arrival_date ? 'arrives ' + fmt(s.arrival_date) : '', pk ? q(pk, unit) : ''].filter(Boolean).join(' · '),
-            pre:{ lot_code:code, product_name: it ? it.product_name : '', raw_material_id:b.raw_material_id || null, base_unit:unit, kg_per_unit:kpu, packs:[], qty:pk || '', unit, date: s.arrival_date || today(), source_kind:'shipment', source_id:s.id, source_ref:s.shipment_ref, received_from:s.origin_name || '' } });
-        });
+      let rows = null;
+      try{ const r = await db.rpc('smt_stock_incoming', { p_kind:kind, p_id:id }); if(r.error) throw r.error; rows = r.data || []; }
+      catch(e){
+        // smartuna_patch_stock_incoming.sql not run yet: read what this user can see
+        const sel = 'id,shipment_ref,arrival_date,destination_delivery_date,origin_name,destination_name,exporter_name';
+        const qs = [db.from('shipments').select(sel).eq('destination_site_kind', kind).eq('destination_site_id', id).is('deleted_at', null),
+                    db.from('shipments').select(sel).eq('delivery_location_kind', kind).eq('delivery_location_id', id).is('deleted_at', null)];
+        const res = await Promise.all(qs.map(q => q.then(r => r, () => ({ data:[] }))));
+        const ships = [...new Map(res.flatMap(r => r.data || []).map(x => [x.id, x])).values()];
+        const viaOf = sid => (res[1].data || []).some(x => x.id === sid) ? 'delivery' : 'arrival';
+        rows = [];
+        if(ships.length){
+          const sids = ships.map(x => x.id);
+          const [{ data:its }, { data:bs }] = await Promise.all([db.from('shipment_items').select('*').in('shipment_id', sids), db.from('shipment_batches').select('*').in('shipment_id', sids)]);
+          (its || []).forEach(it => { const sh = ships.find(x => x.id === it.shipment_id), lb = (bs || []).filter(b => b.shipment_item_id === it.id);
+            (lb.length ? lb : [null]).forEach(b => rows.push({ shipment_id:sh.id, shipment_ref:sh.shipment_ref, via:viaOf(sh.id), origin_name:sh.origin_name, destination_name:sh.destination_name,
+              arrival_date:sh.arrival_date, delivery_date:sh.destination_delivery_date, exporter_name:sh.exporter_name, item_id:it.id, product_name:it.product_name, package_type:it.package_type,
+              number_of_packages:it.number_of_packages, net_weight_kg:it.net_weight_kg, batch_id:b && b.id, batch_lot:b && b.batch_lot, packages:b ? b.packages : it.number_of_packages, raw_material_id:b && b.raw_material_id })); });
+        }
       }
+      rows.forEach(r => {
+        const code = r.batch_lot || r.shipment_ref; if(!code || has('shipment', r.shipment_id, code)) return;
+        const unit = sing(r.package_type || 'carton'), pk = +r.packages || null;
+        const kpu = +r.net_weight_kg > 0 && +r.number_of_packages > 0 ? +r.net_weight_kg / +r.number_of_packages : null;
+        const deliv = r.via === 'delivery', when = deliv ? (r.delivery_date || r.arrival_date) : r.arrival_date;
+        const from = deliv ? (r.destination_name || r.origin_name) : r.origin_name;
+        inc.push({ type:'shipment', icon:'ship', title:`${r.batch_lot || r.product_name || 'Goods'} on ${r.shipment_ref || 'a shipment'}`,
+          sub:[deliv ? 'Delivered here' : 'Arrives here', from ? 'from ' + from : '', when ? fmt(when) : '', pk ? q(pk, unit) : '', r.exporter_name].filter(Boolean).join(' · '),
+          pre:{ lot_code:code, product_name:r.product_name || '', raw_material_id:r.raw_material_id || null, base_unit:unit, kg_per_unit:kpu, packs:[], qty:pk || '', unit,
+                date: when || today(), source_kind:'shipment', source_id:r.shipment_id, source_ref:r.shipment_ref, received_from: from || '' } });
+      });
     }catch(e){}
     if(kind !== 'processing_plant'){
       try{
