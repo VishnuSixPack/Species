@@ -356,6 +356,12 @@
   .ev{border-radius:14px;border-color:var(--line);animation:up .4s var(--ease) both}
   .ev-bar{padding:12px 18px!important}
   .ev-tag{font-size:10px!important;border-radius:999px!important;min-width:84px}
+  .ev-trk{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border:1px solid var(--line,#e6e8ec);border-radius:14px;flex-wrap:wrap}
+  .ev-trk-ic{color:#2f6fed;display:inline-flex}.ev-trk-ic svg{width:16px;height:16px}
+  .ev-trk-k{font-family:var(--mono,Consolas,monospace);font-size:11px;color:var(--muted,#7a8291)}
+  .ev-trk-s{flex:1;min-width:200px;font-family:var(--mono,Consolas,monospace);font-size:11.5px;color:var(--ink,#1d2230)}
+  .ev-trk-btn{border:1px solid var(--line,#e3e6eb);background:#fff;border-radius:999px;padding:7px 14px;font:inherit;font-size:12.5px;font-weight:300;cursor:pointer;color:var(--ink,#1d2230)}
+  .ev-trk-btn:hover{border-color:#2f6fed;color:#2f6fed}
   .ev-name{font-size:16px}
   .ev-qty{font-family:var(--mono);font-size:13px}
   .ev-in{padding:14px 18px}
@@ -933,10 +939,14 @@ function renderEvents(){
       meta=[e.transfer_to,e.carrier_imo&&('IMO '+e.carrier_imo),e.carrier_flag_state,
             e.captain&&('Capt. '+e.captain)].filter(Boolean).join(' · ');
       const pos=(e.latitude!=null&&e.longitude!=null)?`${e.latitude}, ${e.longitude}`:null;
+      const kl2={port:'Port',airport:'Airport',cold_storage:'Cold storage',warehouse:'Warehouse',processing_plant:'Processing plant'};
+      const end2=(n,k)=>n?(n+(kl2[k]?' · '+kl2[k]:'')):null;
+      if(e.from_name||e.to_name) meta=[[e.from_name||'?',e.to_name||'?'].join(' → '),meta].filter(Boolean).join(' · ');
       body=`<div class="grid">
-        ${cell('Transshipped onto',e.transfer_to)}${cell('Where',e.transship_where)}
+        ${cell('TS mode',e.transport_mode)}${cell('From (point A)',end2(e.from_name,e.from_kind))}${cell('To (point B)',end2(e.to_name,e.to_kind))}
+        ${cell('Transshipped onto',e.transfer_to)}${(e.from_name||e.to_name)?'':cell('Where',e.transship_where)}
         ${cell('Transfer From',e.transfer_date,'date')}${cell('Transfer To',e.transfer_date_to,'date')}
-        ${e.transship_where==='At sea'?cell('Position',pos):cell('Port',e.transfer_location)}
+        ${(e.from_name||e.to_name)&&!pos&&!e.transfer_location?'':(e.transship_where==='At sea'?cell('Position',pos):cell('Port',e.transfer_location))}
         ${e.observer_present?cell('Observer aboard',(e.observer_name||'Yes')):''}
         ${cell('B/L No',e.bl_no)}${cell('Trip No',e.trip_no)}
       </div>` + (e.containers?.length
@@ -973,8 +983,22 @@ function renderEvents(){
       <div class="ev-bar"><span class="ev-tag ${m.cls}">${m.tag}</span>
         <div><div class="ev-name">${esc(name)}</div><div class="ev-meta">${esc(meta)||'—'}</div></div>
         <div class="ev-qty">${fmtQty(e.quantity_kg)||''}</div></div>
-      <div class="ev-in">${body}</div></div>`;
+      <div class="ev-in">${body}${trackLine(e,i)}</div></div>`;
   }).join('');
+}
+
+/* the event's track (drawn, imported or from Global Fishing Watch), opened on a map */
+function trackLine(e,i){
+  if(!window.TrackEditor || !TrackEditor.points(e.track).length) return '';
+  return `<div class="ev-trk"><span class="ev-trk-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 18h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6"/></svg></span>
+    <span class="ev-trk-k">Track</span><span class="ev-trk-s">${esc(TrackEditor.summary(e.track))}</span>
+    <button type="button" class="ev-trk-btn" onclick="viewTrack(${i})">View on map</button></div>`;
+}
+function viewTrack(i){
+  const e=EVENTS[i]; if(!e||!window.TrackEditor) return;
+  const name=e.event_type==='Transport'||e.event_type==='Truck Transport'||(e.event_type==='Transshipment'&&(e.from_name||e.to_name))
+    ?[e.from_name,e.to_name].filter(Boolean).join(' → '):(e.event_type==='Transshipment'?e.carrier_vessel_name:(e.vessel_name||e.landing_port_name));
+  TrackEditor.open({readOnly:true, track:e.track, title:[e.event_type==='Truck Transport'?'Transport':e.event_type,name].filter(Boolean).join(' · ')});
 }
 
 /* The vessel × species matrix — only meaningful with several vessels. */
@@ -1024,11 +1048,13 @@ function renderFlow(){
     const k=e.line_no||i+1, p=FLOW.nodes[k]; if(!p) return null;
     if(e.event_type==='Catch') return {k,p,cls:'catch',kind:'Fishing vessel',
       name:e.vessel_name||`Vessel ${k}`,meta:[e.gear_type,fmtQty(e.quantity_kg)].filter(Boolean).join(' · ')};
+    if(e.event_type==='Transshipment' && (e.from_name||e.to_name)) return {k,p,cls:'tship',kind:'Transshipment · '+(e.transport_mode||'Sea'),
+      name:[e.from_name||'?',e.to_name||'?'].join(' → '),meta:e.transfer_to||''};
     if(e.event_type==='Transshipment') return {k,p,cls:'tship',kind:e.transfer_to||'Transshipment',
       name:e.transfer_to==='Reefer container'?(e.container_no||e.carrier_vessel_name||`Container ${k}`)
                                              :(e.carrier_vessel_name||`Carrier ${k}`),
       meta:e.transship_where||''};
-    if(e.event_type==='Transport'||e.event_type==='Truck Transport') return {k,p,cls:'move',kind:'Transport · '+(e.transport_mode||'Truck'),
+    if(e.event_type==='Transport'||e.event_type==='Truck Transport') return {k,p,cls:'move',kind:'Transport',
       name:[e.from_name||'?',e.to_name||'?'].join(' → '),meta:fmtDate(e.transfer_date)||''};
     return {k,p,cls:'unload',kind:'Unloading',name:e.landing_port_name||`Port ${k}`,meta:fmtDate(e.landing_date)||''};
   }).filter(Boolean);
@@ -1292,6 +1318,7 @@ load(); loadProfile();
 
 <script src="storage-stays.js"></script>
 <script src="rm-journey.js"></script>
+<script src="track-editor.js"></script>
 <script src="module-loader.js"></script>
 <script>
 if (typeof window.launchModule !== 'function') { window.launchModule = function(url){ window.location.href = url; }; }

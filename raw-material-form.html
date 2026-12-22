@@ -249,6 +249,14 @@
   .crow.tship,.crow.unload{grid-template-columns:76px 1.7fr 2fr 1.45fr 108px 36px 36px;}
   .crow.move{grid-template-columns:76px .95fr 1.35fr 1.35fr 1.45fr 108px 36px 36px;}
   .crow + .crow{border-top:1px solid var(--rule);}
+  .crow-trk{display:inline-flex;vertical-align:middle;margin-left:4px;color:var(--accent,#2f6fed);cursor:pointer}
+  .crow-trk svg{width:13px;height:13px}
+  .trk{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:4px 0 8px}
+  .trk-sum{flex:1;min-width:240px;display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11.5px;color:var(--ink,#1d2230)}
+  .trk-none{font-family:Poppins,system-ui,sans-serif;font-size:12.5px;color:var(--muted)}
+  .trk-ic{color:var(--accent,#2f6fed);display:inline-flex}.trk-ic svg{width:16px;height:16px}
+  .trk-btns{display:flex;gap:8px;flex-wrap:wrap}
+  .trk-btns .btn{height:34px;padding:0 14px;font-size:12.5px}
   .crow-head{display:grid;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--border);
              margin-bottom:2px;grid-template-columns:76px 1.6fr 116px 1.2fr 1.45fr 108px 36px 36px;}
   .crow-head span{font-size:10.5px;color:var(--muted);}
@@ -1574,7 +1582,7 @@ function newEvent(type, to){
   const c={line_no:CATCHES.length+1, event_type:type, vessel_name:'', quantity_kg:'', containers:[]};
   if(type==='Catch') inheritTrip(c);
   if(type==='Transshipment'){
-    c.transfer_to=to||'Reefer vessel'; c.transship_where='At sea';
+    c.transfer_to=to||'Reefer vessel'; c.transship_where='At sea'; c.transport_mode='Sea';
     if(c.transfer_to==='Reefer container')
       c.containers=[{container_no:'',seal_no:'',container_type:'',temperature_c:''}];
   }
@@ -1671,7 +1679,8 @@ function renderCatches(){
 
   $('catchHost').innerHTML=CATCHES.map((c,i)=>{
     const meta=typeMeta(c.event_type);
-    const idx=`<div class="crow-idx"><span class="crow-no">${i+1}</span>
+    const hasTrk=window.TrackEditor && TrackEditor.points(c.track).length;
+    const idx=`<div class="crow-idx"><span class="crow-no">${i+1}${hasTrk?`<span class="crow-trk" title="Has a track · ${esc(TrackEditor.summary(c.track))}" onclick="openTrack(${i},'draw')">${IC_TRACK}</span>`:''}</span>
       <span class="crow-tag ${meta.cls}">${esc(meta.tag)}</span></div>`;
     const qty=qtyInput(c.quantity_kg, `data-c="${i}" data-f="qty_display"`);
     const btns=`<button class="row-btn${EXPANDED.has(i)?' open':''}" onclick="toggleExpand(${i})"
@@ -1719,19 +1728,14 @@ function renderCatches(){
         },'To')}</div>
         ${qty}${btns}</div>`;
     }else if(c.event_type==='Transshipment'){
-      row=`<div class="crow tship">${idx}
-        <div>${picker(c.carrier_vessel_name,[],(v,row2)=>{
-            CATCHES[i].carrier_vessel_name=v;
-            if(row2){ CATCHES[i].carrier_vessel_id=row2._id;
-              if(row2._imo) CATCHES[i].carrier_imo=row2._imo;
-              if(row2._flag) CATCHES[i].carrier_flag_state=row2._flag; }
-          },{searchable:true,allowNew:true,source:'vessels',
-             placeholder:c.transfer_to==='Reefer container'?'Vessel carrying the containers…':'Receiving vessel…'})}</div>
-        <div>${picker(c.transfer_to,opt(TRANSFER_TO.map(t=>t.k)),v=>{
-          CATCHES[i].transfer_to=v; renderCatches();
-        },{placeholder:'Transshipped onto…'})}</div>
+      row=`<div class="crow move tship">${idx}
+        <div>${picker(c.transport_mode||'Sea',opt(TRANSPORT_MODES),v=>{ CATCHES[i].transport_mode=v; },{placeholder:'TS mode'})}</div>
+        <div>${placePicker(c,i,'from','From (port, CS, WH…)')}</div>
+        <div>${placePicker(c,i,'to','To (port, CS, WH…)')}</div>
         <div class="crow-dates">${datePicker(c.transfer_date,v=>{CATCHES[i].transfer_date=v;},'From')}${
-          datePicker(c.transfer_date_to,v=>{CATCHES[i].transfer_date_to=v;},'To')}</div>
+          datePicker(c.transfer_date_to,v=>{
+            if(v && CATCHES[i].transfer_date && v<CATCHES[i].transfer_date){ toast('End date cannot be before start date'); return; }
+            CATCHES[i].transfer_date_to=v;},'To')}</div>
         ${qty}${btns}</div>`;
     }else if(c.event_type==='Transport'){
       const same=c.from_name&&c.to_name&&c.from_name.trim().toLowerCase()===c.to_name.trim().toLowerCase();
@@ -1921,6 +1925,12 @@ function detailHTML(c,i){
      not asked again here. Only the receiving side is new. */
   if(c.event_type==='Transshipment'){
     const to=c.transfer_to||'Reefer vessel';
+    html+=`<div class="cdetail-h"><span>Transshipment route</span></div><div class="grid">
+      <div><label>TS mode</label>${picker(c.transport_mode||'Sea',opt(TRANSPORT_MODES),v=>{ CATCHES[i].transport_mode=v; renderCatches(); })}</div>
+      <div><label>From (point A)</label>${placePicker(c,i,'from','Port, cold storage, warehouse, plant…')}</div>
+      <div><label>To (point B)</label>${placePicker(c,i,'to','Port, cold storage, warehouse, plant…')}</div>
+      <div><label>Transshipped onto</label>${picker(to,opt(TRANSFER_TO.map(t=>t.k)),v=>{ CATCHES[i].transfer_to=v; renderCatches(); })}</div>
+    </div>`;
     html+=`<div class="cdetail-h"><span>Received by — ${esc(to)}</span></div><div class="grid">`;
     if(to==='Reefer container'){
       html+=`${t('Receiving vessel IMO','carrier_imo')}
@@ -1944,8 +1954,8 @@ function detailHTML(c,i){
     <div class="cdetail-h"><span>Where and when</span></div><div class="grid">
       <div><label>Where</label>${picker(c.transship_where||'At sea',opt(['At sea','In port']),
         v=>{ CATCHES[i].transship_where=v; renderCatches(); })}</div>
-      <div><label>Transfer Date (from)</label>${datePicker(c.transfer_date,v=>{CATCHES[i].transfer_date=v;})}</div>
-      <div><label>Transfer Date (to)</label>${datePicker(c.transfer_date_to,v=>{CATCHES[i].transfer_date_to=v;},'If it ran several days')}</div>`;
+      <div><label>Transfer Date (from)</label>${datePicker(c.transfer_date,v=>{CATCHES[i].transfer_date=v; renderCatches();})}</div>
+      <div><label>Transfer Date (to)</label>${datePicker(c.transfer_date_to,v=>{CATCHES[i].transfer_date_to=v; renderCatches();},'If it ran several days')}</div>`;
 
     if((c.transship_where||'At sea')==='At sea'){
       html+=`${t('Latitude','latitude','e.g. 4.2033 or 4°12′N',1)}
@@ -1992,7 +2002,8 @@ function detailHTML(c,i){
     const m=c.transport_mode||'Truck';
     const vLbl=m==='Air'?'Flight No':(m==='Sea'||m==='River / barge')?'Vessel / barge':m==='Rail'?'Train / wagon No':'Vehicle plate';
     const dLbl=m==='Air'?'AWB No':(m==='Sea'||m==='River / barge')?'B/L No':m==='Rail'?'Rail waybill (CIM)':'CMR / delivery note';
-    html+=`<div class="cdetail-h"><span>Transport · ${esc(m)}</span></div><div class="grid">
+    html+=`<div class="cdetail-h"><span>Transport</span></div><div class="grid">
+      <div><label>Mode</label>${picker(m,opt(TRANSPORT_MODES),v=>{ CATCHES[i].transport_mode=v; renderCatches(); })}</div>
       <div><label>From (point A)</label>${placePicker(c,i,'from','Port, airport, cold storage, warehouse, plant…')}</div>
       <div><label>To (point B)</label>${placePicker(c,i,'to','Port, airport, cold storage, warehouse, plant…')}</div>
       <div><label>Departed</label>${datePicker(c.transfer_date,v=>{CATCHES[i].transfer_date=v;})}</div>
@@ -2021,9 +2032,51 @@ function detailHTML(c,i){
     </div>`;
   }
 
+  html+=trackBlock(c,i);
   html+=`</div>`;
   return html;
 }
+
+/* ---------- event track: drawn, imported (GPX/KML/GeoJSON/CSV) or fetched from Global Fishing Watch ---------- */
+const IC_TRACK=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 18h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6"/></svg>`;
+function trackHints(c){
+  const et=c.event_type;
+  const q= et==='Transshipment' ? (c.carrier_imo||c.carrier_vessel_name||'')
+        : et==='Transport' ? ((c.transport_mode==='Sea'||c.transport_mode==='River / barge')?(c.vehicle_no||''):'')
+        : (c.imo||c.vessel_name||'');
+  const from= et==='Catch' ? (c.catch_date_from||c.departure_date) : et==='Unloading' ? c.landing_date : c.transfer_date;
+  const to  = et==='Catch' ? (c.catch_date_to||c.landing_date||c.catch_date_from) : et==='Unloading' ? c.landing_date : (c.transfer_date_to||c.transfer_date);
+  const lat=c.latitude!=null&&c.latitude!==''?+c.latitude:null, lng=c.longitude!=null&&c.longitude!==''?+c.longitude:null;
+  return {query:q, from:from||'', to:to||'', center:(lat!=null&&lng!=null&&!isNaN(lat)&&!isNaN(lng))?[lat,lng]:null};
+}
+function trackVesselEvent(c){ return c.event_type!=='Transport' || c.transport_mode==='Sea' || c.transport_mode==='River / barge'; }
+function trackBlock(c,i){
+  const has=window.TrackEditor && TrackEditor.points(c.track).length;
+  const sum=has?TrackEditor.summary(c.track):'';
+  const what={Catch:'the fishing trip',Transshipment:'the transshipment',Transport:'the route from A to B',Unloading:'the approach to port'}[c.event_type]||'this event';
+  return `<div class="cdetail-h"><span>Track</span></div>
+    <div class="trk">
+      <div class="trk-sum">${has?`<span class="trk-ic">${IC_TRACK}</span><span>${esc(sum)}</span>`:`<span class="trk-none">No track yet. Draw ${what}, import a VMS / AIS export${trackVesselEvent(c)?' or fetch it from Global Fishing Watch':''}.</span>`}</div>
+      <div class="trk-btns">
+        <button type="button" class="btn" onclick="openTrack(${i},'draw')">${has?'Edit on map':'Draw on map'}</button>
+        <button type="button" class="btn" onclick="openTrack(${i},'import')">Import file</button>
+        ${trackVesselEvent(c)?`<button type="button" class="btn" onclick="openTrack(${i},'fetch')">Fetch VMS / AIS</button>`:''}
+        ${has?`<button type="button" class="btn" onclick="removeTrack(${i})">Remove</button>`:''}
+      </div></div>`;
+}
+async function openTrack(i,tab){
+  if(!window.TrackEditor){ toast('The track editor did not load (track-editor.js)',true); return; }
+  const c=CATCHES[i]; if(!c) return;
+  const title=[ {Catch:'Catch',Transshipment:'Transshipment',Transport:'Transport',Unloading:'Unloading'}[c.event_type]||'Event',
+    c.event_type==='Transshipment'?(c.carrier_vessel_name||[c.from_name,c.to_name].filter(Boolean).join(' → ')):
+    c.event_type==='Transport'?[c.from_name,c.to_name].filter(Boolean).join(' → '):(c.vessel_name||c.landing_port_name)].filter(Boolean).join(' · ');
+  const r=await TrackEditor.open({title, track:c.track, tab, db:dbClient, hints:trackHints(c)});
+  if(r===undefined) return;
+  CATCHES[i].track=r;
+  renderCatches();
+  toast(r?'Track set · '+TrackEditor.summary(r)+' · save to keep it':'Track removed · save to keep it');
+}
+function removeTrack(i){ CATCHES[i].track=null; renderCatches(); toast('Track removed · save to keep it'); }
 
 /* Only catch events carry weight into the lot — a transshipment or an
    unloading moves fish that has already been counted. */
@@ -2383,6 +2436,9 @@ function flowNodes(){
       return {k, cls:'catch', kind:'Fishing vessel',
               name:c.vessel_name||`Vessel ${k}`,
               meta:[c.gear_type, c.quantity_kg?fmtQty(c.quantity_kg):null].filter(Boolean).join(' · ')};
+    if(c.event_type==='Transshipment' && (c.from_name||c.to_name))
+      return {k, cls:'tship', kind:'Transshipment · '+(c.transport_mode||'Sea'),
+              name:[c.from_name||'?', c.to_name||'?'].join(' → '), meta:c.transfer_to||''};
     if(c.event_type==='Transshipment')
       return {k, cls:'tship', kind:c.transfer_to||'Transshipment',
               name:c.transfer_to==='Reefer container'
@@ -2390,7 +2446,7 @@ function flowNodes(){
                 : (c.carrier_vessel_name||`Carrier ${k}`),
               meta:c.transship_where||''};
     if(c.event_type==='Transport')
-      return {k, cls:'move', kind:'Transport · '+(c.transport_mode||'Truck'),
+      return {k, cls:'move', kind:'Transport',
               name:[c.from_name||'?', c.to_name||'?'].join(' → '), meta:c.transfer_date||''};
     return {k, cls:'unload', kind:'Unloading',
             name:c.landing_port_name||`Port ${k}`, meta:c.landing_date||''};
@@ -2827,8 +2883,9 @@ async function save(){
           transfer_location:c.transfer_location||null,
           observer_present:(c.observer_present===true||c.observer_present===false)?c.observer_present:null,
           observer_name:c.observer_name||null,
+          track:(window.TrackEditor && TrackEditor.points(c.track).length)?c.track:null,
         };
-        if(c.event_type==='Transport') Object.assign(row,{
+        if(c.event_type==='Transport'||c.event_type==='Transshipment') Object.assign(row,{
           transport_mode:c.transport_mode||null,
           from_kind:c.from_kind||null, from_id:safeUuid(c.from_id), from_name:c.from_name||null,
           to_kind:c.to_kind||null, to_id:safeUuid(c.to_id), to_name:c.to_name||null,
@@ -2974,6 +3031,7 @@ async function loadExisting(){
 </script>
 
 <script src="storage-stays.js"></script>
+<script src="track-editor.js"></script>
 <script>
 (function(){
   const host=document.getElementById('stayHost'); if(!host) return;

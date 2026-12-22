@@ -938,6 +938,19 @@ function siteAt(T, kind, id){
   const la = f.latitude != null ? +f.latitude : null, ln = f.longitude != null ? +f.longitude : null;
   return { name:f.name, country:f.country || '', lat:la, lng:ln, facility:kind, ok: la != null && ln != null && !isNaN(la) && !isNaN(ln) };
 }
+/* an event's saved track (raw_material_catches.track): drawn, imported from a VMS / AIS file or fetched from Global Fishing Watch */
+const TRK_SRC = { draw:'drawn', gpx:'GPX file', kml:'KML file', geojson:'GeoJSON file', csv:'CSV file', gfw:'Global Fishing Watch' };
+function trackOf(c){
+  let t = c && c.track; if(!t) return null;
+  if(typeof t === 'string'){ try{ t = JSON.parse(t); }catch(e){ return null; } }
+  const pts = (Array.isArray(t) ? t : (t.points || [])).map(p => Array.isArray(p) ? { lat:+p[0], lng:+p[1], t:p[2] || null, k:p[3] || null, l:p[4] || null } : { lat:+p.lat, lng:+(p.lng ?? p.lon), t:p.t || null, k:p.k || null, l:p.l || null })
+    .filter(p => isFinite(p.lat) && isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180);
+  if(!pts.length) return null;
+  let d = 0; for(let i = 1; i < pts.length; i++) d += km([[pts[i - 1].lat, pts[i - 1].lng], [pts[i].lat, pts[i].lng]]);
+  const src = (t && t.source) || 'draw';
+  return { pts, path:pts.map(p => [p.lat, p.lng]), src, gfw: src === 'gfw', km:d,
+    sum:[pts.length + ' point' + (pts.length === 1 ? '' : 's'), Math.round(d).toLocaleString('en-GB') + ' km', TRK_SRC[src] || src].join(' · ') };
+}
 /* a raw material Transport event (point A to point B): a line like a shipment leg, without a shipment */
 function moveEnd(T, kind, id, name){
   if(SITE_KINDS.includes(kind)){ const f = siteAt(T, kind, id); if(f) return f; }
@@ -949,7 +962,8 @@ function moveStage(T, st, rm, c, i){
   const a = moveEnd(T, c.from_kind, c.from_id, c.from_name), b = moveEnd(T, c.to_kind, c.to_id, c.to_name);
   st.push({ id:'mv-' + rm.id + '-' + i, kind:'shipment', rmMove:true, mode:M, modeLbl:mode, ev:c, rm, ship:null, leg:{}, ves:[], lots:[],
     title:c.event_type === 'Transshipment' ? 'Transshipment' : 'Transport', sub:[a.name, b.name].join(' → '), date:c.transfer_date || c.landing_date || null, dateEnd:c.transfer_date_to || null, a, b,
-    fields:[['From', a.name], ['To', b.name], ['Mode', mode], ['Carrier', c.carrier_name], ['Vehicle', c.vehicle_no], ['Document', c.document_no], ['Container', c.container_no]],
+    track: trackOf(c),
+    fields:[['From', a.name], ['To', b.name], ['Mode', mode], ['Carrier', c.carrier_name], ['Vehicle', c.vehicle_no], ['Document', c.document_no], ['Container', c.container_no], ['Track', trackOf(c) && trackOf(c).sum]],
     href: DEMO ? null : 'raw-material-detail.html?id=' + encodeURIComponent(rm.id), hrefLbl:'Open raw material' });
 }
 function build(T){
@@ -972,16 +986,21 @@ function build(T){
       let lat = c.latitude != null ? +c.latitude : null, lng = c.longitude != null ? +c.longitude : null, approx = false;
       // several FAO areas ("71, 57"): the pin goes to the first, the card lists them all
       const fao1 = String(c.fao_area || '').split(/\s*[,;]\s*/)[0].split('.')[0].trim();
+      const trk = trackOf(c);
+      // a saved track places the event where the vessel actually was, instead of the centre of the FAO area
+      if(trk && (lat == null || isNaN(lat))){ const f = trk.pts.filter(p => p.k === 'fishing'), m = (f.length ? f : trk.pts)[Math.floor((f.length || trk.pts.length) / 2)]; lat = m.lat; lng = m.lng; }
       if((lat == null || isNaN(lat)) && FAO[fao1]){ [lat, lng] = FAO[fao1]; approx = true; }
       st.push({ id:'c-' + rm.id + '-' + i, kind: isT ? 'transship' : 'catch', ev:c, rm,
         title: isT ? (c.carrier_vessel_name || 'Transshipment') : (c.vessel_name || 'Catch'),
         sub: isT ? ['Transshipment', c.transship_where].filter(Boolean).join(' · ') : ['Catch', c.fao_area ? 'FAO ' + c.fao_area : '', c.gear_type].filter(Boolean).join(' · '),
         date: isT ? c.transfer_date : c.catch_date_from, dateEnd: isT ? c.transfer_date_to : c.catch_date_to,
-        at: lat != null ? { lat, lng, name: approx ? (/[,;]/.test(c.fao_area) ? 'FAO areas ' + c.fao_area + ' (approx., first area)' : 'FAO area ' + c.fao_area + ' (approx.)') : (c.fao_area ? 'FAO ' + c.fao_area : 'At sea'), approx } : null,
-        rm, fields: isT ? [['Carrier', c.carrier_vessel_name], ['IMO', c.carrier_imo], ['Flag', c.carrier_flag_state], ['Where', c.transship_where], ['Observer', c.observer_name]]
-                        : [['Vessel', c.vessel_name], ['IMO', c.imo], ['Flag', c.flag_state], [/[,;]/.test(c.fao_area || '') ? 'FAO areas' : 'FAO area', c.fao_area], ['Gear', c.gear_type], ['Quantity', kg(c.quantity_kg)]],
+        track: trk,
+        at: lat != null ? { lat, lng, name: !approx && trk && c.latitude == null ? (isT ? 'Transshipment track' : 'Fishing track') + (c.fao_area ? ' · FAO ' + c.fao_area : '') : approx ? (/[,;]/.test(c.fao_area) ? 'FAO areas ' + c.fao_area + ' (approx., first area)' : 'FAO area ' + c.fao_area + ' (approx.)') : (c.fao_area ? 'FAO ' + c.fao_area : 'At sea'), approx } : null,
+        rm, fields: isT ? [['Carrier', c.carrier_vessel_name], ['IMO', c.carrier_imo], ['Flag', c.carrier_flag_state], ['Where', c.transship_where], ['Observer', c.observer_name], ['Track', trk && trk.sum]]
+                        : [['Vessel', c.vessel_name], ['IMO', c.imo], ['Flag', c.flag_state], [/[,;]/.test(c.fao_area || '') ? 'FAO areas' : 'FAO area', c.fao_area], ['Gear', c.gear_type], ['Quantity', kg(c.quantity_kg)], ['Track', trk && trk.sum]],
         href: DEMO ? null : 'raw-material-detail.html?id=' + encodeURIComponent(rm.id), hrefLbl:'Open raw material' });
       }
+      if(et === 'Unloading' && trackOf(c)) (T.extraTracks ||= []).push({ c, rm, track:trackOf(c) });
       if(!isT && (c.landing_port_id || c.landing_port_name)){
         const p = portOf(T, c.landing_port_id, c.landing_port_name), k = norm(p.name);
         const L = lands.get(k) || { p, date:c.landing_date, vessels:[], from:[] };
@@ -1306,6 +1325,7 @@ function paintRoutes(){
   ROUTES.forEach(r => r.forEach((l, i) => l.setStyle(i === 0 ? { color: light ? 'rgba(20,22,26,.12)' : 'rgba(255,255,255,.18)' } : {})));
 }
 
+const GFW_ATTR = 'Vessel activity © <a href="https://globalfishingwatch.org" target="_blank" rel="noopener">Global Fishing Watch</a>';
 function draw(T){
   G.clearLayers(); MARK.clear(); ROUTES = []; CUR = T;
   STAGES = build(T);
@@ -1313,17 +1333,34 @@ function draw(T){
   let total = 0, last = null, pts = [];
   const add = (path, opts) => { const base = L.polyline(path, { color: light ? 'rgba(20,22,26,.12)' : 'rgba(255,255,255,.18)', weight:7, className:'route' }).addTo(G);
     const line = L.polyline(path, opts).addTo(G); ROUTES.push([base, line]); pts.push(...path); total += km(path); return line; };
-  // catches/transshipments to their landing ports (dashed, teal)
+  // saved event tracks (fishing trips, transshipments, unloadings): the real path, with Global Fishing Watch activity dots
+  const trkCol = k => ({ fishing:'#2cc7c7', encounter:'#f0a640', port:'#4d8dff', loitering:'#a98bff', gap:'#9aa4b5' }[k] || '#5fd4dc');
+  let gfwUsed = false;
+  const drawTrack = (tr, col, s) => {
+    if(tr.path.length > 1) add(tr.path, { color:col, weight:2.6, opacity:.95, className:'route track' });
+    else pts.push(...tr.path);
+    tr.pts.forEach((p, i) => { if(!(p.k && p.k !== 'fishing') && i && i !== tr.pts.length - 1) return;
+      const dot = L.circleMarker([p.lat, p.lng], { radius: p.k && p.k !== 'fishing' ? 4.5 : 3, color: light ? '#fff' : '#0d1320', weight:1.2, fillColor:trkCol(p.k), fillOpacity:1 }).addTo(G);
+      const tip = [p.l, p.t ? fmtY(p.t) : '', s && s.title].filter(Boolean).join(' · '); if(tip) dot.bindTooltip(esc(tip), { direction:'top', offset:[0, -4] }); });
+    if(tr.gfw) gfwUsed = true;
+  };
+  STAGES.filter(s => (s.kind === 'catch' || s.kind === 'transship') && s.track).forEach(s => drawTrack(s.track, s.kind === 'catch' ? '#2cc7c7' : '#7fe0c4', s));
+  (T.extraTracks || []).forEach(x => drawTrack(x.track, '#5fd4dc', { title:'Unloading' + (x.c.landing_port_name ? ' · ' + x.c.landing_port_name : '') }));
+  // catches/transshipments to their landing ports (dashed, teal); with a track, from where the track ends
   STAGES.filter(s => s.kind === 'landing' && s.at).forEach(L_ => (L_.from || []).forEach(fid => {
-    const c = STAGES.find(x => x.id === fid); if(c && c.at) add(arc(c.at, L_.at, .12), { color:'#5fd4dc', weight:2.5, className:'route seaflow' });
+    const c = STAGES.find(x => x.id === fid); if(!c || !c.at) return;
+    const e = c.track ? c.track.pts[c.track.pts.length - 1] : c.at;
+    if(Math.abs(e.lat - L_.at.lat) < .05 && Math.abs(e.lng - L_.at.lng) < .05) return;
+    add(arc({ lat:e.lat, lng:e.lng }, L_.at, .12), { color:'#5fd4dc', weight:2.5, className:'route seaflow' });
   }));
   // moves with no shipment record: exactly the "no shipment recorded" moves of the timeline (followed per raw material and lot)
   buildTimeline().filter(m => m.type === 'move' && m.none && m.a && m.b)
     .forEach(m => add(arc(m.a, m.b, .12), { color: layerKey === 'map' ? '#7a8aa3' : '#c9d6ea', weight:1.6, dashArray:'3 7', opacity:.75, className:'route' }));
   // shipment legs (solid + moving dots)
   STAGES.filter(s => s.kind === 'shipment').forEach(s => {
-    if(!(s.a.ok && s.b.ok)) return;
-    const path = ((s.mode || 'Sea') === 'Sea' && seaPath(s.a, s.b)) || arc(s.a, s.b, s.mode === 'Road' ? .05 : .2), col = s.stock ? '#d580ff' : s.mode === 'Air' ? '#a98bff' : s.mode === 'Road' ? '#f5a524' : '#4d8dff';
+    if(s.track && s.track.gfw) gfwUsed = true;
+    if(!(s.a.ok && s.b.ok) && !(s.track && s.track.path.length > 1)) return;
+    const path = (s.track && s.track.path.length > 1 && s.track.path) || ((s.mode || 'Sea') === 'Sea' && seaPath(s.a, s.b)) || arc(s.a, s.b, s.mode === 'Road' ? .05 : .2), col = s.stock ? '#d580ff' : s.mode === 'Air' ? '#a98bff' : s.mode === 'Road' ? '#f5a524' : '#4d8dff';
     s.km = km(path); add(path, { color:col, weight:3.5, className:'route' });
     L.polyline(path, { color:'#fff', weight:3.5, className:'route flow', opacity:.95 }).addTo(G);
     s.path = path;
@@ -1351,6 +1388,8 @@ function draw(T){
   if(END && END.kind === 'shipment' && END.b.ok) marker(END.b, 'end', null, { ...END, id:'end', isEnd:true });
   else if(END && END.at) marker(END.at, 'end', null, { ...END, id:'end', isEnd:true });
 
+  // Global Fishing Watch asks to be credited wherever its data is shown
+  if(map.attributionControl){ map.attributionControl.removeAttribution(GFW_ATTR); if(gfwUsed) map.attributionControl.addAttribution(GFW_ATTR); }
   T.km = total; T.pts = pts;
   $('kmChip').hidden = !total; $('kmTxt').innerHTML = `<b>${Math.round(total).toLocaleString('en-GB')} km</b>&nbsp;traced`;
   fitAll();
@@ -1598,7 +1637,7 @@ function renderSide(T){
   const days = first && dates.length ? Math.max(0, Math.round((new Date(dates[dates.length - 1]) - new Date(first)) / 864e5)) : null;
   const origin = catches[0] ? (catches[0].at ? catches[0].at.name : catches[0].title) : (ships[0] ? ships[0].a.name : '—');
   const endName = END ? (END.kind === 'shipment' ? END.b.name : (END.at ? END.at.name : END.title)) : '—';
-  const unmapped = STAGES.filter(s => (s.kind === 'storage' && !s.at) || !s.listOnly && ((s.kind === 'shipment' && !(s.a.ok && s.b.ok)) || ((s.kind === 'landing' || s.kind === 'catch') && !s.at)));
+  const unmapped = STAGES.filter(s => (s.kind === 'storage' && !s.at) || !s.listOnly && ((s.kind === 'shipment' && !(s.a.ok && s.b.ok) && !(s.track && s.track.path.length > 1)) || ((s.kind === 'landing' || s.kind === 'catch') && !s.at)));
   $('sBody').innerHTML = `
     <div class="s-head"><div>
       <h2>${esc(item ? item.product_name : (T.rms[0] ? T.rms[0].name || T.rms[0].rm_ref : 'Lot ' + T.code))}${DEMO ? '<span class="demo-tag">SAMPLE</span>' : ''}</h2>
