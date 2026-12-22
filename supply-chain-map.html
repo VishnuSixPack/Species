@@ -973,7 +973,7 @@ function build(T){
       // several FAO areas ("71, 57"): the pin goes to the first, the card lists them all
       const fao1 = String(c.fao_area || '').split(/\s*[,;]\s*/)[0].split('.')[0].trim();
       if((lat == null || isNaN(lat)) && FAO[fao1]){ [lat, lng] = FAO[fao1]; approx = true; }
-      st.push({ id:'c-' + rm.id + '-' + i, kind: isT ? 'transship' : 'catch', ev:c,
+      st.push({ id:'c-' + rm.id + '-' + i, kind: isT ? 'transship' : 'catch', ev:c, rm,
         title: isT ? (c.carrier_vessel_name || 'Transshipment') : (c.vessel_name || 'Catch'),
         sub: isT ? ['Transshipment', c.transship_where].filter(Boolean).join(' · ') : ['Catch', c.fao_area ? 'FAO ' + c.fao_area : '', c.gear_type].filter(Boolean).join(' · '),
         date: isT ? c.transfer_date : c.catch_date_from, dateEnd: isT ? c.transfer_date_to : c.catch_date_to,
@@ -1311,20 +1311,9 @@ function draw(T){
   STAGES.filter(s => s.kind === 'landing' && s.at).forEach(L_ => (L_.from || []).forEach(fid => {
     const c = STAGES.find(x => x.id === fid); if(c && c.at) add(arc(c.at, L_.at, .12), { color:'#5fd4dc', weight:2.5, className:'route seaflow' });
   }));
-  // ground moves between stops, in date order: landing -> storage -> processing -> shipment start, shipment end -> storage -> ...
-  const seq = [];
-  STAGES.forEach((s, i) => {
-    if((s.kind === 'landing' || s.kind === 'transform') && s.at) seq.push({ p:s.at, t:s.date || '', i });
-    else if(s.kind === 'storage' && s.at){ seq.push({ p:s.at, t:s.date || '', i }); seq.push({ p:s.at, t:s.dateEnd || s.date || '', i }); }
-    else if(s.kind === 'shipment' && !s.stock){ if(s.a.ok) seq.push({ p:s.a, t:s.date || '', i, ship:s.id, end:0 }); if(s.b.ok) seq.push({ p:s.b, t:s.dateEnd || s.date || '', i, ship:s.id, end:1 }); }
-  });
-  seq.sort((x, y) => String(x.t || '9999').localeCompare(String(y.t || '9999')) || x.i - y.i || (x.end || 0) - (y.end || 0));
-  for(let k = 1; k < seq.length; k++){
-    const a = seq[k - 1], b = seq[k];
-    if(a.ship && a.ship === b.ship) continue;
-    if(Math.hypot(a.p.lat - b.p.lat, a.p.lng - b.p.lng) < .02) continue;
-    add(arc(a.p, b.p, .12), { color: layerKey === 'map' ? '#7a8aa3' : '#c9d6ea', weight:2, dashArray:'4 6', className:'route' });
-  }
+  // moves with no shipment record: exactly the "no shipment recorded" moves of the timeline (followed per raw material and lot)
+  buildTimeline().filter(m => m.type === 'move' && m.none && m.a && m.b)
+    .forEach(m => add(arc(m.a, m.b, .12), { color: layerKey === 'map' ? '#7a8aa3' : '#c9d6ea', weight:1.6, dashArray:'3 7', opacity:.75, className:'route' }));
   // shipment legs (solid + moving dots)
   STAGES.filter(s => s.kind === 'shipment').forEach(s => {
     if(!(s.a.ok && s.b.ok)) return;
@@ -1450,24 +1439,68 @@ function buildTimeline(){
       items.push({ type:'ship', s, letter:lt, start:t(s.a), end:t(s.b) });
     }
   }
-  // moves between consecutive stops ("Port to cold storage", "Cold storage to processing plant", ...)
-  const out = []; let last = null;
+  /* moves with no shipment record, followed per raw material and per lot code: each item is remembered where it last was,
+     and a move is shown only when that same item turns up somewhere else without a shipment carrying it there.
+     Raw material held at several collection centres at the same time is stock in several places, not a move between them. */
+  const out = [];
   const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  const rmK = id => 'rm:' + id, lotK = c => 'lot:' + norm(c);
+  const sameP = (a, b) => Math.abs(a.lat - b.lat) < .02 && Math.abs(a.lng - b.lng) < .02;
+  const subjOf = it => {
+    const s = it.s || {};
+    if(it.type === 'vessels') return { ins:[], outs:[...new Set(it.list.map(x => x.rm && x.rm.id).filter(Boolean))].map(rmK), at:landAt || it.end };
+    if(it.type === 'storage'){
+      const k = s.stockLot ? lotK(s.stockLot.lot_code) : s.stay && s.stay.raw_material_id ? rmK(s.stay.raw_material_id) : s.stay && s.stay.batch_lot ? lotK(s.stay.batch_lot) : null;
+      return { ins: k ? [k] : [], outs: k ? [k] : [], storage:true };
+    }
+    if(it.type === 'process'){
+      const ins = s.run ? s.run.inputs.map(q => q.raw_material_id ? rmK(q.raw_material_id) : lotK(q.batch_code))
+        : [s.fromRm && s.batch && s.batch.raw_material_id ? rmK(s.batch.raw_material_id) : lotK(s.fromLot)];
+      if(s.fromRm && s.fromLabel && s.fromLot) ins.push(lotK(s.fromLot));
+      return { ins, outs:[...ins, ...(s.toLots || [s.toLot]).filter(Boolean).map(lotK)] };
+    }
+    if(it.type === 'ship'){
+      if(s.stock) return { ins:[], outs:[] };
+      if(s.rmMove) return { ins:[rmK(s.rm.id)], outs:[rmK(s.rm.id)] };
+      const k = []; (s.lots || []).forEach(b => { if(b.batch_lot) k.push(lotK(b.batch_lot)); if(b._inbound && b.raw_material_id) k.push(rmK(b.raw_material_id)); });
+      return { ins:k, outs:k };
+    }
+    return { ins:[], outs:[] };
+  };
+  const where = new Map();   // item -> [{ p, until, st }]
+  const nearest = (list, p) => list.reduce((best, e) => !best || hv(e.p, p) < hv(best.p, p) ? e : best, null);
   for(const it of items){
-    if(it.start && last){
-      const same = Math.abs(last.lat - it.start.lat) < .02 && Math.abs(last.lng - it.start.lng) < .02;
-      if(!same && !(it.type === 'transship')){
-        const km = Math.round(hv(last, it.start));
-        // a storage or plant next to a port/airport is a transfer, the rest is a road move
-        out.push({ type:'move', label: last.carrier ? 'Carrier vessel journey to port' : `${cap(last.type)} to ${it.start.type}`,
-          from:last.name, to:it.start.name, km, mode: last.carrier ? 'Sea' : 'Road', none: !last.carrier });
+    const S = subjOf(it), a = it.start, d = (it.s && it.s.date) || '';
+    const gaps = new Map();
+    const gap = (f, t) => { const key = f.name + '>' + t.name; if(!gaps.has(key)) gaps.set(key, { from:f, to:t }); };
+    const ended = list => list.filter(e => e.st && e.until && d && e.until <= d && !sameP(e.p, a));
+    if(a) for(const k of S.ins){
+      const list = where.get(k); if(!list || !list.length) continue;
+      const here = list.some(e => sameP(e.p, a));
+      if(S.storage){
+        if(here) continue;
+        const cand = list.filter(e => !e.st || (e.until && d && e.until <= d));   // a stay running at the same time elsewhere is parallel stock
+        if(cand.length) gap(nearest(cand, a).p, a);
+        continue;
+      }
+      if(!here) gap((nearest(list.filter(e => !e.st), a) || nearest(list, a)).p, a);
+      // processing: stock whose stay had ended by then, at a place no recorded trip left from, came here unrecorded
+      if(it.type === 'process') ended(list).forEach(e => gap(e.p, a));
+    }
+    gaps.forEach(g => out.push({ type:'move', label:`${cap(g.from.type || 'place')} to ${g.to.type || 'place'}`, from:g.from.name, to:g.to.name,
+      km:Math.round(hv(g.from, g.to)), mode:'Road', none:true, a:g.from, b:g.to }));
+    out.push(it);
+    if(it.type === 'transship' && it.carrierTo && it.start)
+      out.push({ type:'move', label:'Carrier vessel journey to port', from:it.s.title, to:it.carrierTo.name, km:Math.round(hv(it.start, it.carrierTo)), mode:'Sea' });
+    const p = S.at || it.end || it.start; if(!p) continue;
+    for(const k of S.outs){
+      if(S.storage){ const keep = (where.get(k) || []).filter(e => e.st && !(e.until && d && e.until <= d) && !sameP(e.p, p)); keep.push({ p, until:(it.s && it.s.dateEnd) || null, st:true }); where.set(k, keep); }
+      else {
+        // a trip or processing takes what was at its start; stock still held at other places stays there
+        const keep = (where.get(k) || []).filter(e => e.st && !sameP(e.p, a || p) && !(it.type === 'process' && e.until && d && e.until <= d));
+        keep.push({ p, st:false }); where.set(k, keep);
       }
     }
-    out.push(it);
-    if(it.type === 'transship' && it.carrierTo && it.start){
-      out.push({ type:'move', label:'Carrier vessel journey to port', from:it.s.title, to:it.carrierTo.name, km:Math.round(hv(it.start, it.carrierTo)), mode:'Sea' });
-      last = it.carrierTo;
-    } else if(it.end && !(it.s && it.s.stock)) last = it.end;   // a delivery from stock is a branch: the chain goes on from the site
   }
   return out;
 }
