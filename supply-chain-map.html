@@ -1179,6 +1179,12 @@ function build(T){
     let moved = false;
     for(let i = 0; i < st.length; i++){
       const x = st[i];
+      // a trip that arrives at a store (on or before the day the storage starts) comes before that storage
+      if(x.kind === 'storage' && x.at){
+        const k = st.findIndex((y, n) => n > i && y.kind === 'shipment' && !y.stock && y.b && y.b.ok && Math.abs(y.b.lat - x.at.lat) < .02 && Math.abs(y.b.lng - x.at.lng) < .02
+          && (!y.date || !x.date || y.date <= x.date));
+        if(k > i){ const [y] = st.splice(k, 1); st.splice(i, 0, y); moved = true; break; }
+      }
       // a shipment's delivery leg comes after its other legs
       if(x.delivery && x.ship){
         let j = -1; st.forEach((y, n) => { if(n > i && y.kind === 'shipment' && y.ship === x.ship && !y.delivery) j = n; });
@@ -1446,11 +1452,13 @@ function buildTimeline(){
   const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
   const rmK = id => 'rm:' + id, lotK = c => 'lot:' + norm(c);
   const sameP = (a, b) => Math.abs(a.lat - b.lat) < .02 && Math.abs(a.lng - b.lng) < .02;
+  const RMREF = new Map(((CUR && CUR.rms) || []).map(r => [norm(r.rm_ref), r.id]));
   const subjOf = it => {
     const s = it.s || {};
     if(it.type === 'vessels') return { ins:[], outs:[...new Set(it.list.map(x => x.rm && x.rm.id).filter(Boolean))].map(rmK), at:landAt || it.end };
     if(it.type === 'storage'){
-      const k = s.stockLot ? lotK(s.stockLot.lot_code) : s.stay && s.stay.raw_material_id ? rmK(s.stay.raw_material_id) : s.stay && s.stay.batch_lot ? lotK(s.stay.batch_lot) : null;
+      const code = s.stockLot ? s.stockLot.lot_code : s.stay && s.stay.batch_lot;
+      const k = s.stay && s.stay.raw_material_id ? rmK(s.stay.raw_material_id) : code && RMREF.has(norm(code)) ? rmK(RMREF.get(norm(code))) : code ? lotK(code) : null;
       return { ins: k ? [k] : [], outs: k ? [k] : [], storage:true };
     }
     if(it.type === 'process'){
@@ -1462,8 +1470,13 @@ function buildTimeline(){
     if(it.type === 'ship'){
       if(s.stock) return { ins:[], outs:[] };
       if(s.rmMove) return { ins:[rmK(s.rm.id)], outs:[rmK(s.rm.id)] };
-      const k = []; (s.lots || []).forEach(b => { if(b.batch_lot) k.push(lotK(b.batch_lot)); if(b._inbound && b.raw_material_id) k.push(rmK(b.raw_material_id)); });
-      return { ins:k, outs:k };
+      // a trip bringing raw material to a plant (or a lot carrying the raw material's own number) moves raw material, in parts
+      const k = []; (s.lots || []).forEach(b => {
+        const own = b.batch_lot && RMREF.has(norm(b.batch_lot));                 // lot code is the raw material's own number
+        if(own) k.push(rmK(RMREF.get(norm(b.batch_lot))));
+        else if(b.batch_lot) k.push(lotK(b.batch_lot));                          // a real lot moves whole
+        if(b._inbound && b.raw_material_id) k.push(rmK(b.raw_material_id)); });
+      return { ins:[...new Set(k)], outs:[...new Set(k)] };
     }
     return { ins:[], outs:[] };
   };
@@ -1477,13 +1490,14 @@ function buildTimeline(){
     if(a) for(const k of S.ins){
       const list = where.get(k); if(!list || !list.length) continue;
       const here = list.some(e => sameP(e.p, a));
-      if(S.storage){
-        if(here) continue;
-        const cand = list.filter(e => !e.st || (e.until && d && e.until <= d));   // a stay running at the same time elsewhere is parallel stock
-        if(cand.length) gap(nearest(cand, a).p, a);
-        continue;
-      }
-      if(!here) gap((nearest(list.filter(e => !e.st), a) || nearest(list, a)).p, a);
+      // storage only says where stock sits: two stores are never joined by a guess, whatever their dates
+      // (raw material can be held at several collection centres, side by side)
+      // raw material moves in parts (each truck takes some): only a lot code, which moves whole, is followed from step to step
+      const moving = k.startsWith('rm:') ? [] : list.filter(e => !e.st);       // where a trip or a processing step left it
+      if(S.storage){ if(!here && moving.length) gap(nearest(moving, a).p, a); continue; }
+      if(it.type !== 'process'){ if(!here && moving.length) gap(nearest(moving, a).p, a); continue; }
+      // processing: the raw material had to reach the plant; with no trip recorded, show where it was
+      if(!here) gap((nearest(moving, a) || nearest(list, a)).p, a);
       // processing: stock whose stay had ended by then, at a place no recorded trip left from, came here unrecorded
       if(it.type === 'process') ended(list).forEach(e => gap(e.p, a));
     }
