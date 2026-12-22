@@ -823,12 +823,21 @@ async function trace(code){
       const s = cs.find(x => x.id === b.shipment_id); if(!s) continue;
       const rmId = b.raw_material_id || (rmRows.find(r => norm(r.rm_ref) === norm(b.raw_material_ref) || norm(r.rm_ref) === norm(b.batch_lot)) || {}).id;
       if(!rmId || !T.rmIds.has(rmId)) continue;
-      if(!s.destination_site_kind && !s.origin_site_kind) continue;          // only moves between sites
+      /* a lot line that carries the raw material itself (no code of its own, or the raw material's own number) is part of
+         the raw material's journey by any mode and between any places: a flight Bangkok -> Ho Chi Minh City counts.
+         A line with a different code carries something else made from it, so only moves between sites are taken. */
+      const rmRow = rmRows.find(r => r.id === rmId) || {};
+      const carriesRm = !String(b.batch_lot || '').trim() || norm(b.batch_lot) === norm(rmRow.rm_ref) || (b.raw_material_ref && norm(b.batch_lot) === norm(b.raw_material_ref));
+      const betweenSites = !!(s.destination_site_kind || s.origin_site_kind);
       const cut = [...[...T.batches.values()].filter(x => x.raw_material_id === rmId && !x._inbound).map(x => x.processing_date),
                    ...[...T.runs.values()].filter(r => r.inputs.some(i => i.raw_material_id === rmId)).map(r => r.processing_date)].filter(Boolean).sort().pop();
       const d = s.departure_date || s.shipment_date;
-      if(cut ? (d && d > cut) : s.destination_site_kind !== 'processing_plant') continue;   // must leave before the processing
-      T.batches.set(b.id, { ...b, raw_material_id: rmId, _inbound: true }); T.shipIds.add(s.id);
+      if(cut ? (d && d > cut) : (!carriesRm && s.destination_site_kind !== 'processing_plant')) continue;   // must leave before the processing
+      /* a lot of its own made from the raw material, moved by air or sea between ports: kept only if it arrived where the
+         processing happened (checked once places are loaded, below) — otherwise it is another product sent elsewhere */
+      const maybe = !carriesRm && !betweenSites;
+      if(maybe && !cut) continue;
+      T.batches.set(b.id, { ...b, raw_material_id: rmId, _inbound: true, ...(maybe ? { _maybe: true } : {}) }); T.shipIds.add(s.id);
     }
   }
   // earlier legs of the same journey
@@ -887,7 +896,42 @@ async function trace(code){
   (T.stockOut || []).forEach(m => m.party_kind === 'company' && m.party_id && orgIds.add(m.party_id));
   (T.parties || []).forEach(p => p.company_id && /processor/i.test(p.role || '') && orgIds.add(p.company_id));
   T.companies = await SRC.companies([...orgIds]);
+  resolveNear(T);
   return T;
+}
+/* keep a "maybe" trip (a lot made from the raw material, flown or shipped between ports) only when it arrived within
+   300 km of where the raw material was processed next: the processor's pin, a processing step's plant, or the port the
+   processed lot left from. Amanda Sea Food in Ho Chi Minh City: the flight from Laem Chabang to Cat Lai is its input. */
+function resolveNear(T){
+  const maybes = [...T.batches.values()].filter(b => b._maybe); if(!maybes.length) return;
+  const dist = (a, b) => { const R = 6371, r = Math.PI / 180, h = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lng - a.lng) * r / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+  const near = (a, b) => a && b && dist(a, b) <= 300;
+  const shipDay = s => s.departure_date || s.shipment_date || s.arrival_date || '';
+  const drop = [];
+  for(const b of maybes){
+    const s = T.ships.find(x => x.id === b.shipment_id); if(!s){ drop.push(b); continue; }
+    const day = shipDay(s), rmId = b.raw_material_id;
+    const targets = [], names = [];
+    // processing of this raw material after the trip: lots on chain shipments, and processing steps
+    [...T.batches.values()].filter(x => !x._inbound && x.raw_material_id === rmId && (!x.processing_date || !day || x.processing_date >= day)).forEach(x => {
+      const cs = T.ships.find(y => y.id === x.shipment_id); if(!cs) return;
+      [orgAt(T, cs.processor_org_id), orgAt(T, cs.exporter_org_id)].forEach(p => p && targets.push(p));
+      const o = portOf(T, cs.origin_port_id, cs.origin_name); if(o && o.ok) targets.push(o); if(cs.origin_name) names.push(cs.origin_name);
+    });
+    [...T.runs.values()].filter(r => r.inputs.some(i => i.raw_material_id === rmId) && (!r.processing_date || !day || r.processing_date >= day))
+      .forEach(r => { const st = siteAt(T, r.plant_kind, r.plant_id); if(st && st.ok) targets.push(st); });
+    (T.parties || []).filter(p => p.raw_material_id === rmId && /processor/i.test(p.role || '') && p.company_id).forEach(p => { const o = orgAt(T, p.company_id); o && targets.push(o); });
+    const dest = deliveryAt(T, s) || portOf(T, s.destination_port_id, s.destination_name);
+    const ok = dest && dest.ok ? targets.some(t => near(dest, t))
+      : names.some(n => norm(n) && (norm(s.destination_name).includes(norm(n)) || norm(n).includes(norm(s.destination_name))));
+    if(!ok) drop.push(b);
+  }
+  drop.forEach(b => T.batches.delete(b.id));
+  const keep = new Set([...T.batches.values()].map(b => b.shipment_id));
+  const gone = new Set(drop.map(b => b.shipment_id).filter(id => !keep.has(id)));
+  if(!gone.size) return;
+  T.ships = T.ships.filter(s => !gone.has(s.id)); gone.forEach(id => T.shipIds.delete(id));
+  T.legs = (T.legs || []).filter(l => !gone.has(l.shipment_id)); T.vessels = (T.vessels || []).filter(v => !gone.has(v.shipment_id));
 }
 
 /* ───────────────────────── build stages ───────────────────────── */
@@ -1132,7 +1176,7 @@ function build(T){
     const shipDay = s => s.arrival_date || s.departure_date || s.shipment_date || '';
     const trips = [...T.batches.values()].filter(x => x._inbound && x.raw_material_id === rm.id)
       .map(x => ({ x, s:T.ships.find(s => s.id === x.shipment_id) }))
-      .filter(t => t.s && t.s.destination_site_kind === 'processing_plant' && (!b.processing_date || !shipDay(t.s) || shipDay(t.s) <= b.processing_date))
+      .filter(t => t.s && (t.s.destination_site_kind === 'processing_plant' || t.x._maybe) && (!b.processing_date || !shipDay(t.s) || shipDay(t.s) <= b.processing_date))
       .sort((p, q) => String(shipDay(p.s)).localeCompare(String(shipDay(q.s))));
     const lastTrip = trips[trips.length - 1];
     const toPlant = lastTrip ? siteAt(T, lastTrip.s.destination_site_kind, lastTrip.s.destination_site_id) : null;
@@ -1152,9 +1196,12 @@ function build(T){
   for(const b of T.batches.values()){
     if(!b._inbound || !b.batch_lot || madeByRun.has(norm(b.batch_lot))) continue;
     const rm = T.rms.find(r => r.id === b.raw_material_id); if(!rm || norm(b.batch_lot) === norm(rm.rm_ref)) continue;
-    const sh = T.ships.find(s => s.id === b.shipment_id); if(!sh || sh.origin_site_kind !== 'processing_plant') continue;
+    const sh = T.ships.find(s => s.id === b.shipment_id); if(!sh || (sh.origin_site_kind !== 'processing_plant' && !b._maybe)) continue;
     const key = rm.id + '|' + norm(b.batch_lot); if(seenIp.has(key)) continue; seenIp.add(key);
-    const pl = siteAt(T, sh.origin_site_kind, sh.origin_site_id) || { name:sh.origin_name || 'Processing plant', ok:false };
+    const og = !sh.origin_site_kind && (orgAt(T, sh.processor_org_id) || orgAt(T, sh.exporter_org_id));
+    const pl = (sh.origin_site_kind === 'processing_plant' && siteAt(T, sh.origin_site_kind, sh.origin_site_id))
+      || (og && { name:og.name, lat:og.lat, lng:og.lng, ok:true })
+      || { name: sh.processor_name || sh.exporter_name || (sh.origin_site_kind ? sh.origin_name : '') || 'Processor not recorded', ok:false };
     st.push({ id:'ip-' + b.id, kind:'transform', fromRm:true, implied:true, beforeShip:sh.id, batch:{ ...b, raw_material_id:rm.id }, item:T.items.find(x => x.id === b.shipment_item_id),
       plant:pl.name, fromLot: rm.rm_ref || 'raw material', toLot: b.batch_lot, title:'Processed into ' + b.batch_lot, sub:pl.name || 'Processing',
       date: b.processing_date || sh.departure_date || sh.shipment_date, at: pl.ok ? { lat:pl.lat, lng:pl.lng, name:pl.name, plant:true } : null, listOnly: !pl.ok,
@@ -1540,7 +1587,8 @@ function buildTimeline(){
       // processing: stock whose stay had ended by then, at a place no recorded trip left from, came here unrecorded
       if(it.type === 'process') ended(list).forEach(e => gap(e.p, a));
     }
-    gaps.forEach(g => out.push({ type:'move', label:`${cap(g.from.type || 'place')} to ${g.to.type || 'place'}`, from:g.from.name, to:g.to.name,
+    // a hop inside the same town (port to the plant next to it) is local haulage, not a missing shipment
+    [...gaps.values()].filter(g => hv(g.from, g.to) >= 20).forEach(g => out.push({ type:'move', label:`${cap(g.from.type || 'place')} to ${g.to.type || 'place'}`, from:g.from.name, to:g.to.name,
       km:Math.round(hv(g.from, g.to)), mode:'Road', none:true, a:g.from, b:g.to }));
     out.push(it);
     if(it.type === 'transship' && it.carrierTo && it.start)

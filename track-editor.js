@@ -205,6 +205,12 @@
 .te-chk{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
 .te-chk label{display:inline-flex;align-items:center;gap:6px;border:1px solid #e3e6eb;border-radius:999px;padding:5px 10px;font-size:12px;cursor:pointer}
 .te-chk input{accent-color:#2f6fed;margin:0}
+.te-seg{position:relative;display:inline-grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:999px;background:#f2f4f7;margin:2px 0 10px;width:100%;box-sizing:border-box}
+.te-seg button{position:relative;z-index:1;border:0;background:none;font:inherit;font-size:12px;font-weight:400;padding:6px 0;border-radius:999px;color:#5b6372;cursor:pointer}
+.te-seg button.on{color:#1d2230}
+.te-seg-bg{position:absolute;top:3px;bottom:3px;left:3px;border-radius:999px;background:#fff;box-shadow:0 2px 8px rgba(17,20,26,.12);transition:transform .25s ease,width .25s ease}
+.te-drawing .leaflet-grab,.te-drawing .leaflet-interactive{cursor:crosshair}
+.te-drawing .leaflet-marker-icon{cursor:move}
 .te-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
 .te-note{font-size:11.5px;color:#7a8291;margin-top:8px}
 .te-msg{border-radius:12px;padding:10px 12px;font-size:12px;margin:8px 0}
@@ -254,7 +260,7 @@
           ${ro ? '<button class="te-btn" data-a="close">Close</button>' : '<button class="te-btn" data-a="clear">Remove track</button><button class="te-btn" data-a="close">Cancel</button><button class="te-btn primary" data-a="save">Save track</button>'}</div></div>`;
       document.body.appendChild(back);
       const $ = s => back.querySelector(s), pane = $('.te-pane');
-      let tab = ['draw','import','fetch'].includes(opts.tab) ? opts.tab : 'draw', map = null, layer = null, L = null;
+      let drawMode = 'points', tab = ['draw','import','fetch'].includes(opts.tab) ? opts.tab : 'draw', map = null, layer = null, L = null;
 
       const done = v => { document.removeEventListener('keydown', onKey, true); if(map) map.remove(); back.remove(); resolve(v); };
       const onKey = e => { if(e.key === 'Escape'){ e.stopPropagation(); e.preventDefault(); done(undefined); } };
@@ -275,7 +281,7 @@
           L.polyline(pts.map(p => [p.lat, p.lng]), { color:'#fff', weight:6, opacity:.85 }).addTo(layer);
           L.polyline(pts.map(p => [p.lat, p.lng]), { color:'#2f6fed', weight:2.6 }).addTo(layer);
         }
-        const editable = !ro && tab === 'draw' && pts.length <= 400;
+        const editable = !ro && tab === 'draw' && drawMode === 'points' && pts.length <= 400;
         pts.forEach((p, i) => {
           const tip = [p.l || (p.k && KIND[p.k] && KIND[p.k].l), p.t ? dShort(p.t) : '', i === 0 ? 'Start' : i === pts.length - 1 ? 'End' : ''].filter(Boolean).join(' · ');
           if(editable){
@@ -285,7 +291,7 @@
             m.on('dragstart', () => snap());
             m.on('dragend', e => { const ll = e.target.getLatLng(); pts[i] = Object.assign({}, pts[i], { lat:ll.lat, lng:ll.lng }); meta.source = meta.source || 'draw'; redraw(); setSum(); });
             m.on('contextmenu', () => { snap(); pts.splice(i, 1); redraw(); setSum(); });
-          } else if(p.k || i === 0 || i === pts.length - 1 || pts.length <= 60){
+          } else if(p.k || i === 0 || i === pts.length - 1 || pts.length <= 12){
             const col = (p.k && KIND[p.k] && KIND[p.k].c) || '#2f6fed';
             const c = L.circleMarker([p.lat, p.lng], { radius: p.k && p.k !== 'fishing' ? 5 : 3.5, color:'#fff', weight:1.5, fillColor:col, fillOpacity:1 }).addTo(layer);
             if(tip) c.bindTooltip(esc(tip), { direction:'top', offset:[0, -4] });
@@ -299,6 +305,13 @@
         const on = bar.querySelector('button.on'), bg = bar.querySelector('.te-pill-bg');
         bg.style.width = on.offsetWidth + 'px'; bg.style.transform = `translateX(${on.offsetLeft - 4}px)`;
       }
+      const segBg = () => { const sg = pane.querySelector('.te-seg'); if(!sg) return; const on = sg.querySelector('button.on'), bg = sg.querySelector('.te-seg-bg');
+        bg.style.width = on.offsetWidth + 'px'; bg.style.transform = `translateX(${on.offsetLeft - 3}px)`; };
+      /* draw mode: panning stays on for point clicks, off for freehand; double-click zoom is off while drawing */
+      const applyMode = () => { if(!map) return; const drawing = !ro && tab === 'draw';
+        if(drawing && drawMode === 'free') map.dragging.disable(); else map.dragging.enable();
+        if(drawing) map.doubleClickZoom.disable(); else map.doubleClickZoom.enable();
+        const el = $('.te-map'); el.style.cursor = drawing ? 'crosshair' : ''; el.classList.toggle('te-drawing', drawing); };
       const legend = () => `<div class="te-legend">${Object.entries(KIND).filter(([k]) => pts.some(p => p.k === k)).map(([k, v]) => `<span><i class="te-dot" style="background:${v.c}"></i>${v.l}</span>`).join('')}</div>`;
 
       function paneView(){
@@ -312,7 +325,10 @@
           return;
         }
         if(tab === 'draw'){
-          pane.innerHTML = `<p>Click the map to add the next point. Drag a point to move it; right-click a point to remove it.</p>
+          pane.innerHTML = `<div class="te-seg"><span class="te-seg-bg"></span><button data-dm="points"${drawMode === 'points' ? ' class="on"' : ''}>Click points</button><button data-dm="free"${drawMode === 'free' ? ' class="on"' : ''}>Freehand</button></div>
+            <p>${drawMode === 'points'
+              ? 'Click the map to add each point of the route, in order. Drag a point to move it; right-click a point to remove it. Drag the empty map to move around.'
+              : 'Hold the mouse button and drag to draw the route; let go to finish. Draw again to continue from the end. To move around the map, switch to Click points or use the + and − buttons.'}</p>
             <div class="te-row"><button class="te-btn" data-a="undo">${IC.undo}Undo</button><button class="te-btn" data-a="rev">${IC.rev}Reverse</button></div>
             ${pts.length > 400 ? '<div class="te-msg info">This track has too many points to move one by one. You can still add points, undo or reverse it.</div>' : ''}
             ${legend()}
@@ -388,8 +404,9 @@
       }
 
       back.addEventListener('click', e => {
-        const t = e.target.closest('[data-tab],[data-a]'); if(!t) return;
-        if(t.dataset.tab){ tab = t.dataset.tab; pills(); paneView(); redraw(); return; }
+        const t = e.target.closest('[data-tab],[data-dm],[data-a]'); if(!t) return;
+        if(t.dataset.tab){ tab = t.dataset.tab; pills(); paneView(); redraw(); applyMode(); return; }
+        if(t.dataset.dm){ drawMode = t.dataset.dm; paneView(); segBg(); redraw(); applyMode(); return; }
         const a = t.dataset.a;
         if(a === 'close') done(undefined);
         else if(a === 'fit') fit();
@@ -407,8 +424,33 @@
         L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom:13, attribution:'Tiles © Esri, GEBCO, NOAA' }).addTo(map);
         L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom:13 }).addTo(map);
         layer = L.layerGroup().addTo(map);
-        map.on('click', e => { if(ro || tab !== 'draw') return; snap(); pts.push({ lat:e.latlng.lat, lng:((e.latlng.lng + 540) % 360) - 180 }); meta.source = meta.source && meta.source !== 'gfw' ? meta.source : 'draw'; redraw(); setSum(); });
-        setTimeout(() => { map.invalidateSize(); fit(); redraw(); }, 30);
+        /* pointer handling of our own (not Leaflet's click event, which some browsers and trackpads swallow):
+           a press and release that barely moves adds a point; in Freehand a drag draws a stroke */
+        const el = $('.te-map'), wrapLng = lng => ((lng + 540) % 360) - 180;
+        const onUi = t => t.closest('.leaflet-marker-icon,.leaflet-control,.leaflet-tooltip,.leaflet-popup');
+        const llOf = e => map.mouseEventToLatLng(e);
+        let down = null, stroke = null;
+        const addPt = ll => { pts.push({ lat:ll.lat, lng:wrapLng(ll.lng) }); meta.source = meta.source && meta.source !== 'gfw' ? meta.source : 'draw'; };
+        el.addEventListener('pointerdown', e => {
+          if(ro || tab !== 'draw' || e.button !== 0 || onUi(e.target)) { down = null; return; }
+          down = { x:e.clientX, y:e.clientY, t:Date.now() };
+          if(drawMode === 'free'){ e.preventDefault(); snap(); stroke = { x:e.clientX, y:e.clientY }; addPt(llOf(e)); redraw(); setSum(); try{ el.setPointerCapture(e.pointerId); }catch(_){} }
+        });
+        el.addEventListener('pointermove', e => {
+          if(!stroke) return;
+          if(Math.hypot(e.clientX - stroke.x, e.clientY - stroke.y) < 6) return;
+          stroke = { x:e.clientX, y:e.clientY }; addPt(llOf(e));
+          if(!stroke.raf) stroke.raf = requestAnimationFrame(() => { if(stroke) stroke.raf = 0; redraw(); setSum(); });
+        });
+        const end = e => {
+          if(stroke){ stroke = null; try{ el.releasePointerCapture(e.pointerId); }catch(_){} redraw(); setSum(); down = null; return; }
+          if(!down) return; const d = down; down = null;
+          if(e.type !== 'pointerup' || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || Date.now() - d.t > 800) return;
+          snap(); addPt(llOf(e)); redraw(); setSum();
+        };
+        el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+        applyMode();
+        setTimeout(() => { map.invalidateSize(); fit(); redraw(); segBg(); }, 30);
       }).catch(err => { $('.te-map').innerHTML = `<div style="padding:30px;color:#a12f2f">${esc(err.message)}</div>`; });
     });
   }
