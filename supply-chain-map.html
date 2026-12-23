@@ -1249,6 +1249,24 @@ function build(T){
     const first = st.filter(y => (x.toLots || [x.toLot]).some(l => carries(y, l)) && y.date).map(y => y.date).sort()[0];
     if(first && (!x.date || x.date > first)) x.date = first;
   });
+  /* processing steps that differ only in the lot they made (same plant, day, input, product and expiry, e.g. ALT-LOINS-01,
+     -02 and -03 from one raw material at Atlanta Processing Unit): one card listing every lot */
+  {
+    const groups = new Map(), gone = new Set();
+    for(const x of st.filter(x => x.kind === 'transform')){
+      const k = [x.plant || '', x.date || '', norm(x.fromLabel || x.fromLot), x.fromRm ? 'rm' : 'lot', norm(x.item && x.item.product_name),
+                 (x.batch && x.batch.expiry_date) || '', x.at ? x.at.lat + ',' + x.at.lng : '', x.implied ? 'implied' : '', x.beforeShip || ''].join('|');
+      const g = groups.get(k); if(!g){ groups.set(k, x); continue; }
+      const have = (g.toLots || [g.toLot]).filter(Boolean);
+      const add = (x.toLots || [x.toLot]).filter(l => l && !have.some(m => norm(m) === norm(l)));
+      g.toLots = [...have, ...add].sort((p, q) => String(p).localeCompare(String(q), undefined, { numeric:true })); g.toLot = g.toLots.join(', ');
+      g.title = String(g.title || 'Processed').split(' into ')[0] + ' into ' + g.toLot;
+      g.fields = (g.fields || []).map(f => /^To lot/.test(f[0]) ? ['To lots', g.toLot] : f);
+      g.merged = (g.merged || [g.id]).concat(x.id);
+      gone.add(x);
+    }
+    for(let i = st.length - 1; i >= 0; i--) if(gone.has(st[i])) st.splice(i, 1);
+  }
   st.sort((x, y) => String(x.date || '9999').localeCompare(String(y.date || '9999')) || pr(x) - pr(y));
   /* the raw material always follows the catch (fishing, transshipment, landing) and comes before any storage,
      processing or shipment, whatever date it carries (received or created dates are often later) */
