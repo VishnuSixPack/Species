@@ -2008,8 +2008,15 @@ function detailHTML(c,i){
       <div><label>To (point B)</label>${placePicker(c,i,'to','Port, airport, cold storage, warehouse, plant…')}</div>
       <div><label>Departed</label>${datePicker(c.transfer_date,v=>{CATCHES[i].transfer_date=v;})}</div>
       <div><label>Arrived</label>${datePicker(c.transfer_date_to,v=>{CATCHES[i].transfer_date_to=v;})}</div>
-      ${t('Carrier / haulier','carrier_name','Company that moved it')}
-      ${t(vLbl,'vehicle_no')}
+      ${t('Carrier / haulier','carrier_name',(m==='Sea'||m==='River / barge')?'Shipping line or operator':'Company that moved it')}
+      ${(m==='Sea'||m==='River / barge') ? `<div><label>${m==='Sea'?'Vessel':'Vessel / barge'}</label>${picker(c.vessel_name,[],(v,row)=>{
+          CATCHES[i].vessel_name=v; CATCHES[i].vessel_id=row&&row._id?row._id:null;
+          if(row){ if(row._imo) CATCHES[i].imo=row._imo; if(row._flag) CATCHES[i].flag_state=row._flag; }
+          renderCatches();
+        },{searchable:true,allowNew:true,source:'vessels',placeholder:'Search the Vessels module…'})}${c.vessel_name&&!c.vessel_id?'<div class="hint">Not in the Vessels module yet: add it there to link its record</div>':''}</div>
+      ${t('IMO','imo')}
+      ${t('Flag','flag_state')}
+      ${t('Voyage No','trip_no','Optional')}` : t(vLbl,'vehicle_no')}
       ${t(dLbl,'document_no','If available')}
       ${t('Container No','container_no','If containerised')}
     </div>`;
@@ -2042,7 +2049,7 @@ const IC_TRACK=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 function trackHints(c){
   const et=c.event_type;
   const q= et==='Transshipment' ? (c.carrier_imo||c.carrier_vessel_name||'')
-        : et==='Transport' ? ((c.transport_mode==='Sea'||c.transport_mode==='River / barge')?(c.vehicle_no||''):'')
+        : et==='Transport' ? ((c.transport_mode==='Sea'||c.transport_mode==='River / barge')?(c.imo||c.vessel_name||c.vehicle_no||''):'')
         : (c.imo||c.vessel_name||'');
   const from= et==='Catch' ? (c.catch_date_from||c.departure_date) : et==='Unloading' ? c.landing_date : c.transfer_date;
   const to  = et==='Catch' ? (c.catch_date_to||c.landing_date||c.catch_date_from) : et==='Unloading' ? c.landing_date : (c.transfer_date_to||c.transfer_date);
@@ -2972,7 +2979,10 @@ async function loadExisting(){
     splits.forEach(s=>{ (bySplit[s.catch_event_id] ||= {})[s.line_no]=s.quantity_kg; });
 
     const byEv={}; conts.forEach(k=>{ (byEv[k.catch_event_id] ||= []).push(k); });
-    CATCHES=(c||[]).map(x=>({...x, ...(x.event_type==='Truck Transport'?{event_type:'Transport', transport_mode:x.transport_mode||'Truck'}:{}), event_type:x.event_type==='Truck Transport'?'Transport':(x.event_type||'Catch'),
+    CATCHES=(c||[]).map(x=>({...x, ...((x.event_type==='Transport'||x.event_type==='Truck Transport')&&(x.transport_mode==='Sea'||x.transport_mode==='River / barge')&&!x.vessel_name&&x.vehicle_no
+          ? (()=>{ const hit=(LOOK.vessels||[]).find(v=>(v._label||'').toLowerCase()===String(x.vehicle_no).trim().toLowerCase());
+                   return {vessel_name:x.vehicle_no, vehicle_no:null, vessel_id:hit?hit._id:null, imo:x.imo||(hit&&hit._imo)||null, flag_state:x.flag_state||(hit&&hit._flag)||null}; })() : {}),
+        ...(x.event_type==='Truck Transport'?{event_type:'Transport', transport_mode:x.transport_mode||'Truck'}:{}), event_type:x.event_type==='Truck Transport'?'Transport':(x.event_type||'Catch'),
       containers:byEv[x.id]||[], species_split:bySplit[x.id]||{}}));
     try{
       const {data:d}=await dbClient.from('raw_material_documents').select('*')
@@ -3026,6 +3036,10 @@ async function loadExisting(){
   ]);
 
   if(ref && !S.rm_ref) S.rm_ref = ref;
+  // sea / barge transports saved with a typed vessel name: link them to the Vessels module when the name matches
+  CATCHES.forEach(c=>{ if(c.event_type!=='Transport' || !(c.transport_mode==='Sea'||c.transport_mode==='River / barge') || c.vessel_id || !c.vessel_name) return;
+    const hit=(LOOK.vessels||[]).find(v=>(v._label||'').toLowerCase()===String(c.vessel_name).trim().toLowerCase());
+    if(hit){ c.vessel_id=hit._id; if(!c.imo&&hit._imo) c.imo=hit._imo; if(!c.flag_state&&hit._flag) c.flag_state=hit._flag; } });
   renderAll();                        // re-render with real data
 })();
 </script>

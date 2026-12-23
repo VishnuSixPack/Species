@@ -642,6 +642,11 @@ function cell(label,raw,kind){
     <div class="fld-value${empty?' empty':''}">${empty?'—':esc(v)}</div></div>`;
 }
 
+/* a vessel from the Vessels module: its name as a link to the vessel's page */
+function vesselCell(label,name,id){
+  if(!name) return cell(label,null);
+  return `<div><div class="fld-label">${esc(label)}</div><div class="fld-value">${id?`<a class="fld-link" href="vessel-detail.html?id=${encodeURIComponent(id)}">${esc(name)}</a>`:esc(name)}</div></div>`;
+}
 const params=()=>new URLSearchParams(location.search);
 function openTrashModal(){ document.getElementById('trashModal').classList.add('open'); document.body.style.overflow='hidden'; }
 function closeTrashModal(){ document.getElementById('trashModal').classList.remove('open'); document.body.style.overflow=''; }
@@ -963,11 +968,14 @@ function renderEvents(){
       const end=(n,k)=>n?(n+(kindLbl[k]?' · '+kindLbl[k]:'')):null;
       const mode=e.transport_mode||'Truck';
       name=[e.from_name||'?',e.to_name||'?'].join(' → ');
-      meta=[mode,e.carrier_name,e.vehicle_no].filter(Boolean).join(' · ');
+      const bySea=mode==='Sea'||mode==='River / barge';
+      meta=[mode,e.carrier_name,bySea?(e.vessel_name||e.vehicle_no):e.vehicle_no].filter(Boolean).join(' · ');
       body=`<div class="grid">
         ${cell('Mode',mode)}${cell('From (point A)',end(e.from_name,e.from_kind))}${cell('To (point B)',end(e.to_name,e.to_kind))}
         ${cell('Departed',e.transfer_date,'date')}${cell('Arrived',e.transfer_date_to,'date')}
-        ${cell('Carrier / haulier',e.carrier_name)}${cell(mode==='Air'?'Flight No':(mode==='Sea'||mode==='River / barge')?'Vessel / barge':mode==='Rail'?'Train / wagon No':'Vehicle plate',e.vehicle_no)}
+        ${cell('Carrier / haulier',e.carrier_name)}${bySea
+          ? vesselCell(mode==='Sea'?'Vessel':'Vessel / barge',e.vessel_name||e.vehicle_no,e.vessel_id)+cell('IMO',e.imo)+cell('Flag',e.flag_state)+cell('Voyage No',e.trip_no)
+          : cell(mode==='Air'?'Flight No':mode==='Rail'?'Train / wagon No':'Vehicle plate',e.vehicle_no)}
         ${cell(mode==='Air'?'AWB No':(mode==='Sea'||mode==='River / barge')?'B/L No':mode==='Rail'?'Rail waybill':'CMR / delivery note',e.document_no)}${cell('Container No',e.container_no)}
       </div>`;
     }else{
