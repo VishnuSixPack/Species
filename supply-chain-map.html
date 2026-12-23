@@ -829,14 +829,15 @@ async function trace(code){
       const rmRow = rmRows.find(r => r.id === rmId) || {};
       const carriesRm = !String(b.batch_lot || '').trim() || norm(b.batch_lot) === norm(rmRow.rm_ref) || (b.raw_material_ref && norm(b.batch_lot) === norm(b.raw_material_ref));
       const betweenSites = !!(s.destination_site_kind || s.origin_site_kind);
-      const cut = [...[...T.batches.values()].filter(x => x.raw_material_id === rmId && !x._inbound).map(x => x.processing_date),
+      const ofRm = x => x.raw_material_id === rmId || (!x.raw_material_id && rmRow.rm_ref && norm(x.raw_material_ref) === norm(rmRow.rm_ref));
+      const cut = [...[...T.batches.values()].filter(x => ofRm(x) && !x._inbound).map(x => x.processing_date),
                    ...[...T.runs.values()].filter(r => r.inputs.some(i => i.raw_material_id === rmId)).map(r => r.processing_date)].filter(Boolean).sort().pop();
       const d = s.departure_date || s.shipment_date;
-      if(cut ? (d && d > cut) : (!carriesRm && s.destination_site_kind !== 'processing_plant')) continue;   // must leave before the processing
-      /* a lot of its own made from the raw material, moved by air or sea between ports: kept only if it arrived where the
-         processing happened (checked once places are loaded, below) — otherwise it is another product sent elsewhere */
+      if(cut ? (d && d > cut) : (!carriesRm && betweenSites && s.destination_site_kind !== 'processing_plant')) continue;   // must leave before the processing
+      /* a lot of its own made from the raw material, moved by air, sea or road between ports: kept only if it arrived where
+         the raw material was processed next, or where the next leg of the traced lot left from, in time (checked once places
+         are loaded, below) — otherwise it is another product sent elsewhere */
       const maybe = !carriesRm && !betweenSites;
-      if(maybe && !cut) continue;
       T.batches.set(b.id, { ...b, raw_material_id: rmId, _inbound: true, ...(maybe ? { _maybe: true } : {}) }); T.shipIds.add(s.id);
     }
   }
@@ -910,12 +911,15 @@ function resolveNear(T){
   const drop = [];
   for(const b of maybes){
     const s = T.ships.find(x => x.id === b.shipment_id); if(!s){ drop.push(b); continue; }
-    const day = shipDay(s), rmId = b.raw_material_id;
+    const day = shipDay(s), rmId = b.raw_material_id, arrived = s.arrival_date || day;
     const targets = [], names = [];
-    // processing of this raw material after the trip: lots on chain shipments, and processing steps
-    [...T.batches.values()].filter(x => !x._inbound && x.raw_material_id === rmId && (!x.processing_date || !day || x.processing_date >= day)).forEach(x => {
+    // where the raw material went next: lots on chain shipments made from it (processed after the trip, or not processed),
+    // and the processing steps. A chain leg counts only if it left on or after the day this trip arrived.
+    const ref = norm(((T.rms || []).find(r => r.id === rmId) || {}).rm_ref);
+    [...T.batches.values()].filter(x => !x._inbound && (x.raw_material_id === rmId || (!x.raw_material_id && ref && norm(x.raw_material_ref) === ref)) && (!x.processing_date || !day || x.processing_date >= day)).forEach(x => {
       const cs = T.ships.find(y => y.id === x.shipment_id); if(!cs) return;
-      [orgAt(T, cs.processor_org_id), orgAt(T, cs.exporter_org_id)].forEach(p => p && targets.push(p));
+      const left = shipDay(cs); if(left && arrived && left < arrived) return;
+      if(x.processing_date) [orgAt(T, cs.processor_org_id), orgAt(T, cs.exporter_org_id)].forEach(p => p && targets.push(p));
       const o = portOf(T, cs.origin_port_id, cs.origin_name); if(o && o.ok) targets.push(o); if(cs.origin_name) names.push(cs.origin_name);
     });
     [...T.runs.values()].filter(r => r.inputs.some(i => i.raw_material_id === rmId) && (!r.processing_date || !day || r.processing_date >= day))
@@ -1196,7 +1200,7 @@ function build(T){
   for(const b of T.batches.values()){
     if(!b._inbound || !b.batch_lot || madeByRun.has(norm(b.batch_lot))) continue;
     const rm = T.rms.find(r => r.id === b.raw_material_id); if(!rm || norm(b.batch_lot) === norm(rm.rm_ref)) continue;
-    const sh = T.ships.find(s => s.id === b.shipment_id); if(!sh || (sh.origin_site_kind !== 'processing_plant' && !b._maybe)) continue;
+    const sh = T.ships.find(s => s.id === b.shipment_id); if(!sh || (sh.origin_site_kind !== 'processing_plant' && !(b._maybe && b.processing_date))) continue;   // a step is shown only when the lot was recorded as processed
     const key = rm.id + '|' + norm(b.batch_lot); if(seenIp.has(key)) continue; seenIp.add(key);
     const og = !sh.origin_site_kind && (orgAt(T, sh.processor_org_id) || orgAt(T, sh.exporter_org_id));
     const pl = (sh.origin_site_kind === 'processing_plant' && siteAt(T, sh.origin_site_kind, sh.origin_site_id))
