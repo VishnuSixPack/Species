@@ -23,3 +23,7 @@
   s.src = me ? me.replace(/supabase-shared\.js(\?.*)?$/, 'date-fields.js') : 'date-fields.js';
   (document.head || document.documentElement).appendChild(s);
 })();
+
+/* coming back with the browser's Back or Forward button can show the page as it was when you left it;
+   reload it so names and figures changed in the meantime (on another page) are shown as they are now */
+window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });

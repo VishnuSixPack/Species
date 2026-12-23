@@ -2042,7 +2042,7 @@ let MAIN_RAW = null;                    /* the saved main-carriage leg */
 let PRE_LEGS = [], POST_LEGS = [];      /* rail / truck legs before or after it, kept as they are */
 let ORG_ID = null, MIXED = [], MASTER = null, ALLOC = null, SAVED_QTY = 0;
 const BATCHCODE = new Map();
-const PROD = new Map(), SPEC = new Map(), RMREF = new Map(), CCREF = new Map(), SHIPREF = new Map(), SHIPREF_ID = new Map(), VESSEL = new Map();
+const RMID_REF = new Map(), PROD = new Map(), SPEC = new Map(), RMREF = new Map(), CCREF = new Map(), SHIPREF = new Map(), SHIPREF_ID = new Map(), VESSEL = new Map();
 const GRP = {Sea:"sea", Air:"air", Truck:"truck"};
 const tag = () => "";
 const sameBox = () => MIXED;
@@ -2115,10 +2115,13 @@ async function loadRefs(){
     /* only companies carry an org id (the *_org_id columns point at companies); cold storages and warehouses are kept by name + GLN */
     const row = {id: kind==="company" ? o.id : null, facilityId: kind==="company" ? null : o.id, kind, name, label, gln:(o.gln||"").trim(), country:o.country||""};
     REFS.orgByLabel.set(label, row); if(kind==="company") REFS.orgById.set(o.id, row);
+    if(kind==="company" && o.country && typeof PORT_COUNTRY!=="undefined") PORT_COUNTRY.set(label, o.country);
     if(!REFS.orgByName.has(k)) REFS.orgByName.set(k, row);
     const sub = [kl || "Organisation", o.owner && o.owner.toLowerCase()!==k ? "Owned by " + o.owner : "", o.country].filter(Boolean).join(" · ");
     return sub ? {value:label, sub} : label;
   });
+  /* organisations only (sites have their own tabs): for departure and arrival locations */
+  OPT.orgCos = OPT.orgs.filter(x=>(REFS.orgByLabel.get(typeof x==="string" ? x : x.value)||{}).kind==="company");
   OPT.countries = countries.map(c=>c.country).filter(Boolean);
   REFS.ports = ports;
   OPT.ports = ports.map(p=>{ const l = portLabel(p); REFS.portByLabel.set(l, p.id); PORT_COUNTRY.set(l, p.country||""); REFS.portById.set(p.id, l); return p.alternate_port_name ? {value:l, sub:p.alternate_port_name} : l; });
@@ -2140,7 +2143,7 @@ async function loadRefs(){
   });
   OPT.speciesP = species.map(s=>{ const l = pick(s,["species_name","common_trade_family_name","name"]); if(!l) return null; SPEC.set(l, s.id); const sub = pick(s,["scientific_name","afsis_3a_code"]); return sub ? {value:l, sub} : l; }).filter(Boolean);
   vessels.forEach(v=>{ const n = pick(v,["current_name","vessel_name","name"]); if(n) VESSEL.set(n.toLowerCase(), {id:v.id, imo:pick(v,["imo","imo_number","imo_no"])}); });
-  OPT.rmLots = rms.filter(r=>!r.deleted_at).map(r=>{ const l = pick(r,["rm_ref","reference"]); if(!l) return null; RMREF.set(l, r.id);
+  OPT.rmLots = rms.filter(r=>!r.deleted_at).map(r=>{ const l = pick(r,["rm_ref","reference"]); if(!l) return null; RMREF.set(l, r.id); RMID_REF.set(r.id, l);
     const sub = [pick(r,["species_name"]), r.quantity_kg ? `${r.quantity_kg} kg` : ""].filter(Boolean).join(" · "); return sub ? {value:l, sub} : l; }).filter(Boolean);
   /* batch codes made by processing steps (smartuna_patch_processing.sql): a lot can be one of them, or be made from one */
   BATCHCODE.clear();
@@ -2169,7 +2172,7 @@ HOOKS.onAddOption = async (src, v) => {
   try{ await q(smt().from("lookup_values").insert({list_key:src, value:v})); }
   catch(e){ if(!/duplicate key/i.test(e.message||"")) toast(`Couldn’t save “${v}” for everyone: ${errText(e)}`); }
 };
-const portRow = label => { const st = siteOf(label); if(st) return {id:null, name:st.name, site:st}; const id = REFS.portByLabel.get(label); const p = id ? REFS.ports.find(x=>x.id===id) : null; return {id: id||null, name: p ? p.main_port_name : (label||null)}; };
+const portRow = label => { const st = placeOf(label); if(st) return {id:null, name:st.name, site:st}; const id = REFS.portByLabel.get(label); const p = id ? REFS.ports.find(x=>x.id===id) : null; return {id: id||null, name: p ? p.main_port_name : (label||null)}; };
 const portLabelByName = name => { const p = REFS.ports.find(x=>x.main_port_name===name); return p ? portLabel(p) : name; };
 async function resolveOrg(){
   try{
@@ -2424,7 +2427,9 @@ function fromRows(s, legs, vsl, items, lots){
     packages:str(it.number_of_packages), unit:it.package_type||"cartons", gross:str(it.gross_weight_kg), net:str(it.net_weight_kg),
     packMat:it.packaging_material||"", packWt:str(it.packaging_weight_kg), master_order_id:it.master_order_id||null,
     lots:(byItem[it.id]||[]).sort((a,b)=>(a.line_no||0)-(b.line_no||0)).map(b=>({packages:str(b.packages), batch:b.batch_lot||"", prodDate:b.processing_date||"",
-      expiry:b.expiry_date||"", rmRef:b.raw_material_ref||"", rmId:b.raw_material_id||null, refType:b.ref_type==="cc"?"cc":"rm"}))
+      expiry:b.expiry_date||"",
+      /* the raw material's current number, from its link: it may have been renamed since this shipment was saved */
+      rmRef:(b.ref_type!=="cc" && b.raw_material_id && RMID_REF.get(b.raw_material_id)) || b.raw_material_ref||"", rmId:b.raw_material_id||null, refType:b.ref_type==="cc"?"cc":"rm"}))
   }));
   its.forEach(it=>{ if(!it.lots.length) it.lots.push(blankLot()); });
   const org = id => REFS.orgById.get(id);
@@ -2434,8 +2439,8 @@ function fromRows(s, legs, vsl, items, lots){
     parties:{who:{party:orgLabelOf(s.exporter_org_id, s.exporter_name), role:s.exporter_role||"Seller", ref:s.exporter_reference||"", gln:s.exporter_gln||org(s.exporter_org_id)?.gln||"", glnAuto:org(s.exporter_org_id)?.gln||""},
              to:{party:orgLabelOf(s.importer_org_id, s.importer_name), role:s.importer_role||"Buyer", ref:s.importer_reference||"", gln:s.importer_gln||org(s.importer_org_id)?.gln||"", glnAuto:org(s.importer_org_id)?.gln||""}},
     lg, items: its.length ? its : [blankItem()],
-    dep:{port: s.origin_site_id ? siteLabel(s.origin_site_kind, s.origin_site_id, s.origin_name) : main ? pl(main.origin_port_id, main.origin_name) : pl(s.origin_port_id, s.origin_name), country:s.country_of_export||"", planned:s.departure_planned||"", scheduled:s.departure_date||"", actual:s.on_board_date||""},
-    arr:{port: s.destination_site_id ? siteLabel(s.destination_site_kind, s.destination_site_id, s.destination_name) : main ? pl(main.destination_port_id, main.destination_name) : pl(s.destination_port_id, s.destination_name), country:s.destination_country||"", planned:s.arrival_planned||"", scheduled:s.arrival_date||"", actual:s.container_discharge_date||""},
+    dep:{port: s.origin_site_id ? (s.origin_site_kind==="company" ? orgLabelOf(s.origin_site_id, s.origin_name) : siteLabel(s.origin_site_kind, s.origin_site_id, s.origin_name)) : main ? pl(main.origin_port_id, main.origin_name) : pl(s.origin_port_id, s.origin_name), country:s.country_of_export||"", planned:s.departure_planned||"", scheduled:s.departure_date||"", actual:s.on_board_date||""},
+    arr:{port: s.destination_site_id ? (s.destination_site_kind==="company" ? orgLabelOf(s.destination_site_id, s.destination_name) : siteLabel(s.destination_site_kind, s.destination_site_id, s.destination_name)) : main ? pl(main.destination_port_id, main.destination_name) : pl(s.destination_port_id, s.destination_name), country:s.destination_country||"", planned:s.arrival_planned||"", scheduled:s.arrival_date||"", actual:s.container_discharge_date||""},
     com:{invNo:s.invoice_no||"", invDate:s.invoice_date||"", due:s.payment_due_date||"", rule:s.due_rule||"", ruleLabel:""},
     courier:{company:s.courier_company||"", tracking:s.courier_awb_no||"", dispatch:s.courier_sent_date||"", received:s.docs_received_date||""},
     dest:{date:s.destination_delivery_date||"", to:delivLabel(s), address:s.delivery_address||""}, pay:{term:s.payment_terms||""},
@@ -2465,8 +2470,8 @@ function headerRow(){
     container_type:nul(L.loadType), incoterms:nul(L.incoterm), ship_mode:nul(G.shipMode),
     origin_name: first ? first.origin_name : dep.name, origin_port_id: first ? first.origin_port_id : dep.id,
     destination_name: last ? last.destination_name : arr.name, destination_port_id: last ? last.destination_port_id : arr.id,
-    origin_site_kind: siteOf(S.dep.port)?.kind || null, origin_site_id: siteOf(S.dep.port)?.id || null,
-    destination_site_kind: siteOf(S.arr.port)?.kind || null, destination_site_id: siteOf(S.arr.port)?.id || null,
+    origin_site_kind: placeOf(S.dep.port)?.kind || null, origin_site_id: placeOf(S.dep.port)?.id || null,
+    destination_site_kind: placeOf(S.arr.port)?.kind || null, destination_site_id: placeOf(S.arr.port)?.id || null,
     departure_planned:nul(S.dep.planned), departure_date:nul(S.dep.scheduled), on_board_date:nul(S.dep.actual),
     arrival_planned:nul(S.arr.planned), arrival_date:nul(S.arr.scheduled), container_discharge_date:nul(S.arr.actual),
     container_no:nul(c.containerNo), seal_number:nul(c.sealNo), traceable_linked_at: isLinked() ? L.sea.traceableObject.linkedAt : null,
@@ -2742,7 +2747,7 @@ SECTIONS.push(
 { id:"dep", group:"Routing", title:"Departure",
   render(){ const d = "dep", future = S.dep.actual && S.dep.actual > todayISO();
     return `<div class="row two">
-      ${(()=>{ const air = GRP[S.lg.mode]==="air" && (OPT.airports||[]).length; return field("Departure location", locPicker(`${d}.port`, LOC_KINDS(air), air?"Search airports":"Search ports"), {path:`${d}.port`, hint: (air?"An airport":"A port") + ", processing plant, cold storage or warehouse"}); })()}
+      ${(()=>{ const air = GRP[S.lg.mode]==="air" && (OPT.airports||[]).length; return field("Departure location", locPicker(`${d}.port`, LOC_KINDS(air), air?"Search airports":"Search ports"), {path:`${d}.port`, hint: (air?"An airport":"A port") + ", processing plant, cold storage, warehouse or organisation"}); })()}
       ${ctryField("dep")}
     </div><div class="row">
       ${field("Planned date", datePicker(`${d}.planned`,"Select date"), {hint:"Originally planned departure"})}
@@ -2755,7 +2760,7 @@ SECTIONS.push(
   render(){ const a = "arr";
     const before = k => S.arr[k] && S.dep[k] && S.arr[k] < S.dep[k] ? `<p class="after bad">Arrival is before departure (${fmtDate(S.dep[k])}).</p>` : "";
     return `<div class="row two">
-      ${(()=>{ const air = GRP[S.lg.mode]==="air" && (OPT.airports||[]).length; return field("Arrival location", locPicker(`${a}.port`, LOC_KINDS(air), air?"Search airports":"Search ports"), {path:`${a}.port`, hint: (air?"An airport":"A port") + ", processing plant, cold storage or warehouse"}); })()}
+      ${(()=>{ const air = GRP[S.lg.mode]==="air" && (OPT.airports||[]).length; return field("Arrival location", locPicker(`${a}.port`, LOC_KINDS(air), air?"Search airports":"Search ports"), {path:`${a}.port`, hint: (air?"An airport":"A port") + ", processing plant, cold storage, warehouse or organisation"}); })()}
       ${ctryField("arr")}
     </div><div class="row">
       ${field("Planned date", datePicker(`${a}.planned`,"Select date"), {hint:"Originally planned arrival", after:before("planned")})}
@@ -3324,6 +3329,13 @@ async function loadSites(){
   }catch(e){ console.warn("Sites are not available yet (run smartuna_patch_sites.sql):", e && e.message || e); }
 }
 const siteOf = label => SITES.byLabel.get(label) || null;
+/* a departure or arrival that is a site or an organisation: {kind, id, name} (kind "company" for an organisation) */
+const placeOf = label => {
+  const st = siteOf(label); if(st) return {kind:st.kind, id:st.id, name:st.name};
+  const o = label && REFS.orgByLabel.get(label);
+  if(o) return o.kind==="company" ? {kind:"company", id:o.id, name:o.name} : (o.facilityId ? {kind:o.kind, id:o.facilityId, name:o.name} : null);
+  return null;
+};
 const siteRef = label => { const s = siteOf(label); return s ? {kind:s.kind, id:s.id, name:s.name} : null; };
 const siteLabel = (kind, id, name) => (SITES.byKey.get(kind+":"+id) || {}).label || (name ? `${name} · ${(SITE_KIND[kind]||{}).label || "Site"}` : "");
 /* kind, then place: a row of small pills above the usual dropdown */
@@ -3331,7 +3343,8 @@ const LOCKIND = {};
 function locPicker(path, kinds, ph, o={}){
   const v = get(path), last = Array.isArray(v) ? v[v.length-1] : v;
   const st = last && siteOf(last);
-  let cur = LOCKIND[path] || (st ? SITE_KIND[st.kind].k : "") || kinds[0][0];
+  const og = !st && last && REFS.orgByLabel.get(last);
+  let cur = LOCKIND[path] || (st ? SITE_KIND[st.kind].k : og ? "org" : "") || kinds[0][0];
   if(!kinds.some(k=>k[0]===cur)) cur = kinds[0][0];
   LOCKIND[path] = cur;
   const K = kinds.find(k=>k[0]===cur);
@@ -3348,8 +3361,9 @@ document.addEventListener("click", e=>{
   setTimeout(()=>{ const t = document.querySelector(`.dd[data-path="${CSS.escape(path)}"] .trigger`); if(t && !t.disabled) t.click(); }, 40);
 }, true);
 
-const LOC_KINDS = air => air ? [["airport","Airport","airports","Search airports"],["plant","Processing plant","loc_plant","Search processing plants"],["cs","Cold storage","loc_cs","Search cold storages"],["wh","Warehouse","loc_wh","Search warehouses"]]
-                             : [["port","Port","ports","Search ports"],["plant","Processing plant","loc_plant","Search processing plants"],["cs","Cold storage","loc_cs","Search cold storages"],["wh","Warehouse","loc_wh","Search warehouses"]];
+const LOC_ORG = ["org","Organisation","orgCos","Search organisations"];
+const LOC_KINDS = air => air ? [["airport","Airport","airports","Search airports"],["plant","Processing plant","loc_plant","Search processing plants"],["cs","Cold storage","loc_cs","Search cold storages"],["wh","Warehouse","loc_wh","Search warehouses"],LOC_ORG]
+                             : [["port","Port","ports","Search ports"],["plant","Processing plant","loc_plant","Search processing plants"],["cs","Cold storage","loc_cs","Search cold storages"],["wh","Warehouse","loc_wh","Search warehouses"],LOC_ORG];
 
 /* destination delivery: where the goods go after arrival */
 const DELIV_KINDS = [["port","Port","ports","Search ports"],["plant","Processing plant","loc_plant","Search processing plants"],["cs","Cold storage","loc_cs","Search cold storages"],["wh","Warehouse","loc_wh","Search warehouses"],["org","Organisation","orgs","Search organisations"]];

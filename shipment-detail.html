@@ -956,6 +956,13 @@ const esc = s => String(s??'').replace(/[&<>"']/g, c =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /** One label/value cell. An unfilled field shows a dash, never a blank gap. */
+/* departure / arrival picked as a site or an organisation: a link to its page */
+function placeLink(f, src){
+  const end = f[1] === 'origin_name' ? 'origin' : f[1] === 'destination_name' ? 'destination' : null; if(!end) return '';
+  const kind = src[end + '_site_kind'], id = src[end + '_site_id']; if(!kind || !id || !src[f[1]]) return '';
+  const page = kind === 'company' ? {page:'organisation.html', label:'Organisation'} : FACILITY[kind]; if(!page) return '';
+  return '<div><div class="fld-label">'+esc(f[0])+'</div><div class="fld-value"><a class="fld-link" href="'+page.page+'?id='+encodeURIComponent(id)+'">'+esc(src[f[1]])+'</a> <span class="fac-tag">'+page.label+'</span></div></div>';
+}
 function cellLink(label, raw, href){
   var empty=!raw||raw==='';
   var val=empty?'\u2014':(href?'<a class="fld-link" href="'+href+'">'+esc(raw)+'</a>':esc(raw));
@@ -974,6 +981,35 @@ function partyCell(label, name, orgId){
   const k = FACILITY[f.kind];
   return '<div><div class="fld-label">'+esc(label)+'</div><div class="fld-value"><a class="fld-link" href="'+k.page+'?id='+encodeURIComponent(f.id)+'">'+esc(name)+'</a>'
     +' <span class="fac-tag">'+k.label+'</span></div></div>';
+}
+/* the raw material on a lot line: its current number (it may have been renamed since the shipment was saved),
+   as a permanent link to its page. Lines saved with only a typed number are matched by that number. */
+let RM_LIVE = new Map(), RM_BYREF = new Map();
+function rmCell(b){
+  if(b.ref_type === 'cc') return esc(b.raw_material_ref || '—');
+  const rm = (b.raw_material_id && RM_LIVE.get(b.raw_material_id)) || (!b.raw_material_id && b.raw_material_ref && RM_BYREF.get(String(b.raw_material_ref).trim().toLowerCase()));
+  const id = b.raw_material_id || (rm && rm.id);
+  const label = (rm && rm.rm_ref) || b.raw_material_ref || '';
+  if(!id) return label ? esc(label) : '—';
+  const renamed = rm && b.raw_material_ref && String(b.raw_material_ref).trim() !== String(rm.rm_ref || '').trim();
+  return '<a class="fld-link" href="raw-material-detail.html?id='+encodeURIComponent(id)+'" title="Open raw material'+(renamed?' (saved on this shipment as '+esc(b.raw_material_ref)+')':'')+'">'+esc(label || 'Raw material')+'</a>';
+}
+async function loadRmLive(){
+  if(!dbClient) return;
+  const lots = ITEMS.flatMap(it => it.batches || []).filter(b => b.ref_type !== 'cc');
+  const ids = [...new Set(lots.map(b => b.raw_material_id).filter(Boolean))];
+  const refs = [...new Set(lots.filter(b => !b.raw_material_id && b.raw_material_ref).map(b => String(b.raw_material_ref).trim()))];
+  if(!ids.length && !refs.length) return;
+  try{
+    const out = [];
+    if(ids.length){ const {data, error} = await dbClient.from('raw_materials').select('id,rm_ref').in('id', ids); if(error) throw error; out.push(...(data||[])); }
+    if(refs.length){ const {data} = await dbClient.from('raw_materials').select('id,rm_ref').in('rm_ref', refs).is('deleted_at', null); out.push(...(data||[])); }
+    RM_LIVE = new Map(out.map(r => [r.id, r]));
+    // a typed number is matched only when exactly one raw material has it
+    const seen = new Map(); out.filter(r => r.rm_ref).forEach(r => { const k = String(r.rm_ref).trim().toLowerCase(); seen.set(k, seen.has(k) && seen.get(k).id !== r.id ? null : r); });
+    RM_BYREF = new Map([...seen].filter(([, r]) => r));
+    render();
+  }catch(e){ /* raw materials not readable here: the saved numbers stay as plain text */ }
 }
 async function loadPartyDir(){
   if(!dbClient || !SHIPMENT) return;
@@ -1005,7 +1041,7 @@ function cell(label, raw, kind, pkgType){
 
 function renderGrid(hostId, fields, src){
   var el=$(hostId); if(!el) return;
-  el.innerHTML = fields.map(f => cell(f[0], src[f[1]], f[2])).join('');
+  el.innerHTML = fields.map(f => placeLink(f, src) || cell(f[0], src[f[1]], f[2])).join('');
 }
 
 function safeHTML(h){
@@ -1047,7 +1083,7 @@ function render(){
   var totalPkg=ITEMS.reduce(function(a,it){return a+num(it.number_of_packages);},0);
   var vesselCount=LEGS.reduce(function(a,l){return a+(l.vessels||[]).length;},0);
   $('pills').innerHTML='<div class="pill"><div class="pill-label">Route</div><div class="pill-value">'+esc(s.origin_name||'—')+' \u2192 '+esc(s.destination_name||'—')+'</div><div class="pill-sub">'+LEGS.length+' leg'+(LEGS.length===1?'':'s')+' \u00b7 '+(s.load_type||'FCL')+'</div></div><div class="pill"><div class="pill-label">Mode</div><div class="pill-value">'+mode.icon+' '+esc(s.transport_mode||'—')+'</div><div class="pill-sub">'+(vesselCount?vesselCount+' vessel(s)':'')+'</div></div><div class="pill"><div class="pill-label">Container</div><div class="pill-value">'+esc(s.container_no||'—')+'</div><div class="pill-sub">'+esc(s.container_type||'')+'</div></div><div class="pill"><div class="pill-label">Packages</div><div class="pill-value">'+(fmtNum(totalPkg)||'—')+'</div><div class="pill-sub">'+ITEMS.length+' product'+(ITEMS.length===1?'':'s')+'</div></div><div class="pill"><div class="pill-label">Status</div><div class="pill-value"><span class="badge '+cls+'">'+esc(s.status||'Draft')+'</span></div></div>';
-  var cc=$('connCard');if(cc)cc.innerHTML=CONNECTED.length?CONNECTED.map(function(c){return '<div class="tally ok" style="cursor:pointer;margin-bottom:12px;" onclick="location.href=\'shipment-detail.html?id='+encodeURIComponent(c.id)+'\'"><b>'+esc(c.shipment_ref||'')+'</b> ('+esc(c.transport_mode||'')+': '+esc(c.origin_name||'')+' \u2192 '+esc(c.destination_name||'')+') \u00b7 '+esc(c.status||'')+'</div>';}).join(''):'';
+  var cc=$('connCard');if(cc)cc.innerHTML=CONNECTED.length?CONNECTED.map(function(c){return '<div class="tally ok" style="cursor:pointer;margin-bottom:12px;" onclick="location.href=\'shipment-detail.html?id='+encodeURIComponent(c.id)+'\'">'+(c._rel?'<span class="fac-tag" style="margin-right:8px">'+c._rel+'</span>':'')+'<b>'+esc(c.shipment_ref||'')+'</b> ('+esc(c.transport_mode||'')+': '+esc(c.origin_name||'')+' \u2192 '+esc(c.destination_name||'')+') \u00b7 '+esc(c.status||'')+'</div>';}).join(''):'';
   var partyHtml='';
   partyHtml+=partyCell('Exporter',s.exporter_name,s.exporter_org_id);
   partyHtml+=cell('Country of Export',s.country_of_export);
@@ -1211,10 +1247,10 @@ function buildBatchTable(it){
   const rows = lots.map(b=>`
     <tr>
       <td class="num">${fmtNum(b.packages)||'—'}</td>
-      <td>${b.raw_material_id?'<a class="fld-link" href="raw-material-detail.html?id='+b.raw_material_id+'">'+esc(b.batch_lot||'—')+'</a>':esc(b.batch_lot||'—')}${b.batch_lot?' <a class="trace-lnk" href="supply-chain-map.html?lot='+encodeURIComponent(b.batch_lot)+'" title="Trace this lot on the supply chain map"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h8"/></svg>Trace</a> <button type="button" class="trace-lnk" onclick="openStays('+(b.id?"'"+b.id+"'":'null')+','+JSON.stringify(b.batch_lot).replace(/"/g,'&quot;')+')" title="Cold storage or warehouse after processing"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/></svg>Storage</button>':''}</td>
+      <td>${esc(b.batch_lot||'—')}${b.batch_lot?' <a class="trace-lnk" href="supply-chain-map.html?lot='+encodeURIComponent(b.batch_lot)+'" title="Trace this lot on the supply chain map"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h8"/></svg>Trace</a> <button type="button" class="trace-lnk" onclick="openStays('+(b.id?"'"+b.id+"'":'null')+','+JSON.stringify(b.batch_lot).replace(/"/g,'&quot;')+')" title="Cold storage or warehouse after processing"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/></svg>Storage</button>':''}</td>
       <td>${fmtDate(b.processing_date)||'—'}</td>
       <td>${fmtDate(b.expiry_date)||'—'}</td>
-      <td>${esc(b.raw_material_ref||b.raw_material_id||'—')}</td>
+      <td>${rmCell(b)}</td>
     </tr>`).join('');
 
   const warn = (declared && variance!==0)
@@ -1360,7 +1396,9 @@ async function load(){
     const vByL={};vslD.forEach(v=>{(vByL[v.leg_no]||=[]).push(v);});
     LEGS=legsD.length?legsD.map(l=>({...l,vessels:vByL[l.leg_no]||[]})):[{leg_no:1,transport_mode:s.transport_mode,origin_name:s.origin_name,destination_name:s.destination_name,departure_date:s.departure_date,arrival_date:s.arrival_date,container_no:s.container_no,vessels:vslD}];
     CONNECTED=[];
-    if(s.previous_shipment_id){try{const{data:prev}=await dbClient.from('shipments').select('id,shipment_ref,origin_name,destination_name,transport_mode,status').eq('id',s.previous_shipment_id).single();if(prev)CONNECTED.push(prev);}catch(e){}}
+    if(s.previous_shipment_id){try{const{data:prev}=await dbClient.from('shipments').select('id,shipment_ref,origin_name,destination_name,transport_mode,status').eq('id',s.previous_shipment_id).single();if(prev)CONNECTED.push({...prev,_rel:'Previous shipment'});}catch(e){}}
+    // shipments that name this one as their previous shipment: the next legs of the journey
+    try{const{data:nx}=await dbClient.from('shipments').select('id,shipment_ref,origin_name,destination_name,transport_mode,status').eq('previous_shipment_id',s.id).is('deleted_at',null).order('departure_date');(nx||[]).forEach(n=>CONNECTED.push({...n,_rel:'Next shipment'}));}catch(e){}
 
     // nest each lot under the product line it belongs to
     const byItem = {};
@@ -1371,6 +1409,7 @@ async function load(){
     render();
     paintStage();
     loadPartyDir();
+    loadRmLive();
   }catch(err){
     console.error('Shipment load failed:', err);
     document.querySelector('.wrap').innerHTML =

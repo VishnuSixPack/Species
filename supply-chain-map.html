@@ -576,6 +576,7 @@ const LIVE = {
   async rms(ids){ if(!ids.length) return []; const { data } = await db.from('raw_materials').select('*').in('id', ids); return data || []; },
   async catches(ids){ if(!ids.length) return []; const { data } = await db.from('raw_material_catches').select('*').in('raw_material_id', ids).order('line_no'); return data || []; },
   async shipments(ids){ if(!ids.length) return []; const { data } = await db.from('shipments').select('*').in('id', ids).is('deleted_at', null); return data || []; },
+  async nextShipments(ids){ if(!ids.length) return []; const { data } = await db.from('shipments').select('*').in('previous_shipment_id', ids).is('deleted_at', null); return data || []; },
   async masters(ids){ if(!ids.length) return []; try{ const { data } = await db.schema('smartuna').from('master_orders').select('id,ref_id,master_no,external_reference').in('id', ids); return data || []; }catch(e){ return []; } },
   async legs(ids){ if(!ids.length) return []; const { data } = await db.from('shipment_legs').select('*').in('shipment_id', ids).order('leg_no'); return data || []; },
   async vessels(ids){ if(!ids.length) return []; const { data } = await db.from('shipment_vessels').select('*').in('shipment_id', ids); return data || []; },
@@ -756,6 +757,7 @@ const DEMO_SRC = {
   async rms(ids){ return D.rms.filter(r => ids.includes(r.id)); },
   async catches(ids){ return D.catches.filter(c => ids.includes(c.raw_material_id)); },
   async shipments(ids){ return D.shipments.filter(s => ids.includes(s.id)); },
+  async nextShipments(ids){ return D.shipments.filter(s => ids.includes(s.previous_shipment_id)); },
   async masters(ids){ return D.masters.filter(m => ids.includes(m.id)); },
   async legs(ids){ return D.legs.filter(l => ids.includes(l.shipment_id)); },
   async vessels(ids){ return D.vessels.filter(v => ids.includes(v.shipment_id)); },
@@ -841,12 +843,16 @@ async function trace(code){
       T.batches.set(b.id, { ...b, raw_material_id: rmId, _inbound: true, ...(maybe ? { _maybe: true } : {}) }); T.shipIds.add(s.id);
     }
   }
-  // earlier legs of the same journey
+  // earlier and later legs of the same journey: shipments joined by "Previous shipment"
   let ships = await SRC.shipments([...T.shipIds]);
   for(let i = 0; i < 6; i++){
     const prev = ships.map(s => s.previous_shipment_id).filter(id => id && !ships.some(x => x.id === id));
     if(!prev.length) break;
     ships = ships.concat(await SRC.shipments(prev));
+  }
+  for(let i = 0, from = ships.map(s => s.id); i < 6 && from.length; i++){
+    const next = (await SRC.nextShipments(from)).filter(s => !ships.some(x => x.id === s.id));
+    ships = ships.concat(next); from = next.map(s => s.id);
   }
   T.ships = ships;
   /* deliveries from stock: everything of the searched lot; of earlier codes only those that went on to a place in this chain */
@@ -857,7 +863,7 @@ async function trace(code){
   T.stockOut = outs.filter(m => norm(m.lot_code) === norm(code) || chainSites.has(m.party_kind + ':' + m.party_id));
   const sitePairs = [...T.runs.values()].filter(r => r.plant_kind && r.plant_id).map(r => ({ kind:r.plant_kind, id:r.plant_id }));
   ships.forEach(s => { SITE_KINDS.includes(s.delivery_location_kind) && s.delivery_location_id && sitePairs.push({ kind:s.delivery_location_kind, id:s.delivery_location_id }); });
-  ships.forEach(s => { s.origin_site_id && sitePairs.push({ kind:s.origin_site_kind, id:s.origin_site_id }); s.destination_site_id && sitePairs.push({ kind:s.destination_site_kind, id:s.destination_site_id }); });
+  ships.forEach(s => { SITE_KINDS.includes(s.origin_site_kind) && s.origin_site_id && sitePairs.push({ kind:s.origin_site_kind, id:s.origin_site_id }); SITE_KINDS.includes(s.destination_site_kind) && s.destination_site_id && sitePairs.push({ kind:s.destination_site_kind, id:s.destination_site_id }); });
   (T.stockLots || []).forEach(l => SITE_KINDS.includes(l.site_kind) && l.site_id && sitePairs.push({ kind:l.site_kind, id:l.site_id }));
   (T.stockOut || []).forEach(m => { SITE_KINDS.includes(m.site_kind) && m.site_id && sitePairs.push({ kind:m.site_kind, id:m.site_id }); SITE_KINDS.includes(m.party_kind) && m.party_id && sitePairs.push({ kind:m.party_kind, id:m.party_id }); });
   T.sites = sitePairs.length ? await SRC.sites(sitePairs) : [];
@@ -893,7 +899,8 @@ async function trace(code){
   T.legFacilities = left2.length ? await SRC.facilitiesByName(left2) : [];
   // organisations whose own pin places a processing step: processor (or exporter) of each shipment, processor party of each raw material
   const orgIds = new Set();
-  ships.forEach(s => [s.processor_org_id, s.exporter_org_id, s.delivery_location_kind === 'company' ? s.delivery_location_id : null].forEach(x => x && orgIds.add(x)));
+  ships.forEach(s => [s.processor_org_id, s.exporter_org_id, s.delivery_location_kind === 'company' ? s.delivery_location_id : null,
+    s.origin_site_kind === 'company' ? s.origin_site_id : null, s.destination_site_kind === 'company' ? s.destination_site_id : null].forEach(x => x && orgIds.add(x)));
   (T.stockOut || []).forEach(m => m.party_kind === 'company' && m.party_id && orgIds.add(m.party_id));
   (T.parties || []).forEach(p => p.company_id && /processor/i.test(p.role || '') && orgIds.add(p.company_id));
   T.companies = await SRC.companies([...orgIds]);
@@ -982,6 +989,10 @@ function deliveryAt(T, s){
   return { ...p, kindLbl:{ port:'Port', processing_plant:'Processing plant', cold_storage:'Cold storage', warehouse:'Warehouse', company:'Organisation' }[k] || 'Place' };
 }
 function siteAt(T, kind, id){
+  if(kind === 'company'){   // a departure or arrival that is an organisation: at its own pin
+    const o = orgAt(T, id), c = id && (T.companies || []).find(x => x.id === id);
+    return o ? { name:o.name, country:(c && c.country) || '', lat:o.lat, lng:o.lng, facility:'company', ok:true } : c ? { name:c.company_name, country:c.country || '', facility:'company', ok:false } : null;
+  }
   const f = kind && id && (T.sites || []).find(x => x.kind === kind && x.id === id); if(!f) return null;
   const la = f.latitude != null ? +f.latitude : null, ln = f.longitude != null ? +f.longitude : null;
   return { name:f.name, country:f.country || '', lat:la, lng:ln, facility:kind, ok: la != null && ln != null && !isNaN(la) && !isNaN(ln) };
