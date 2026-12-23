@@ -916,8 +916,12 @@ function resolveNear(T){
   const near = (a, b) => a && b && dist(a, b) <= 300;
   const shipDay = s => s.departure_date || s.shipment_date || s.arrival_date || '';
   const drop = [];
+  // shipments joined by "Previous shipment" are part of the journey because the user said so: never dropped
+  const linked = new Set();
+  T.ships.forEach(s => { if(s.previous_shipment_id && T.ships.some(x => x.id === s.previous_shipment_id)){ linked.add(s.id); linked.add(s.previous_shipment_id); } });
   for(const b of maybes){
     const s = T.ships.find(x => x.id === b.shipment_id); if(!s){ drop.push(b); continue; }
+    if(linked.has(s.id)) continue;
     const day = shipDay(s), rmId = b.raw_material_id, arrived = s.arrival_date || day;
     const targets = [], names = [];
     // where the raw material went next: lots on chain shipments made from it (processed after the trip, or not processed),
