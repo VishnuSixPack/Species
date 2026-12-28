@@ -1,0 +1,438 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Multi Select Dropdown</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Poppins', sans-serif;
+    padding: 30px;
+    background: #f8fafc;
+}
+
+.container {
+    width: 100%;
+    max-width: 450px;
+}
+
+.field-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    margin-bottom: 8px;
+    color: #333;
+}
+
+.dropdown {
+    position: relative;
+    width: 100%;
+}
+
+.dropdown-input {
+    min-height: 46px;
+    width: 100%;
+    padding: 6px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.dropdown-input:hover {
+    border-color: #64748b;
+}
+
+.tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex: 1;
+    align-items: center;
+}
+
+.tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #eaf1ff;
+    color: #2454a6;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.tag.special {
+    background: #fff1db;
+    color: #b45309;
+}
+
+.remove {
+    border: none;
+    background: none;
+    color: inherit;
+    font-family: inherit;
+    font-size: 15px;
+    cursor: pointer;
+    padding: 0;
+    line-height: 1;
+}
+
+.remove:hover {
+    color: #dc2626;
+}
+
+.placeholder {
+    color: #9ca3af;
+    font-size: 12px;
+}
+
+.arrow {
+    font-size: 12px;
+    color: #64748b;
+    margin-left: auto;
+    padding: 5px;
+}
+
+.dropdown-menu {
+    display: none;
+    position: absolute;
+    top: 52px;
+    left: 0;
+    width: 100%;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    padding: 6px;
+    box-shadow: 0 4px 12px rgba(0,0,0,.08);
+    z-index: 10;
+}
+
+.dropdown-menu.show {
+    display: block;
+}
+
+.option {
+    padding: 9px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 12px;
+    cursor: pointer;
+    border-radius: 4px;
+    margin: 0;
+}
+
+.option:hover {
+    background: #f1f5f9;
+}
+
+.option input {
+    accent-color: #2563eb;
+    cursor: pointer;
+}
+
+/* Top center animated toast */
+
+.toast {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translate(-50%, -20px);
+    background: #fff7ed;
+    color: #c2410c;
+    border: 1px solid #fed7aa;
+    border-radius: 8px;
+    padding: 12px 20px;
+    font-family: 'Poppins', sans-serif;
+    font-size: 12px;
+    font-weight: 400;
+    box-shadow: 0 5px 20px rgba(0,0,0,0.12);
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    opacity: 0;
+    visibility: hidden;
+    transition: all 0.3s ease;
+    z-index: 9999;
+    max-width: calc(100% - 30px);
+    width: max-content;
+    white-space: normal;
+}
+
+.toast.show {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, 0);
+}
+
+.toast-icon {
+    font-size: 16px;
+    flex-shrink: 0;
+}
+
+@media(max-width: 480px) {
+    body {
+        padding: 20px 15px;
+    }
+
+    .toast {
+        font-size: 11px;
+        padding: 10px 14px;
+    }
+}
+
+</style>
+</head>
+
+<body>
+
+<!-- Toast Notification -->
+<div class="toast" id="toast" role="alert" aria-live="polite">
+    <span class="toast-icon">⚠</span>
+    <span>Please remove "Not available" to enable multi-select.</span>
+</div>
+
+<div class="container">
+
+    <label class="field-label">Select Options</label>
+
+    <div class="dropdown">
+
+        <!-- Selected Tags -->
+        <div class="dropdown-input" id="dropdownInput">
+
+            <div class="tags" id="selectedTags">
+                <span class="placeholder">Select options...</span>
+            </div>
+
+            <span class="arrow">▼</span>
+
+        </div>
+
+        <!-- Dropdown Options -->
+        <div class="dropdown-menu" id="dropdownMenu">
+
+            <label class="option">
+                <input type="checkbox" value="Option 1">
+                Option 1
+            </label>
+
+            <label class="option">
+                <input type="checkbox" value="Option 2">
+                Option 2
+            </label>
+
+            <label class="option">
+                <input type="checkbox" value="Option 3">
+                Option 3
+            </label>
+
+            <label class="option">
+                <input type="checkbox" value="Option 4">
+                Option 4
+            </label>
+
+            <label class="option">
+                <input type="checkbox" value="Option 5">
+                Option 5
+            </label>
+
+            <hr>
+
+            <label class="option">
+                <input type="checkbox" value="Not available">
+                Not available
+            </label>
+
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+
+const dropdownInput = document.getElementById("dropdownInput");
+const dropdownMenu = document.getElementById("dropdownMenu");
+const selectedTags = document.getElementById("selectedTags");
+const toast = document.getElementById("toast");
+
+const checkboxes = document.querySelectorAll(
+    '#dropdownMenu input[type="checkbox"]'
+);
+
+let toastTimer;
+
+// Open / Close Dropdown
+dropdownInput.addEventListener("click", () => {
+    dropdownMenu.classList.toggle("show");
+});
+
+// Close dropdown when clicking outside
+document.addEventListener("click", (e) => {
+    if (!e.target.closest(".dropdown")) {
+        dropdownMenu.classList.remove("show");
+    }
+});
+
+// Toast notification
+function showToast() {
+
+    toast.classList.add("show");
+
+    clearTimeout(toastTimer);
+
+    toastTimer = setTimeout(() => {
+        toast.classList.remove("show");
+    }, 3000);
+
+}
+
+// Checkbox selection logic
+checkboxes.forEach(checkbox => {
+
+    checkbox.addEventListener("change", () => {
+
+        const notAvailable = Array.from(checkboxes).find(
+            item => item.value === "Not available"
+        );
+
+        const specialSelected = notAvailable.checked;
+
+        // Prevent selecting other options
+        // when Not available is selected
+        if (
+            specialSelected &&
+            checkbox.value !== "Not available" &&
+            checkbox.checked
+        ) {
+
+            checkbox.checked = false;
+
+            // Show toast only when user attempts selection
+            showToast();
+
+            return;
+        }
+
+        // Selecting Not available clears other options
+        if (
+            checkbox.value === "Not available" &&
+            checkbox.checked
+        ) {
+
+            checkboxes.forEach(item => {
+
+                if (item.value !== "Not available") {
+                    item.checked = false;
+                }
+
+            });
+
+            toast.classList.remove("show");
+            clearTimeout(toastTimer);
+
+        }
+
+        // Hide toast when Not available is removed
+        if (
+            checkbox.value === "Not available" &&
+            !checkbox.checked
+        ) {
+
+            toast.classList.remove("show");
+            clearTimeout(toastTimer);
+
+        }
+
+        updateTags();
+
+    });
+
+});
+
+// Update selected tags
+function updateTags() {
+
+    const selected = Array.from(checkboxes)
+        .filter(item => item.checked);
+
+    selectedTags.innerHTML = "";
+
+    if (selected.length === 0) {
+
+        selectedTags.innerHTML =
+            '<span class="placeholder">Select options...</span>';
+
+        return;
+
+    }
+
+    selected.forEach(item => {
+
+        const tag = document.createElement("span");
+
+        tag.className = item.value === "Not available"
+            ? "tag special"
+            : "tag";
+
+        const text = document.createElement("span");
+        text.textContent = item.value;
+
+        const remove = document.createElement("button");
+
+        remove.type = "button";
+        remove.className = "remove";
+        remove.innerHTML = "&times;";
+
+        remove.setAttribute(
+            "aria-label",
+            "Remove " + item.value
+        );
+
+        // Individual tag removal
+        remove.addEventListener("click", (e) => {
+
+            e.stopPropagation();
+
+            item.checked = false;
+
+            if (item.value === "Not available") {
+                toast.classList.remove("show");
+                clearTimeout(toastTimer);
+            }
+
+            updateTags();
+
+        });
+
+        tag.appendChild(text);
+        tag.appendChild(remove);
+
+        selectedTags.appendChild(tag);
+
+    });
+
+}
+
+</script>
+
+</body>
+</html>
