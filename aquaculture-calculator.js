@@ -1133,7 +1133,7 @@ function updateBadge() { const el = $('#badge'); if (el) el.textContent = fmt(R.
 function segHTML(items, cur, attr, sel) {
   // With a selection (Bait/Pellet, Sea/Air): selected pills are normal, unselected ones are grey (not counted in the total).
   const tip = (v) => (sel ? (sel[v] ? (v === cur ? 'Counted in the total. Click again to unselect.' : 'Counted in the total. Click to view its fields.') : 'Not counted. Click to select.') : '');
-  return `<div class="seg ${sel ? 'multi' : ''}" role="group" data-key="${attr}"><i class="thumb" aria-hidden="true"></i>${items.map(([v, l, off]) => `<button type="button" class="${v === cur ? 'on' : ''} ${sel && !sel[v] ? 'out' : ''}" aria-pressed="${sel ? !!sel[v] : v === cur}" data-mode="${attr}:${v}" ${off ? 'disabled title="Not available"' : sel ? `title="${tip(v)}"` : ''}>${esc(l)}</button>`).join('')}</div>`;
+  return `<div class="seg ${sel ? 'multi' : ''}" role="group" data-key="${attr}"><i class="thumb" aria-hidden="true"></i>${items.map(([v, l, off]) => `<button type="button" class="${v === cur ? 'on' : ''} ${sel && !sel[v] ? 'out' : ''}" aria-pressed="${sel ? !!sel[v] : v === cur}" data-mode="${attr}:${v}" ${off ? 'disabled title="Not available"' : sel ? `data-tip="${tip(v)}"` : ''}>${esc(l)}</button>`).join('')}</div>`;
 }
 
 function renderStage() {
