@@ -3205,9 +3205,7 @@ function setHead(){
 }
 
 /* ---------- document scan (same reader as before) ---------- */
-const GROQ_KEY = "";   /* set your Groq API key here, or load it from config.js */
-const GROQ_MODEL = "llama-3.2-90b-vision-preview";
-const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
+/* read by Claude through the doc-ai Supabase function: no key in this page */
 let SCAN_FILES = [];
 function openScan(){ const b = $("#scanBg"); b.classList.add("open"); b.setAttribute("aria-hidden","false"); }
 function closeScan(){ const b = $("#scanBg"); b.classList.remove("open"); b.setAttribute("aria-hidden","true"); }
@@ -3231,43 +3229,41 @@ document.addEventListener("dragleave", e=>{ const d = e.target.closest?.("#scanD
 document.addEventListener("drop", e=>{ const d = e.target.closest?.("#scanDrop"); if(d){ e.preventDefault(); d.classList.remove("drag"); addScanFiles(e.dataTransfer.files); } });
 document.addEventListener("keydown", e=>{ if(e.key==="Escape" && $("#scanBg.open")) closeScan(); });
 const fileToB64 = f => new Promise((res,rej)=>{ const r = new FileReader(); r.onload = ()=>res(r.result); r.onerror = ()=>rej(new Error("Couldn’t read the file")); r.readAsDataURL(f); });
-async function fileToImages(f){
-  if(/image\//i.test(f.type)) return [await fileToB64(f)];
-  if(!window.pdfjsLib) throw new Error("The PDF reader didn’t load. Check your connection and try again.");
-  const pdf = await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise, out = [];
-  for(let p=1; p<=Math.min(pdf.numPages, 4); p++){
-    const page = await pdf.getPage(p), vp = page.getViewport({scale:1.5}), c = document.createElement("canvas");
-    c.width = vp.width; c.height = vp.height; await page.render({canvasContext:c.getContext("2d"), viewport:vp}).promise; out.push(c.toDataURL("image/jpeg", .85));
-  }
-  return out;
-}
-const EXTRACT_PROMPT = `You are a shipping document OCR assistant. Extract ALL data you can find from these document images.
-Return ONLY valid JSON (no markdown, no backticks, no explanation) with this structure:
-{"invoice":{"invoice_no":"","invoice_date":"","purchase_order_no":"","exporter_name":"","exporter_country":"","importer_name":"","importer_country":"","incoterms":"","currency":"","total_value":""},
- "bill_of_lading":{"bl_no":"","shipping_line":"","vessel_name":"","voyage_no":"","port_of_loading":"","port_of_discharge":"","departure_date":"","arrival_date":"","container_no":"","seal_no":"","number_of_packages":"","gross_weight_kg":"","net_weight_kg":""},
- "products":[{"product_name":"","species_name":"","hs_code":"","number_of_packages":"","gross_weight_kg":"","net_weight_kg":"","batch_codes":[""]}],
- "processing":{"processor_name":"","processing_country":"","processing_date":"","expiry_date":""}}
-Rules: dates as YYYY-MM-DD; weights in kg; "" for anything you cannot find; extract ALL product lines; batch_codes come from the packing list (lot numbers, batch numbers, RM references).`;
+
 async function runScan(){
   if(!SCAN_FILES.length) return;
   const prog = $("#scanProg"), fill = $("#scanFill"), status = $("#scanStatus");
   prog.hidden = false; $("#scanGo").disabled = true; $("#scanResults").innerHTML = "";
   try{
-    if(!GROQ_KEY) throw new Error("Document scanning isn’t set up on this page yet: it needs a Groq API key (GROQ_KEY).");
-    const imgs = [];
-    for(const [i, s] of SCAN_FILES.entries()){ status.textContent = `Reading ${s.file.name}…`; fill.style.width = `${10 + i/SCAN_FILES.length*30}%`; (await fileToImages(s.file)).forEach(u=>imgs.push(u)); }
-    status.textContent = "Extracting the details…"; fill.style.width = "50%";
-    const content = imgs.map(u=>({type:"image_url", image_url:{url:u}})); content.push({type:"text", text:EXTRACT_PROMPT});
-    const resp = await fetch(GROQ_URL, {method:"POST", headers:{"Content-Type":"application/json", "Authorization":"Bearer "+GROQ_KEY},
-      body:JSON.stringify({model:GROQ_MODEL, max_tokens:4000, temperature:0.1, messages:[{role:"user", content}]})});
-    if(!resp.ok) throw new Error(`The reader answered ${resp.status}: ${(await resp.text()).slice(0,200)}`);
-    const text = (await resp.json()).choices?.[0]?.message?.content || "";
-    let parsed; try{ parsed = JSON.parse(text.replace(/```json|```/g,"").trim()); }catch(e){ throw new Error("The reader didn’t return readable details. Try clearer scans."); }
+    const files = [];
+    for(const [i, s] of SCAN_FILES.entries()){ status.textContent = `Reading ${s.file.name}…`; fill.style.width = `${10 + i/SCAN_FILES.length*30}%`;
+      if(s.file.size > 25*1024*1024) throw new Error(`${s.file.name} is larger than 25 MB.`);
+      files.push({name:s.file.name, mime:s.file.type || (/\.pdf$/i.test(s.file.name) ? "application/pdf" : "image/jpeg"), type:s.type || "", data:await fileToB64(s.file)}); }
+    status.textContent = "The AI is reading the documents…"; fill.style.width = "50%";
+    const {data, error} = await SB.functions.invoke("doc-ai", {body:{action:"scan", files}});
+    let msg = error && error.message;
+    if(error){ try{ const j = error.context && await error.context.json(); if(j && (j.error||j.message)) msg = j.error||j.message; }catch(e){} if(error.context && error.context.status===404) msg = "not found"; }
+    if(error || !data || data.error) throw new Error(/not found|Failed to send|FunctionsFetchError/i.test(msg||"") ? "Document reading isn’t set up yet (the doc-ai function)." : (msg || (data && data.error) || "The documents couldn’t be read."));
+    const parsed = data.shipment;
     fill.style.width = "90%"; applyExtracted(parsed);
     fill.style.width = "100%"; status.textContent = "Done. Check the filled fields before you save.";
     $("#scanResults").innerHTML = `<details style="margin-top:10px;font-size:12px"><summary style="cursor:pointer;color:var(--muted)">Show what was read</summary><pre style="white-space:pre-wrap;max-height:200px;overflow:auto">${esc(JSON.stringify(parsed,null,2))}</pre></details>`;
   }catch(err){ status.textContent = err.message; fill.style.width = "100%"; fill.style.background = "var(--danger)"; }
   $("#scanGo").disabled = false;
+}
+/* opened from an Evidence bucket after the AI read its documents: fill the form, nothing is saved yet */
+function applyAiFromBucket(){
+  let pack = null; try{ pack = JSON.parse(sessionStorage.getItem("smt-ai-shipment") || "null"); }catch(e){}
+  if(!pack || !pack.shipment || pack.evidence !== params.get("evidence") || Date.now() - (pack.at||0) > 60*60*1000) return;
+  sessionStorage.removeItem("smt-ai-shipment");
+  const keepPo = S.details.custOrder;
+  applyExtracted(pack.shipment);
+  if(!S.details.custOrder) S.details.custOrder = keepPo;
+  const d = pack.shipment, conflicts = (d.conflicts||[]).filter(Boolean);
+  popup({title:`Filled from ${pack.read||"the"} document${pack.read===1?"":"s"}`,
+    msg:`The AI read ${(d.documents_read||[]).length ? esc(d.documents_read.join(", ")) : "the bucket’s documents"}. Check every section before you save: nothing is saved until you press Save.`
+      + (conflicts.length ? `<div style="margin-top:10px"><b style="font-weight:400">The documents disagree on:</b><ul style="margin:6px 0 0 18px;padding:0">${conflicts.map(c=>`<li>${esc(c)}</li>`).join("")}</ul></div>` : ""),
+    primary:"Check the form"});
 }
 const matchOrg = n => { if(!n) return ""; const k = n.trim().toLowerCase(); const r = REFS.orgByName.get(k); return r ? r.label : n.trim(); };
 const matchPort = n => { if(!n) return ""; const k = n.trim().toLowerCase().split(",")[0]; const p = REFS.ports.find(x=>(x.main_port_name||"").toLowerCase()===k) || REFS.ports.find(x=>(x.main_port_name||"").toLowerCase().startsWith(k)); return p ? portLabel(p) : n.trim(); };
@@ -3412,6 +3408,7 @@ function delivLabel(s){
     setHead(); mount(); setView(store.get("ship-view","list")); refreshNotes(); paintStage();
     if(RAW?.deleted_at) popup({ok:false, title:"This shipment is in the trash", msg:"You can still look at it. Restore it from the Trash page to use it again.", primary:"Go to Trash", onPrimary:()=>location.href="shipment-trash.html", secondary:"Stay here"});
     if(!id && params.get("scan")==="1") openScan();
+    if(!id && params.get("ai")==="1") applyAiFromBucket();
   }catch(e){
     console.error(e);
     $("#sections").innerHTML = `<p class="boot-err" role="alert">${esc(errText(e))}</p><button class="btn" onclick="location.reload()">Try again</button>`;

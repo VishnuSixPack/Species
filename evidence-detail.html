@@ -191,6 +191,8 @@
   .sp-page-no{position:absolute;top:7px;left:7px;font-family:var(--mono);font-size:10.5px;padding:1px 8px;border-radius:999px;background:rgba(20,22,26,.65);color:#fff}
   .sp-page-cut{position:absolute;left:0;right:0;bottom:0;display:none;align-items:center;justify-content:center;gap:6px;padding:5px;background:var(--accent);color:#fff;font-family:var(--mono);font-size:10.5px}
   .sp-page.cut-after .sp-page-cut{display:flex}
+  .sp-tag{position:absolute;top:7px;right:7px;max-width:calc(100% - 52px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;padding:2px 9px;border-radius:999px;background:var(--accent);color:#fff}
+  .sp-tag.none{background:rgba(20,22,26,.55)}
   .split-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
   .split-bar .info{font-size:12.5px;font-weight:300;color:var(--muted)}
 
@@ -343,9 +345,9 @@
   <section class="card" id="splitCard" style="display:none;">
     <div class="card-head">
       <div><div class="card-title">PDF splitter</div>
-        <div class="card-sub">click a page to mark where one document ends and the next begins</div></div>
+        <div class="card-sub" id="splitSub">click a page to mark where one document ends and the next begins</div></div>
       <div style="display:flex;gap:8px;">
-        <button class="btn btn-sm" onclick="autoSplit()">Smart split (AI)</button>
+        <button class="btn btn-sm" id="aiSplitBtn" onclick="autoSplit()">Find documents (AI)</button>
         <button class="btn btn-sm" onclick="clearCuts()">Clear all</button>
       </div>
     </div>
@@ -379,7 +381,8 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-shared.js"></script>
 <script>
 const SUPABASE_URL='https://enbdaajcromxmhgcverp.supabase.co';
 const SUPABASE_KEY='sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5';
@@ -395,7 +398,7 @@ function toast(m){const t=$('toast');t.textContent=m;t.classList.add('vis');setT
 function fmtDate(v){if(!v)return '';const d=new Date(v);return isNaN(d)?v:d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});}
 function humanSize(b){if(b<1024)return b+' B';if(b<1048576)return(b/1024).toFixed(0)+' KB';return(b/1048576).toFixed(1)+' MB';}
 
-const DOC_TYPES=['Invoice','Bill of Lading','Packing List','Certificate of Origin',
+const DOC_TYPES=['Invoice','Bill of Lading','Packing List','Certificate of Origin','Document set',
   'Phytosanitary Certificate','Customs Declaration','Insurance Certificate',
   'Fumigation Certificate','Health Certificate','Catch Certificate','Weight Note','Survey Report','Other'];
 
@@ -469,7 +472,7 @@ async function handleUpload(fileList){
       try{
         const buf=await file.arrayBuffer();
         const pdf=await pdfjsLib.getDocument({data:buf}).promise;
-        if(pdf.numPages>1) openSplitter(file,pdf);
+        if(pdf.numPages>1){ await openSplitter(file,pdf,path); autoSplit(); }
       }catch(e){console.warn('PDF parse:',e);}
     }
   }
@@ -555,24 +558,42 @@ async function removeDoc(docId){
   if(BUCKET) render(); else renderDocs(); toast('Document removed');
 }
 
-function createShipment(){
+async function createShipment(){
   const po=BUCKET?.purchase_order_no||'';
   const inv=BUCKET?.invoice_no||'';
   const params=new URLSearchParams();
   if(po) params.set('po',po);
   if(inv) params.set('inv',inv);
   if(EDIT_ID) params.set('evidence',EDIT_ID);
+  const readable=DOCS.filter(d=>d.storage_path&&!/^split-placeholder\//.test(d.storage_path)&&d.doc_type!=='Document set');
+  if(readable.length&&dbClient){
+    const btn=$('linkBtn'), label=btn.innerHTML; btn.disabled=true; btn.innerHTML='Reading the documents…';
+    toast(`The AI is reading ${readable.length} document${readable.length===1?'':'s'}…`);
+    try{
+      const {data,error}=await dbClient.functions.invoke('doc-ai',{body:{action:'extract',bucket_id:EDIT_ID}});
+      let msg=error&&error.message;
+      if(error){ try{ const j=error.context&&await error.context.json(); if(j&&(j.error||j.message)) msg=j.error||j.message; }catch(e){} if(error.context&&error.context.status===404) msg='not found'; }
+      if(error||!data||data.error) throw new Error(msg||(data&&data.error)||'The AI could not read the documents.');
+      sessionStorage.setItem('smt-ai-shipment',JSON.stringify({evidence:EDIT_ID, at:Date.now(), shipment:data.shipment, read:(data.read||[]).length}));
+      params.set('ai','1');
+    }catch(e){
+      btn.disabled=false; btn.innerHTML=label;
+      const go=await askConfirm('Open an empty shipment form?',
+        (/not found|Failed to send|FunctionsFetchError/i.test(e.message)?'AI document reading is not set up yet (the doc-ai function).':e.message)+' You can still fill the shipment by hand.','Open the form');
+      if(!go) return;
+    }
+  }
   location.href='shipment-form.html?'+params.toString();
 }
 
 /* =====================================================================
    PDF SPLITTER
    ===================================================================== */
-let SPLIT_PDF=null, SPLIT_FILE=null, CUTS=new Set();
+let SPLIT_PDF=null, SPLIT_FILE=null, SPLIT_PATH=null, CUTS=new Set(), PARTS=[];   // PARTS: the AI's documents [{type, first_page, last_page, number}]
 
-async function openSplitter(file,pdf){
+async function openSplitter(file,pdf,path){
   $('splitCard').style.display='block';
-  SPLIT_PDF=pdf; SPLIT_FILE=file; CUTS=new Set();
+  SPLIT_PDF=pdf; SPLIT_FILE=file; SPLIT_PATH=path||null; CUTS=new Set(); PARTS=[];
   const host=$('splitHost');
   host.innerHTML='<div class="split-pages" id="splitPages"></div>';
 
@@ -608,66 +629,97 @@ function clearCuts(){
   renderSplitBar();
 }
 
+/* the documents the cuts make, each with the AI's type when its first page matches */
+function ranges(){
+  const sorted=[...CUTS].sort((a,b)=>a-b), out=[]; let start=1;
+  for(const cut of sorted){ out.push([start,cut]); start=cut+1; }
+  out.push([start,SPLIT_PDF.numPages]); return out;
+}
+function partAt(from){ return PARTS.find(p=>p.first_page===from)||null; }
+function paintParts(){
+  document.querySelectorAll('.sp-tag').forEach(t=>t.remove());
+  if(!SPLIT_PDF) return;
+  ranges().forEach(([from,to])=>{
+    const el=document.querySelector(`.sp-page[data-page="${from}"]`); if(!el) return;
+    const p=partAt(from), t=document.createElement('span'); t.className='sp-tag'+(p?'':' none');
+    t.textContent=p?p.type:(guessDocType(SPLIT_FILE.name)||'Type not set');
+    t.title=(p&&p.number?p.number+' · ':'')+`pages ${from}–${to}`; el.appendChild(t);
+  });
+}
 function renderSplitBar(){
+  paintParts();
   const n=CUTS.size;
   $('splitBar').innerHTML=n
     ? `<div class="info">${n} cut${n===1?'':'s'} → ${n+1} documents</div>
        <button class="btn btn-sm btn-primary" onclick="doSplit()">Split &amp; Save ${n+1} documents</button>`
-    : `<div class="info">Click between pages to mark document boundaries, or use Smart Split.</div>`;
+    : `<div class="info">Click between pages to mark document boundaries, or let the AI find them.</div>`;
 }
 
 async function autoSplit(){
   if(!SPLIT_PDF) return;
-  toast('AI is analysing the pages…');
-  // Render first page of potential boundaries and ask Groq
-  // For now: simple heuristic — split every time the page looks like a new document header
-  // (large text at the top, different layout)
-  // TODO: connect to Groq for smart detection
-  // Fallback: split every N pages based on doc count guess
-  const n=SPLIT_PDF.numPages;
-  if(n<=2){CUTS=new Set([1]);} // 2 pages → 2 docs
-  else if(n<=4){CUTS=new Set([Math.ceil(n/2)]);} // roughly half
-  else{
-    // split every 2-3 pages as a starting point
-    CUTS=new Set();
-    for(let i=2;i<n;i+=2) CUTS.add(i);
+  if(!SPLIT_PATH){ toast('Upload the PDF first, then the AI can read it'); return; }
+  const btn=$('aiSplitBtn'); btn.disabled=true; btn.textContent='Reading…';
+  $('splitSub').textContent='The AI is reading the pages to find each document…';
+  try{
+    const {data,error}=await dbClient.functions.invoke('doc-ai',{body:{action:'split',path:SPLIT_PATH,pages:SPLIT_PDF.numPages}});
+    let msg=error&&error.message;
+    if(error){ try{ const j=error.context&&await error.context.json(); if(j&&(j.error||j.message)) msg=j.error||j.message; }catch(e){} if(error.context&&error.context.status===404) msg='not found'; }
+    if(error||!data||data.error) throw new Error(/not found|Failed to send|FunctionsFetchError/i.test(msg||'')?'AI document reading is not set up yet (the doc-ai function).':(msg||(data&&data.error)||'The AI could not read this file.'));
+    PARTS=(data.documents||[]);
+    CUTS=new Set(PARTS.slice(0,-1).map(p=>p.last_page).filter(p=>p<SPLIT_PDF.numPages));
+    document.querySelectorAll('.sp-page').forEach(el=>el.classList.toggle('cut-after',CUTS.has(+el.dataset.page)));
+    renderSplitBar();
+    $('splitSub').textContent=PARTS.length>1?`The AI found ${PARTS.length} documents. Check the cuts and types, then save.`:'The AI found one document in this file. Add cuts by hand if it holds more.';
+  }catch(e){
+    $('splitSub').textContent=(e.message||'The AI could not read this file.')+' Click a page to mark where one document ends and the next begins.';
+    toast(e.message||'The AI could not read this file');
+  }finally{ btn.disabled=false; btn.textContent='Find documents (AI)'; }
+}
+
+/* insert a document row, leaving out columns this database does not have */
+async function insertDoc(row){
+  for(let k=0;k<6;k++){
+    const {error}=await dbClient.from('evidence_documents').insert(row);
+    if(!error) return;
+    const m=(error.message||'').match(/['"](\w+)['"]\s*column|column\s*['"]?(\w+)['"]?\s*(?:of relation|does not exist)/i);
+    const col=m&&(m[1]||m[2]); if(!col||!(col in row)) throw error;
+    delete row[col];
   }
-  document.querySelectorAll('.sp-page').forEach(el=>{
-    el.classList.toggle('cut-after',CUTS.has(+el.dataset.page));
-  });
-  renderSplitBar();
-  toast('Suggested split points marked — adjust as needed');
 }
 
 async function doSplit(){
   if(!SPLIT_PDF||!CUTS.size||!dbClient) return;
-  toast('Splitting…');
-  const sorted=[...CUTS].sort((a,b)=>a-b);
-  const ranges=[];
-  let start=1;
-  for(const cut of sorted){
-    ranges.push([start,cut]);
-    start=cut+1;
+  if(!window.PDFLib){ toast('The PDF tools did not load. Check your connection and try again.'); return; }
+  const bar=$('splitBar'); bar.innerHTML='<div class="info">Splitting…</div>';
+  try{
+    const src=await PDFLib.PDFDocument.load(await SPLIT_FILE.arrayBuffer(),{ignoreEncryption:true});
+    const base=SPLIT_FILE.name.replace(/\.pdf$/i,'').replace(/[^\w.-]+/g,'_').slice(0,60);
+    const rs=ranges(); let made=0;
+    for(const [from,to] of rs){
+      const p=partAt(from), type=p?p.type:(guessDocType(SPLIT_FILE.name)||null);
+      const out=await PDFLib.PDFDocument.create();
+      const pages=await out.copyPages(src,Array.from({length:to-from+1},(_,k)=>from-1+k));
+      pages.forEach(pg=>out.addPage(pg));
+      const bytes=await out.save();
+      const tag=(type||'document').toLowerCase().replace(/[^a-z]+/g,'-');
+      const name=`${base}_${tag}${p&&p.number?'_'+String(p.number).replace(/[^\w.-]+/g,'_').slice(0,30):''}_p${from}-${to}.pdf`;
+      const path=`${ORG_ID}/${EDIT_ID}/${Date.now()}-${name}`;
+      bar.innerHTML=`<div class="info">Saving ${made+1} of ${rs.length}: ${name}</div>`;
+      const {error:ue}=await dbClient.storage.from('evidence').upload(path,new Blob([bytes],{type:'application/pdf'}),{contentType:'application/pdf'});
+      if(ue) throw ue;
+      await insertDoc({bucket_id:EDIT_ID, organisation_id:ORG_ID, file_name:name, mime_type:'application/pdf', size_bytes:bytes.length,
+        storage_path:path, page_start:from, page_end:to, source_file:SPLIT_FILE.name, doc_type:type});
+      made++;
+    }
+    // the original stays as the full set, so it is not counted twice
+    if(SPLIT_PATH){ try{ await dbClient.from('evidence_documents').update({doc_type:'Document set'}).eq('bucket_id',EDIT_ID).eq('storage_path',SPLIT_PATH); }catch(e){} }
+    await loadDocs();
+    $('splitCard').style.display='none';
+    toast(`Split into ${made} documents`);
+  }catch(e){
+    renderSplitBar();
+    toast('Split failed: '+(e.message||e));
   }
-  ranges.push([start,SPLIT_PDF.numPages]);
-
-  for(const [from,to] of ranges){
-    const name=`${SPLIT_FILE.name}_pages_${from}-${to}.pdf`;
-    // For a real split we'd use pdf-lib. For now, record the page range.
-    try{
-      await dbClient.from('evidence_documents').insert({
-        bucket_id:EDIT_ID, organisation_id:ORG_ID,
-        file_name:name, mime_type:'application/pdf',
-        storage_path:`split-placeholder/${name}`,
-        page_start:from, page_end:to,
-        source_file:SPLIT_FILE.name,
-        doc_type:guessDocType(name)
-      });
-    }catch(e){console.warn('Split insert:',e);}
-  }
-  await loadDocs();
-  $('splitCard').style.display='none';
-  toast(`Split into ${ranges.length} documents`);
 }
 
 /* =====================================================================
