@@ -494,7 +494,7 @@ function bindEvents(root) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.rm) { const key = b.closest('[data-chips]').dataset.chips; M[key] = M[key].filter((c) => c !== b.dataset.rm); renderStage(); }
     else if (b.dataset.reset) { setP(b.dataset.reset, null); renderStage(); refresh(); }
-    else if (b.dataset.mode) { const [st, val] = b.dataset.mode.split(':'); const tick = e.target.closest('.ck') || (e.detail === 0 && S.sel[MODE_SEL[st]] && viewOf(st) === val); pickMode(st, val, !!tick); renderStage(); refresh(); }
+    else if (b.dataset.mode) { const [st, val] = b.dataset.mode.split(':'); pickMode(st, val, false); renderStage(); refresh(); }
     else if (b.dataset.ev) { const [st, i] = b.dataset.ev.split(':'); UI.ev[st] = +i; renderStage(); }
     else if (b.dataset.addev) { addEvent(b.dataset.addev); }
     else if (b.dataset.delev) { delEvent(b.dataset.delev); }
@@ -531,6 +531,8 @@ function pickMode(k, v, incl) {
     if (g[v] && Object.values(g).filter(Boolean).length < 2) return;
     g[v] = !g[v];
     if (g[v]) setView(k, v); else if (viewOf(k) === v) setView(k, Object.keys(g).find((x) => g[x]));
+  } else if (g[v] && viewOf(k) === v && Object.values(g).filter(Boolean).length > 1) {
+    pickMode(k, v, true);                       // clicking the option that is already on screen removes it from the total
   } else { g[v] = true; setView(k, v); }        // label: show this option (and count it)
 }
 
@@ -1129,8 +1131,9 @@ function updateRail() {
 function updateBadge() { const el = $('#badge'); if (el) el.textContent = fmt(R.headline); }
 
 function segHTML(items, cur, attr, sel) {
-  const tick = (v) => (sel ? `<span class="ck ${sel[v] ? 'inc' : ''}" role="checkbox" aria-checked="${!!sel[v]}" title="${sel[v] ? 'Counted in the total. Click to remove.' : 'Click to add to the total.'}"></span>` : '');
-  return `<div class="seg ${sel ? 'multi' : ''}" role="group" data-key="${attr}"><i class="thumb" aria-hidden="true"></i>${items.map(([v, l, off]) => `<button type="button" class="${v === cur ? 'on' : ''} ${sel && !sel[v] ? 'out' : ''}" aria-pressed="${v === cur}" data-mode="${attr}:${v}" ${off ? 'disabled title="Not available"' : ''}>${tick(v)}${esc(l)}</button>`).join('')}</div>`;
+  // With a selection (Bait/Pellet, Sea/Air): selected pills are normal, unselected ones are grey (not counted in the total).
+  const tip = (v) => (sel ? (sel[v] ? (v === cur ? 'Counted in the total. Click again to unselect.' : 'Counted in the total. Click to view its fields.') : 'Not counted. Click to select.') : '');
+  return `<div class="seg ${sel ? 'multi' : ''}" role="group" data-key="${attr}"><i class="thumb" aria-hidden="true"></i>${items.map(([v, l, off]) => `<button type="button" class="${v === cur ? 'on' : ''} ${sel && !sel[v] ? 'out' : ''}" aria-pressed="${sel ? !!sel[v] : v === cur}" data-mode="${attr}:${v}" ${off ? 'disabled title="Not available"' : sel ? `title="${tip(v)}"` : ''}>${esc(l)}</button>`).join('')}</div>`;
 }
 
 function renderStage() {
