@@ -929,7 +929,12 @@ window.addEventListener('focus', async () => { if(CUR){ try{ CUR.people = await 
   $('railMe').title = me.name + (me.company ? ' · ' + me.company : '');
   await loadInbox(); badge();
   const to = P.get('to'), t = P.get('t');
+  const org = P.get('org'), pre = P.get('text');
   if(to){ try{ const id = await M.direct(to); await loadInbox(); openThread(id); }catch(e){} }
+  else if(org){   // a request from another page (e.g. missing shipment documents): the chat between my organisation and theirs
+    try{ const mine = (M.orgs[0] || {}).id; if(mine && mine !== org){ const id = await M.orgThread(mine, org); await loadInbox(); await openThread(id);
+      if(pre){ txt.value = pre; txt.dispatchEvent(new Event('input', { bubbles:true })); txt.focus(); } } }catch(e){ console.warn('Organisation chat:', e); }
+  }
   else if(t && THREADS.some(x => x.id === t)) openThread(t);
   canSend();
 })();

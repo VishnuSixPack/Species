@@ -331,7 +331,7 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-shared.js"></script>
 <script>
 const SUPABASE_URL='https://enbdaajcromxmhgcverp.supabase.co';
 const SUPABASE_KEY='sb_publishable_NxQj3wE3UqijQVwwUNCfxg_f2uFLRz5';
@@ -355,6 +355,8 @@ function timeAgo(v){ if(!v) return '';
 }
 
 let BUCKETS=[], FILTER='All', ORG_ID=null;
+/* opened from a shipment's documents ("Upload to the Bucket"): ?new=1&po=…&shipment=… — the new bucket is linked to that shipment */
+const QS=new URLSearchParams(location.search), FOR_SHIPMENT=QS.get('shipment')||null;
 
 function openCreate(){ $('createModal').classList.add('open'); $('newPO').focus(); }
 function closeCreate(){ $('createModal').classList.remove('open'); }
@@ -368,7 +370,8 @@ async function doCreate(){
     const {data,error}=await dbClient.from('evidence_buckets').insert({
       organisation_id:ORG_ID, bucket_ref:ref,
       purchase_order_no:po, invoice_no:$('newInv').value.trim()||null,
-      notes:$('newNotes').value.trim()||null
+      notes:$('newNotes').value.trim()||null,
+      ...(FOR_SHIPMENT?{shipment_id:FOR_SHIPMENT, status:'Linked'}:{})
     }).select('id').single();
     if(error) throw error;
     closeCreate();
@@ -467,7 +470,14 @@ async function load(){
 
 
 
-load();
+load().then(()=>{
+  if(QS.get('new')!=='1') return;
+  // a bucket for this shipment already exists (linked, or same order number): open it instead of making a second one
+  const po=(QS.get('po')||'').trim(), key=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const same=BUCKETS.find(b=>(FOR_SHIPMENT&&b.shipment_id===FOR_SHIPMENT)||(po&&!b.shipment_id&&key(b.purchase_order_no)===key(po)));
+  if(same){ location.replace('evidence-detail.html?id='+same.id); return; }
+  openCreate(); if(po) $('newPO').value=po;
+});
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape') closeCreate();
   if(e.key==='/'&&!/input|textarea|select/i.test(document.activeElement.tagName)){e.preventDefault();$('search').focus();}

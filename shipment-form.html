@@ -3123,6 +3123,9 @@ async function doSave(){
   const btns = $$('[data-action="save"]'); btns.forEach(b=>b.disabled = true);
   try{
     const {posted, wasNew} = await persist();
+    // made from an Evidence bucket: link the bucket (and its B/L, invoice, packing list) to this shipment
+    const evId = params.get("evidence");
+    if(evId && S.id){ try{ await SB.from("evidence_buckets").update({shipment_id:S.id, status:"Linked"}).eq("id", evId).is("shipment_id", null); }catch(e){ console.warn("Bucket link:", e); } }
     popup({title:`Shipment ${esc(S.ref)} ${wasNew?"created":"saved"}`, msg:`${posted?`${posted} note${posted>1?"s":""} posted. `:""}EU Catch and the Carbon calculator can use it now.`,
       primary:"Open shipment", onPrimary:()=>{ location.href = `shipment-detail.html?id=${encodeURIComponent(S.id)}`; }, secondary:"Keep editing"});
   }catch(err){
@@ -3401,7 +3404,10 @@ function delivLabel(s){
       const ok = await loadShipment(id);
       if(!ok){ S = buildDefault(); popup({ok:false, title:"Shipment not found", msg:"It may have been deleted, or you don’t have access to it.", primary:"Back to shipments", onPrimary:()=>location.href="shipment-list.html"}); }
       else guessDueRule();
-    } else { S = buildDefault(); S._off = defaultOff(S); recalcDue(); }
+    } else { S = buildDefault(); S._off = defaultOff(S); recalcDue();
+      // "Create shipment" from an Evidence bucket: start with its customer order number
+      if(params.get("po")) S.details.custOrder = params.get("po");
+    }
     syncDueLabel();
     setHead(); mount(); setView(store.get("ship-view","list")); refreshNotes(); paintStage();
     if(RAW?.deleted_at) popup({ok:false, title:"This shipment is in the trash", msg:"You can still look at it. Restore it from the Trash page to use it again.", primary:"Go to Trash", onPrimary:()=>location.href="shipment-trash.html", secondary:"Stay here"});

@@ -367,6 +367,51 @@
   @media (max-width:1100px){ .app{grid-template-columns:1fr;height:auto} .mp{height:62vh;min-height:420px} .side{padding:16px 6px 6px} .s-body{overflow:visible} }
   @media (max-width:560px){ .stats{grid-template-columns:repeat(2,1fr)} .ov-tl{max-width:70%} .ov-tc{top:auto;bottom:20px;left:auto;right:76px;transform:none} }
 
+  /* sidebar views: Chain | Verification */
+  .vbar{display:flex;justify-content:center;margin:18px 0 0}
+  .vseg{position:relative;display:inline-grid;grid-auto-flow:column;padding:4px;border-radius:999px;background:var(--page,#f2f4f7);border:1px solid var(--line,#e6e8ec)}
+  .vseg button{position:relative;z-index:1;border:0;background:none;font:inherit;font-size:12.5px;font-weight:400;padding:7px 18px;border-radius:999px;cursor:pointer;color:var(--muted,#6b7280);display:inline-flex;align-items:center;gap:6px;transition:color .25s}
+  .vseg button.on{color:#fff}
+  .vseg .vp{position:absolute;top:4px;bottom:4px;left:4px;border-radius:999px;background:#2f6fed;box-shadow:0 6px 16px rgba(47,111,237,.25);transition:transform .3s ease,width .3s ease}
+  .vbadge{font-family:Consolas,ui-monospace,monospace;font-size:10px;font-weight:400;min-width:17px;height:17px;padding:0 5px;border-radius:999px;background:#c98a12;color:#fff;display:inline-grid;place-items:center}
+  .vrow{border:1px solid var(--line,#e6e8ec);border-radius:16px;padding:12px 14px;margin:0 0 10px;background:var(--card,#fff);cursor:pointer;transition:border-color .2s}
+  .vrow:hover{border-color:#2f6fed}
+  .vrow .vh{display:flex;align-items:center;gap:10px}
+  .vrow .vic{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--page,#f2f4f7);flex:none}
+  .vrow .vic svg{width:15px;height:15px}
+  .vrow .vt{flex:1;min-width:0;display:flex;flex-direction:column}
+  .vrow .vt b{font-weight:400;font-size:14px}
+  .vrow .vt small{font-family:Consolas,ui-monospace,monospace;font-size:10.5px;color:var(--muted,#7a8291)}
+  .vrow .vst{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;padding:4px 9px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+  .vrow .vroute{display:flex;align-items:center;gap:8px;margin:10px 0 2px;font-size:12.5px}
+  .vrow .vroute span{max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .vrow .vroute i{flex:1;height:1px;background:var(--line,#dfe3e8)}
+  .vrow .vwho{font-family:Consolas,ui-monospace,monospace;font-size:10.5px;color:var(--muted,#7a8291);margin:4px 0 0}
+  .vrow .tl-docs .dl{padding:8px 0 0}
+  /* shipment documents */
+  .tl-docs:empty{display:none}
+  .tl-docs{margin-top:10px}
+  .tl-docs .db{width:100%;display:flex;align-items:center;gap:8px;border:1px solid var(--line,#e6e8ec);background:transparent;border-radius:12px;padding:7px 10px;font:inherit;font-size:12px;font-weight:400;cursor:pointer;text-align:left;color:inherit}
+  .tl-docs .db span{flex:1}
+  .tl-docs .db svg:last-child{transition:transform .2s;opacity:.6}
+  .tl-docs .db[aria-expanded="true"] svg:last-child{transform:rotate(180deg)}
+  .st-ok{color:#1f9d63}.st-part{color:#c98a12}.st-none{color:#8a93a3}
+  .tl-docs .db.st-ok{border-color:rgba(31,157,99,.35);background:rgba(31,157,99,.06)}
+  .tl-docs .db.st-part{border-color:rgba(201,138,18,.35);background:rgba(201,138,18,.06)}
+  .tl-docs .dl{padding:8px 4px 2px}
+  .tl-docs .dr{display:flex;align-items:center;gap:8px;font-size:12px;padding:4px 2px}
+  .tl-docs .dr span{flex:1}
+  .tl-docs .dr em{font-style:normal;font-family:Consolas,ui-monospace,monospace;font-size:10.5px;opacity:.75;text-align:right}
+  .tl-docs .dr.ok{color:#1f9d63}.tl-docs .dr.ok span{color:inherit}
+  .tl-docs .dr.no svg{color:#c98a12}
+  .tl-docs .dact{margin-top:8px}
+  .tl-docs .da{display:inline-flex;align-items:center;border:1px solid #2f6fed;color:#2f6fed;border-radius:999px;padding:5px 12px;font-size:12px;text-decoration:none}
+  .tl-docs .da:hover{background:#2f6fed;color:#fff}
+  .tl-docsum{position:relative;display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line,#e6e8ec);border-radius:14px;font-size:12.5px;overflow:hidden}
+  .tl-docsum b{font-weight:400}
+  .tl-docsum em{font-style:normal;color:#c98a12}
+  .tl-docsum .ds{display:inline-flex}
+  .tl-docsum i{position:absolute;left:0;bottom:0;height:3px;width:var(--w);background:#1f9d63;border-radius:0 3px 3px 0}
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 </head>
@@ -577,6 +622,8 @@ const LIVE = {
   async catches(ids){ if(!ids.length) return []; const { data } = await db.from('raw_material_catches').select('*').in('raw_material_id', ids).order('line_no'); return data || []; },
   async shipments(ids){ if(!ids.length) return []; const { data } = await db.from('shipments').select('*').in('id', ids).is('deleted_at', null); return data || []; },
   async nextShipments(ids){ if(!ids.length) return []; const { data } = await db.from('shipments').select('*').in('previous_shipment_id', ids).is('deleted_at', null); return data || []; },
+  /* which of B/L, invoice and packing list each shipment has in the Evidence buckets (status only, never the files) */
+  async shipmentDocs(ids){ if(!ids.length) return []; const { data, error } = await db.rpc('smt_shipment_docs', { p_ids: ids }); if(error) throw error; return data || []; },
   async masters(ids){ if(!ids.length) return []; try{ const { data } = await db.schema('smartuna').from('master_orders').select('id,ref_id,master_no,external_reference').in('id', ids); return data || []; }catch(e){ return []; } },
   async legs(ids){ if(!ids.length) return []; const { data } = await db.from('shipment_legs').select('*').in('shipment_id', ids).order('leg_no'); return data || []; },
   async vessels(ids){ if(!ids.length) return []; const { data } = await db.from('shipment_vessels').select('*').in('shipment_id', ids); return data || []; },
@@ -1739,15 +1786,106 @@ function renderSide(T){
     <div class="oc"><div class="t">From catch to this lot<span class="dt">${esc(fmtY(first) || '—')}</span></div>
       <div class="line"><i></i><em>${IC.lot.replace('<svg', '<svg width="15" height="15"')}</em><i></i></div>
       <div class="ends"><span>${esc(origin || '—')}</span><span>${esc(endName || '—')}</span></div></div>
+    <div class="vbar"><div class="vseg" id="viewSeg"><span class="vp"></span><button type="button" data-v="chain"${VIEW === 'chain' ? ' class="on"' : ''}>Chain</button><button type="button" data-v="verify"${VIEW === 'verify' ? ' class="on"' : ''}>Verification<b class="vbadge" id="verBadge" hidden></b></button></div></div>
+    <div id="vVerify"${VIEW === 'verify' ? '' : ' hidden'}>
+      <div class="sec"><h3>Verification<small>documents per shipment</small></h3></div>
+      <div class="tl-docsum" id="docSum" hidden></div>
+      <div id="verList"><div class="sk" style="height:70px"></div><div class="sk" style="height:70px"></div></div>
+    </div>
+    <div id="vChain"${VIEW === 'chain' ? '' : ' hidden'}>
     <div class="sec"><h3>Chain<small>catch to lot ${esc(T.code)}</small></h3><button class="btn" type="button" id="fitBtn2">Show all</button></div>
     <div class="tl">${buildTimeline().map(tlHTML).join('')}</div>
     ${unmapped.length ? `<div class="note">${IC.port.replace('<svg', '<svg width="14" height="14"')}<span>${unmapped.length} step${unmapped.length > 1 ? 's have' : ' has'} no map position. Add latitude and longitude to the port (Atlas › Ports) or the cold storage / warehouse, or a position or FAO area to the catch.</span></div>` : ''}
-    <div class="note">${IC.lot.replace('<svg', '<svg width="14" height="14"')}<span>Only what came before lot ${esc(T.code)} is shown. Lots made from it later are left out.</span></div>`;
+    <div class="note">${IC.lot.replace('<svg', '<svg width="14" height="14"')}<span>Only what came before lot ${esc(T.code)} is shown. Lots made from it later are left out.</span></div>
+    </div>`;
   $('fitBtn2').onclick = fitAll;
+  wireViews();
+  loadDocs();
   $('sBody').querySelectorAll('[data-more]').forEach(b => b.addEventListener('click', ev => { ev.stopPropagation();
     const l = b.nextElementSibling, open = b.getAttribute('aria-expanded') !== 'true'; l.hidden = !open; b.setAttribute('aria-expanded', open);
     b.firstChild.textContent = open ? 'Hide the vessels' : `Show the ${l.querySelectorAll('.tl-ves').length} vessels`; }));
   $('sBody').querySelectorAll('[data-id]').forEach(el => el.addEventListener('click', ev => { if(el.classList.contains('tl-it') && (ev.target.closest('.tl-ves') || ev.target.closest('[data-more]'))) return; ev.stopPropagation(); const s = STAGES.find(x => x.id === el.dataset.id); if(s) select(s.isEnd ? s : (s === END ? { ...END, id:'end', isEnd:true } : s), true); }));
+}
+
+/* ───────────────────────── shipment documents ─────────────────────────
+   Each shipment needs a Bill of Lading (sea only), an invoice and a packing list in the Evidence buckets.
+   The exporter (or, without one, the shipment's own organisation) uploads them; everyone else sees who it is waiting on. */
+let DOCS = new Map(), DOCS_OFF = false;
+const DOC_KINDS = [['bl', 'Bill of Lading'], ['inv', 'Invoice'], ['pl', 'Packing list']];
+const IC_DOC = { ok:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>',
+  part:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M12 8v5"/><path d="M12 16.5v.01"/></svg>',
+  none:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>',
+  yes:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L19 7"/></svg>',
+  no:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/></svg>',
+  chev:'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>' };
+function docState(d){
+  const need = DOC_KINDS.filter(([k]) => k !== 'bl' || d.needs_bl);
+  const have = need.filter(([k]) => d['has_' + k] > 0);
+  return { need, have, st: have.length === need.length ? 'ok' : have.length ? 'part' : 'none' };
+}
+/* the sidebar's two views: Chain (the journey, as before) and Verification (documents per shipment) */
+let VIEW = new URLSearchParams(location.search).get('view') === 'verify' ? 'verify' : 'chain';
+function glideView(){ const seg = $('viewSeg'); if(!seg) return; const on = seg.querySelector('button.on'), p = seg.querySelector('.vp'); if(on && p){ p.style.width = on.offsetWidth + 'px'; p.style.transform = `translateX(${on.offsetLeft - 4}px)`; } }
+function wireViews(){
+  const seg = $('viewSeg'); if(!seg) return;
+  seg.querySelectorAll('button').forEach(b => b.onclick = () => {
+    VIEW = b.dataset.v; seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); glideView();
+    $('vChain').hidden = VIEW !== 'chain'; $('vVerify').hidden = VIEW !== 'verify';
+    const u = new URL(location.href); if(VIEW === 'verify') u.searchParams.set('view', 'verify'); else u.searchParams.delete('view'); history.replaceState(null, '', u);
+  });
+  requestAnimationFrame(glideView);
+}
+/* shipments in the order the chain shows them */
+function chainShips(){
+  const seen = new Set(), out = [];
+  STAGES.filter(s => s.kind === 'shipment' && !s.stock && !s.rmMove && s.ship && s.ship.id).forEach(s => {
+    if(seen.has(s.ship.id)){ const o = out.find(x => x.sh.id === s.ship.id); o.b = s.b; o.dateEnd = s.dateEnd || o.dateEnd; return; }
+    seen.add(s.ship.id); out.push({ sh:s.ship, stage:s, a:s.a, b:s.b, mode:s.mode, date:s.date, dateEnd:s.dateEnd });
+  });
+  return out;
+}
+function paintDocs(){
+  const list = $('verList'), sum = $('docSum'), badge = $('verBadge'); if(!list) return;
+  if(DEMO){ list.innerHTML = '<div class="note"><span>Document checks work on live shipments.</span></div>'; return; }
+  if(DOCS_OFF){ list.innerHTML = '<div class="note"><span>Document checks are off: run smartuna_patch_shipment_docs.sql in the Supabase SQL editor.</span></div>'; return; }
+  const rows = chainShips().filter(r => DOCS.has(r.sh.id));
+  if(!rows.length){ list.innerHTML = '<div class="note"><span>No shipments in this chain.</span></div>'; sum.hidden = true; return; }
+  list.innerHTML = rows.map((r, n) => { const d = DOCS.get(r.sh.id), { need, have, st } = docState(d);
+    const who = d.responsible_name || 'the exporter', missing = need.filter(([k]) => !(d['has_' + k] > 0)).map(([, l]) => l);
+    const upload = (d.my_buckets && d.my_buckets.length) ? 'evidence-detail.html?id=' + encodeURIComponent(d.my_buckets[0].id)
+      : 'evidence-list.html?' + new URLSearchParams({ new:'1', shipment:r.sh.id, ...(r.sh.purchase_order_no ? { po:r.sh.purchase_order_no } : {}) });
+    const ask = d.responsible_id ? 'messages.html?' + new URLSearchParams({ org:d.responsible_id,
+      text:`Hello, could you upload the ${missing.join(', ').toLowerCase()} for shipment ${r.sh.shipment_ref || ''}${r.sh.purchase_order_no ? ' (order ' + r.sh.purchase_order_no + ')' : ''} to SmarTuna? Thank you.` }) : '';
+    const lines = need.map(([k, l]) => d['has_' + k] > 0
+      ? `<div class="dr ok">${IC_DOC.yes}<span>${l}</span><em>uploaded</em></div>`
+      : `<div class="dr no">${IC_DOC.no}<span>${l}</span><em>${d.mine ? 'missing · your action' : 'missing'}</em></div>`).join('');
+    const act = !missing.length ? '' : d.mine ? `<a class="da" href="${upload}">Upload to the Bucket</a>` : (ask ? `<a class="da" href="${ask}">Request from ${esc(who)}</a>` : '');
+    const lbl = st === 'ok' ? 'Verified' : st === 'part' ? `${have.length} of ${need.length}` : 'Unverified';
+    return `<div class="vrow" data-st="${st}" data-ship="${esc(r.stage.id)}">
+      <div class="vh"><span class="vic">${IC[r.mode] || IC.Sea}</span><div class="vt"><b>${esc(r.sh.shipment_ref || 'Shipment')}</b><small>${esc(r.mode || '')} · ${esc(dr(r.date, r.dateEnd))}</small></div>
+        <span class="vst st-${st}">${IC_DOC[st]}${lbl}</span></div>
+      <div class="vroute"><span>${esc(r.a.short || r.a.name || '—')}</span><i></i><span>${esc(r.b.short || r.b.name || '—')}</span></div>
+      <div class="vwho">${d.mine ? 'Your organisation uploads these' : 'Uploaded by ' + esc(who)}${r.sh.purchase_order_no ? ' · order ' + esc(r.sh.purchase_order_no) : ''}</div>
+      <div class="tl-docs"><div class="dl">${lines}${act ? `<div class="dact">${act}</div>` : ''}</div></div></div>`; }).join('');
+  list.querySelectorAll('.vrow').forEach(el => el.addEventListener('click', ev => { if(ev.target.closest('a')) return;
+    const s = STAGES.find(x => x.id === el.dataset.ship); if(s) select(s, true); }));
+  const states = rows.map(r => docState(DOCS.get(r.sh.id)).st), ok = states.filter(x => x === 'ok').length, open = rows.length - ok;
+  const mine = rows.filter(r => { const d = DOCS.get(r.sh.id); return d.mine && docState(d).st !== 'ok'; }).length;
+  const top = ok === rows.length ? 'ok' : ok ? 'part' : 'none';
+  sum.hidden = false;
+  sum.innerHTML = `<span class="ds st-${top}">${IC_DOC[top]}</span>
+    <span><b>${ok} of ${rows.length}</b> shipment${rows.length === 1 ? '' : 's'} verified by documents${mine ? ` · <em>${mine} need${mine === 1 ? 's' : ''} your upload</em>` : ''}</span>
+    <i style="--w:${Math.round(ok / rows.length * 100)}%"></i>`;
+  if(badge){ badge.hidden = !open; badge.textContent = open; requestAnimationFrame(glideView); }
+}
+async function loadDocs(){
+  if(DEMO || DOCS_OFF || !SRC.shipmentDocs) return;
+  const ids = [...new Set((CUR && CUR.ships || []).map(s => s.id))].filter(id => !DOCS.has(id));
+  if(ids.length){
+    try{ (await SRC.shipmentDocs(ids)).forEach(d => DOCS.set(d.shipment_id, d)); }
+    catch(e){ DOCS_OFF = true; console.warn('Shipment documents are off until smartuna_patch_shipment_docs.sql is run:', e.message || e); return; }
+  }
+  paintDocs();
 }
 
 /* ───────────────────────── search ───────────────────────── */
