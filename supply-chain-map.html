@@ -388,6 +388,20 @@
   .vrow .vroute i{flex:1;height:1px;background:var(--line,#dfe3e8)}
   .vrow .vwho{font-family:Consolas,ui-monospace,monospace;font-size:10.5px;color:var(--muted,#7a8291);margin:4px 0 0}
   .vrow .tl-docs .dl{padding:8px 0 0}
+  .vrow .vreq,.vrow .vshare{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;padding:9px 11px;border-radius:12px;background:var(--page,#f4f6f9);font-size:12.5px}
+  .vrow .vreq>div:first-child,.vrow .vshare>span{flex:1;min-width:180px}
+  .vrow .vreq small,.vrow .vshare small{display:block;font-family:Consolas,ui-monospace,monospace;font-size:10.5px;color:var(--muted,#7a8291);margin-top:2px}
+  .vrow .vreq b{font-weight:400}
+  .vrow .vreq .late{color:#c0392b;font-weight:400}
+  .vrow .vreq.in{background:rgba(47,111,237,.06);border:1px solid rgba(47,111,237,.18)}
+  .vrow .vreq.no{background:rgba(192,57,43,.06);color:#a12f2f}
+  .vrow .vreq.ok{background:rgba(31,157,99,.07);color:#1f9d63}
+  .vrow .vshare span{display:flex;flex-direction:column}
+  .vrow .vshare span svg{display:none}
+  .vrow .vra{display:flex;gap:6px;flex-wrap:wrap}
+  .tl-docs .da{cursor:pointer;font:inherit;font-size:12px;background:transparent}
+  .tl-docs .da.g{border-color:var(--line,#dfe3e8);color:inherit}
+  .tl-docs .da.g:hover{border-color:#2f6fed;color:#2f6fed;background:transparent}
   /* shipment documents */
   .tl-docs:empty{display:none}
   .tl-docs{margin-top:10px}
@@ -1810,7 +1824,7 @@ function renderSide(T){
 /* ───────────────────────── shipment documents ─────────────────────────
    Each shipment needs a Bill of Lading (sea only), an invoice and a packing list in the Evidence buckets.
    The exporter (or, without one, the shipment's own organisation) uploads them; everyone else sees who it is waiting on. */
-let DOCS = new Map(), DOCS_OFF = false;
+let DOCS = new Map(), DOCS_OFF = false, REQS = new Map(), REQ_OFF = false;
 const DOC_KINDS = [['bl', 'Bill of Lading'], ['inv', 'Invoice'], ['pl', 'Packing list']];
 const IC_DOC = { ok:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>',
   part:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M12 8v5"/><path d="M12 16.5v.01"/></svg>',
@@ -1859,16 +1873,55 @@ function paintDocs(){
     const lines = need.map(([k, l]) => d['has_' + k] > 0
       ? `<div class="dr ok">${IC_DOC.yes}<span>${l}</span><em>uploaded</em></div>`
       : `<div class="dr no">${IC_DOC.no}<span>${l}</span><em>${d.mine ? 'missing · your action' : 'missing'}</em></div>`).join('');
-    const act = !missing.length ? '' : d.mine ? `<a class="da" href="${upload}">Upload to the Bucket</a>` : (ask ? `<a class="da" href="${ask}">Request from ${esc(who)}</a>` : '');
+    const reqs = REQS.get(r.sh.id) || [], DQ = window.DocReq;
+    const msg = id => id ? 'messages.html?' + new URLSearchParams({ org:id }) : '';
+    const dueTxt = q => { const n = DQ ? DQ.daysLeft(q.due_date) : 0; return `due ${DQ ? DQ.day(q.due_date) : q.due_date} · ${n < 0 ? `<b class="late">${-n} day${n === -1 ? '' : 's'} late</b>` : n === 0 ? 'today' : n + ' day' + (n === 1 ? '' : 's') + ' left'}`; };
+    let reqHtml = '', act = '';
+    if(d.mine){
+      // requests addressed to my organisation
+      reqHtml = reqs.filter(q => q.role === 'responsible' && q.status === 'open').map(q => `<div class="vreq in">
+          <div><b>${esc(q.requester_name || 'A partner')}</b> requested ${q.kinds.map(k => DQ.KIND[k]).join(', ')}<small>${dueTxt(q)}${q.note ? ' · ' + esc(q.note) : ''}</small></div>
+          <div class="vra"><button type="button" class="da" data-share="${q.id}">Share…</button><button type="button" class="da g" data-decline="${q.id}">Decline</button>${q.requester_id ? `<a class="da g" href="${msg(q.requester_id)}">Message</a>` : ''}</div></div>`).join('');
+      act = missing.length ? `<a class="da" href="${upload}">Upload to the Bucket</a>` : '';
+    } else if(!REQ_OFF && DQ){
+      const mineReqs = reqs.filter(q => q.role === 'requester'), open = mineReqs.find(q => q.status === 'open'), last = mineReqs[0];
+      const shared = mineReqs.flatMap(q => q.shared || []).filter((x, i, a) => a.findIndex(y => y.id === x.id) === i);
+      reqHtml = shared.map(x => `<div class="vshare"><span>${IC_DOC.yes}${esc(x.type || 'Document')}<small>${[x.file ? esc(x.file) : '', 'shared by ' + esc(who) + (x.at && window.DocReq ? ' · ' + DocReq.day(x.at) : '')].filter(Boolean).join(' · ')}</small></span>
+          <button type="button" class="da g" data-prev="${esc(x.id)}">Preview</button><button type="button" class="da g" data-dl="${esc(x.id)}">Download</button></div>`).join('');
+      if(open) reqHtml += `<div class="vreq"><div>Requested ${DQ.day(open.created_at)} · ${open.kinds.map(k => DQ.KIND[k]).join(', ')}<small>${dueTxt(open)}${open.reminded_at ? ' · reminded ' + DQ.day(open.reminded_at) : ''}</small></div>
+          <div class="vra"><button type="button" class="da g" data-remind="${open.id}">Remind</button><button type="button" class="da g" data-cancelreq="${open.id}">Cancel</button>${d.responsible_id ? `<a class="da g" href="${msg(d.responsible_id)}">Message</a>` : ''}</div></div>`;
+      else if(last && last.status === 'declined') reqHtml += `<div class="vreq no"><div>Declined by ${esc(who)}<small>${esc(last.decline_reason || '')}</small></div></div>`;
+      else if(last && last.status === 'fulfilled' && !missing.length) reqHtml += `<div class="vreq ok"><div>Request fulfilled ${DQ.day(last.closed_at)}</div></div>`;
+      act = missing.length && !open && d.responsible_id ? `<button type="button" class="da" data-ask="1">${last && last.status === 'declined' ? 'Request again' : 'Request documents'}</button>` : '';
+    } else {
+      act = !missing.length ? '' : (ask ? `<a class="da" href="${ask}">Request from ${esc(who)}</a>` : '');
+    }
     const lbl = st === 'ok' ? 'Verified' : st === 'part' ? `${have.length} of ${need.length}` : 'Unverified';
     return `<div class="vrow" data-st="${st}" data-ship="${esc(r.stage.id)}">
       <div class="vh"><span class="vic">${IC[r.mode] || IC.Sea}</span><div class="vt"><b>${esc(r.sh.shipment_ref || 'Shipment')}</b><small>${esc(r.mode || '')} · ${esc(dr(r.date, r.dateEnd))}</small></div>
         <span class="vst st-${st}">${IC_DOC[st]}${lbl}</span></div>
       <div class="vroute"><span>${esc(r.a.short || r.a.name || '—')}</span><i></i><span>${esc(r.b.short || r.b.name || '—')}</span></div>
       <div class="vwho">${d.mine ? 'Your organisation uploads these' : 'Uploaded by ' + esc(who)}${r.sh.purchase_order_no ? ' · order ' + esc(r.sh.purchase_order_no) : ''}</div>
-      <div class="tl-docs"><div class="dl">${lines}${act ? `<div class="dact">${act}</div>` : ''}</div></div></div>`; }).join('');
-  list.querySelectorAll('.vrow').forEach(el => el.addEventListener('click', ev => { if(ev.target.closest('a')) return;
-    const s = STAGES.find(x => x.id === el.dataset.ship); if(s) select(s, true); }));
+      <div class="tl-docs"><div class="dl">${lines}${reqHtml}${act ? `<div class="dact">${act}</div>` : ''}</div></div></div>`; }).join('');
+  list.querySelectorAll('.vrow').forEach(el => el.addEventListener('click', async ev => {
+    if(ev.target.closest('a')) return;
+    const b = ev.target.closest('button[data-ask],button[data-share],button[data-decline],button[data-remind],button[data-cancelreq],button[data-prev],button[data-dl]');
+    const st = STAGES.find(x => x.id === el.dataset.ship);
+    if(!b){ if(st) select(st, true); return; }
+    ev.stopPropagation();
+    const sh = st && st.ship, d = sh && DOCS.get(sh.id), DQ = window.DocReq; if(!sh || !d || !DQ) return;
+    const reqs = REQS.get(sh.id) || [], q = id => reqs.find(x => x.id === id), docOf = id => reqs.flatMap(x => x.shared || []).find(x => x.id === id);
+    let changed = false;
+    if(b.dataset.ask) changed = await DQ.ask(db, { shipmentId:sh.id, ref:sh.shipment_ref, po:sh.purchase_order_no, responsible:d.responsible_name,
+      kinds:docState(d).need.map(([k]) => k), missing:docState(d).need.filter(([k]) => !(d['has_' + k] > 0)).map(([k]) => k) });
+    else if(b.dataset.share) changed = await DQ.share(db, q(b.dataset.share));
+    else if(b.dataset.decline) changed = await DQ.decline(db, q(b.dataset.decline));
+    else if(b.dataset.remind) changed = await DQ.remind(db, q(b.dataset.remind));
+    else if(b.dataset.cancelreq) changed = await DQ.cancel(db, q(b.dataset.cancelreq));
+    else if(b.dataset.prev) return DQ.preview(db, docOf(b.dataset.prev));
+    else if(b.dataset.dl) return DQ.download(db, docOf(b.dataset.dl));
+    if(changed){ DOCS.delete(sh.id); await loadDocs(); }
+  }));
   const states = rows.map(r => docState(DOCS.get(r.sh.id)).st), ok = states.filter(x => x === 'ok').length, open = rows.length - ok;
   const mine = rows.filter(r => { const d = DOCS.get(r.sh.id); return d.mine && docState(d).st !== 'ok'; }).length;
   const top = ok === rows.length ? 'ok' : ok ? 'part' : 'none';
@@ -1883,7 +1936,12 @@ async function loadDocs(){
   const ids = [...new Set((CUR && CUR.ships || []).map(s => s.id))].filter(id => !DOCS.has(id));
   if(ids.length){
     try{ (await SRC.shipmentDocs(ids)).forEach(d => DOCS.set(d.shipment_id, d)); }
-    catch(e){ DOCS_OFF = true; console.warn('Shipment documents are off until smartuna_patch_shipment_docs.sql is run:', e.message || e); return; }
+    catch(e){ DOCS_OFF = true; console.warn('Shipment documents are off until smartuna_patch_shipment_docs.sql is run:', e.message || e); paintDocs(); return; }
+  }
+  if(!REQ_OFF && window.DocReq){
+    const all = [...new Set((CUR && CUR.ships || []).map(s => s.id))];
+    const m = await DocReq.forShipments(db, all);
+    if(m === null) REQ_OFF = true; else REQS = m;
   }
   paintDocs();
 }
@@ -1951,10 +2009,15 @@ $('tries').innerHTML = tries.length ? tries.map(c => `<button type="button" data
 $('tries').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; if(b.dataset.demo) location.href = 'supply-chain-map.html?demo=1&lot=BMY001'; else run(b.dataset.c); });
 
 if(P.get('lot')) run(P.get('lot'));
+else if(P.get('shipment') && db && !DEMO){   // from a document notification: trace the shipment through one of its lots
+  db.from('shipment_batches').select('batch_lot').eq('shipment_id', P.get('shipment')).not('batch_lot', 'is', null).limit(1)
+    .then(({ data }) => { if(data && data[0] && data[0].batch_lot) run(data[0].batch_lot); });
+}
 else if(!db) $('mSub').textContent = 'Offline: showing the sample chain.';
 })();
 
 </script>
+<script src="doc-requests.js"></script>
 <script src="notifications.js"></script>
 
 <script src="module-loader.js"></script>

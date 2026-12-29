@@ -196,6 +196,23 @@
 
   @media (max-width:760px){ .grid{grid-template-columns:1fr} .search-wrap{width:100%} .search-wrap kbd{display:none} .count{margin-left:0} .seg{overflow-x:auto;max-width:100%} }
 
+  /* document requests addressed to my organisation */
+  .rq{background:var(--white);border:1px solid var(--line);border-radius:20px;padding:18px 20px;margin:0 0 18px}
+  .rq-h{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:10px}
+  .rq-h h2{margin:2px 0 0;font-size:18px;font-weight:300}
+  .rq-k{font-family:var(--mono,Consolas,monospace);font-size:11px;color:var(--faint)}
+  .rq-n{font-family:var(--mono,Consolas,monospace);font-size:11px;color:var(--muted)}
+  .rq-i{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line2)}
+  .rq-i:first-child{border-top:0}
+  .rq-m{flex:1;min-width:260px}
+  .rq-m b{font-weight:400}
+  .rq-m small{display:block;font-family:var(--mono,Consolas,monospace);font-size:11px;color:var(--muted);margin-top:3px}
+  .rq-m .late{color:#c0392b}
+  .rq-docs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .rq-docs span{font-size:11.5px;border-radius:999px;padding:3px 9px;border:1px solid var(--line);color:var(--muted)}
+  .rq-docs span.ok{border-color:rgba(31,157,99,.35);color:#1f9d63;background:rgba(31,157,99,.06)}
+  .rq-a{display:flex;gap:6px;flex-wrap:wrap}
+  .rq-a .btn{height:34px;padding:0 14px;font-size:12.5px}
 </style>
 </head>
 <body>
@@ -301,6 +318,10 @@
 </section>
 
 <main><div class="wrap">
+  <section class="rq" id="reqBox" hidden>
+    <div class="rq-h"><div><div class="rq-k">// document requests</div><h2>Requested from you</h2></div><span class="rq-n" id="reqCount"></span></div>
+    <div id="reqList"></div>
+  </section>
   <div class="toolbar">
     <label class="search-wrap" for="search">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -470,7 +491,31 @@ async function load(){
 
 
 
+/* requests from partners for this organisation's shipment documents */
+async function loadRequests(){
+  if(!dbClient||!window.DocReq) return;
+  const rows=await DocReq.inbox(dbClient); const box=$('reqBox');
+  if(!rows||!rows.length){ box.hidden=true; return; }
+  box.hidden=false; $('reqCount').textContent=rows.length+' open';
+  $('reqList').innerHTML=rows.map(r=>{
+    const n=DocReq.daysLeft(r.due_date), have=r.have||[];
+    const due=n<0?`<span class="late">${-n} day${n===-1?'':'s'} late</span>`:n===0?'due today':`due ${DocReq.day(r.due_date)} · ${n} day${n===1?'':'s'} left`;
+    const up='evidence-list.html?'+new URLSearchParams({new:'1',shipment:r.shipment_id,...(r.purchase_order_no?{po:r.purchase_order_no}:{})});
+    return `<div class="rq-i"><div class="rq-m"><b>${DocReq.esc(r.requester_name||'A partner')}</b> · shipment ${DocReq.esc(r.shipment_ref||'')}${r.purchase_order_no?' · order '+DocReq.esc(r.purchase_order_no):''}
+        <small>${due}${r.note?' · '+DocReq.esc(r.note):''}</small>
+        <div class="rq-docs">${r.kinds.map(k=>`<span class="${have.includes(k)?'ok':''}">${DocReq.KIND[k]}${have.includes(k)?' · uploaded':''}</span>`).join('')}</div></div>
+      <div class="rq-a"><a class="btn btn-primary" href="${up}">Upload</a><button class="btn" data-share="${r.id}">Share…</button><button class="btn" data-decline="${r.id}">Decline</button>${r.requester_id?`<a class="btn" href="messages.html?${new URLSearchParams({org:r.requester_id})}">Message</a>`:''}</div></div>`;
+  }).join('');
+  $('reqList').querySelectorAll('[data-share],[data-decline]').forEach(b=>b.onclick=async()=>{
+    const r=rows.find(x=>x.id===(b.dataset.share||b.dataset.decline)); if(!r) return;
+    const ok=b.dataset.share?await DocReq.share(dbClient,r):await DocReq.decline(dbClient,r);
+    if(ok) loadRequests();
+  });
+  if(QS.get('requests')==='1') box.scrollIntoView({behavior:'smooth',block:'start'});
+}
+
 load().then(()=>{
+  loadRequests();
   if(QS.get('new')!=='1') return;
   // a bucket for this shipment already exists (linked, or same order number): open it instead of making a second one
   const po=(QS.get('po')||'').trim(), key=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -489,5 +534,6 @@ document.addEventListener('keydown',e=>{
 if (typeof window.launchModule !== 'function') { window.launchModule = function(url){ window.location.href = url; }; }
 </script>
 <script src="notifications.js"></script>
+<script src="doc-requests.js"></script>
 </body>
 </html>
