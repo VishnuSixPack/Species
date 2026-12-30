@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Experiments · SmarTuna Dev Lab</title>
+<link rel="icon" type="image/png" href="sc-blue-logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <style>
   :root{
@@ -16,18 +17,18 @@
   }
   *{box-sizing:border-box}
   body{margin:0;font-family:Poppins,system-ui,sans-serif;font-weight:400;color:var(--ink);background:var(--page);font-size:14px;padding-bottom:150px}
-  b,strong,h1,h2,h3{font-weight:500}
+  b,strong,h1,h2,h3{font-weight:400}
   .wrap{max-width:900px;margin:0 auto;padding:22px 20px}
   h1{font-family:var(--mono);font-size:22px;margin:0 0 4px;letter-spacing:.01em}
   .lead{color:var(--muted);margin:0 0 20px}
   .note{border:1px solid var(--warn-line);border-left:3px solid var(--warn);border-radius:8px;padding:12px 16px 12px 34px;position:relative;font-size:13px;color:#3f3f46;margin-bottom:20px;max-width:560px}
-  .note::before{content:"!";position:absolute;left:14px;top:11px;color:var(--warn);font-family:var(--mono)}
-  .note b{font-weight:500}
+  .note::before{content:"";position:absolute;left:13px;top:14px;width:13px;height:13px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23a16207' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M8 1.8 15 14H1z'/%3E%3Cpath d='M8 6.5v3.5M8 12v.01'/%3E%3C/svg%3E") no-repeat center/contain}
+  .note b{font-weight:400;color:var(--ink)}
   button,input,select,textarea{font:inherit;color:inherit}
   .mono{font-family:var(--mono)}
 
   /* add box */
-  .add{border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:18px;background:var(--soft)}
+  .add{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:16px;background:var(--soft)}
   .add-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .add label{font-family:var(--mono);font-size:12px;color:var(--muted);display:block;margin-bottom:6px}
   .add input,.add select{height:36px;border:1px solid var(--line);border-radius:7px;padding:0 10px;background:#fff;outline:none}
@@ -39,44 +40,66 @@
   .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
   .btn.primary:hover{background:#2560d6}
   .btn:disabled{opacity:.55;cursor:default}
-  .msg{font-size:12.5px;margin-top:8px;min-height:18px;color:var(--muted)}
+  .msg{font-size:12.5px;margin-top:8px;color:var(--muted)}
+  .msg:empty{display:none}
   .msg.ok{color:var(--ok)} .msg.bad{color:var(--bad)} .msg.warn{color:var(--warn)}
   .msg a{color:var(--accent);cursor:pointer;text-decoration:underline}
 
   /* toolbar */
   .bar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
-  .tabs{display:flex;gap:2px;border:1px solid var(--line);border-radius:8px;padding:3px}
-  .tabs button{border:0;background:none;padding:4px 10px;border-radius:6px;cursor:pointer;font-family:var(--mono);font-size:12.5px;color:#3f3f46}
-  .tabs button span{color:var(--faint);margin-left:3px}
-  .tabs button.on{background:#eef2fb;color:var(--ink)}
-  .search{height:30px;border:1px solid var(--line);border-radius:7px;padding:0 10px;font-size:12.5px;width:200px;outline:none}
+  .pills{position:relative;display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:999px;padding:3px;background:#fff}
+  .pills .slider{position:absolute;top:3px;bottom:3px;left:0;width:0;border-radius:999px;background:#eef2fb;transition:transform .25s ease,width .25s ease;pointer-events:none}
+  .pills button{position:relative;border:0;background:none;padding:4px 11px;border-radius:999px;cursor:pointer;font-family:var(--mono);font-size:12px;color:#3f3f46;white-space:nowrap}
+  .pills button span{color:var(--faint);margin-left:4px}
+  .pills button.on{color:var(--ink)}
+  .search{height:30px;border:1px solid var(--line);border-radius:7px;padding:0 10px 0 28px;font-size:12.5px;width:190px;outline:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%239aa1ad' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='6' cy='6' r='4.5'/%3E%3Cpath d='M9.5 9.5 13 13'/%3E%3C/svg%3E") no-repeat 9px 50%}
   .search:focus{border-color:var(--accent)}
   .bar .right{display:flex;gap:8px;align-items:center}
   .bar .btn{height:30px;font-size:12px}
+  .sort{height:30px;border:1px solid var(--line);border-radius:7px;padding:0 8px;font-family:var(--mono);font-size:12px;background:#fff;cursor:pointer}
+  svg.i{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
 
   /* list */
   .list{border:1px solid var(--line);border-radius:10px;overflow:hidden}
-  .row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line2)}
+  .grp{display:flex;align-items:center;gap:8px;width:100%;border:0;border-bottom:1px solid var(--line2);background:var(--soft);padding:7px 14px;cursor:pointer;font-family:var(--mono);font-size:11.5px;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;text-align:left}
+  .grp:hover{color:var(--ink)}
+  .grp .chev{transition:transform .2s ease}
+  .grp.shut .chev{transform:rotate(-90deg)}
+  .grp .n{color:var(--faint);text-transform:none}
+  .grp .miss{margin-left:auto;color:var(--bad);text-transform:none;letter-spacing:0}
+  .row{display:grid;grid-template-columns:minmax(150px,1.1fr) minmax(0,1.6fr) 72px 96px 28px;align-items:center;gap:12px;padding:5px 14px;border-bottom:1px solid var(--line2);min-height:38px}
+  .row:hover{background:#fcfcfd}
   .row:last-child{border-bottom:0}
   .row.flash{animation:flash 1.6s ease}
   @keyframes flash{0%{background:#eaf1ff}100%{background:transparent}}
-  .main{flex:1;min-width:0}
-  .name{font-family:var(--mono);font-size:14px}
-  .name a{color:var(--accent);font-size:12px;margin-left:8px;text-decoration:none}
-  .name a:hover{text-decoration:underline}
-  .desc{color:#3f3f46;font-size:13px;margin-top:2px;cursor:text;border-radius:4px;padding:0 2px;margin-left:-2px}
+  .name{display:flex;align-items:center;gap:7px;min-width:0;font-family:var(--mono);font-size:13px}
+  .name a{display:flex;align-items:center;gap:7px;min-width:0;color:var(--ink);text-decoration:none}
+  .name a:hover{color:var(--accent)}
+  .name .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .name .ext{color:var(--faint);opacity:0;transition:opacity .15s}
+  .name a:hover .ext{opacity:1;color:var(--accent)}
+  .dot{width:7px;height:7px;border-radius:50%;flex:none;background:#d5d9e0}
+  .dot.f{background:var(--ok)} .dot.m{background:var(--bad)}
+  .desc{color:#3f3f46;font-size:12.5px;cursor:text;border-radius:4px;padding:2px 4px;margin-left:-4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   .desc:hover{background:var(--soft)}
   .desc.empty{color:var(--faint)}
-  .desc-in{width:100%;border:1px solid var(--accent);border-radius:5px;padding:3px 6px;font-size:13px;outline:none}
-  .meta{font-family:var(--mono);font-size:11.5px;color:var(--faint);margin-top:4px}
-  .meta .f{color:var(--ok)} .meta .m{color:var(--bad)} .meta .u{color:var(--faint)}
-  .status{height:30px;border:1px solid var(--line);border-radius:6px;padding:0 8px;font-family:var(--mono);font-size:12px;background:#fff;cursor:pointer;min-width:82px}
+  .desc-in{width:100%;border:1px solid var(--accent);border-radius:5px;padding:3px 6px;font-size:12.5px;outline:none}
+  .when{font-family:var(--mono);font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .status{height:28px;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-family:var(--mono);font-size:11.5px;background:#fff;cursor:pointer;width:100%}
   .status.testing{background:#fdf7e7;border-color:#ecdcae;color:#7c5c09}
   .status.building{background:#eef4ff;border-color:#cddcfb;color:#1e4fb8}
   .status.shipped{background:#ecf8f0;border-color:#c7e8d2;color:#166534}
-  .x{width:30px;height:30px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer;color:var(--muted);font-size:14px;line-height:1}
-  .x:hover{border-color:#f0b4ae;color:var(--bad)}
+  .x{width:28px;height:28px;border:1px solid transparent;border-radius:6px;background:none;cursor:pointer;color:var(--faint);display:flex;align-items:center;justify-content:center;padding:0}
+  .row:hover .x{border-color:var(--line);color:var(--muted)}
+  .x:hover{border-color:#f0b4ae!important;color:var(--bad)!important}
+  .x svg{pointer-events:none}
   .empty-state{padding:34px;text-align:center;color:var(--muted);font-size:13px}
+  .legend{display:flex;gap:14px;font-family:var(--mono);font-size:11px;color:var(--faint);margin:8px 2px 0}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  @media (max-width:720px){
+    .row{grid-template-columns:minmax(0,1fr) 96px 30px;row-gap:2px}
+    .row .desc{grid-column:1/-1;grid-row:2} .row .when{display:none}
+  }
 
   /* sign in */
   .auth{max-width:340px;margin:40px auto;border:1px solid var(--line);border-radius:12px;padding:22px}
@@ -122,19 +145,21 @@
         <input id="fName" placeholder="file-name.html" spellcheck="false">
         <input id="fDesc" placeholder="What is it? (optional)">
         <select id="fStatus" aria-label="Status"><option>idea</option><option>building</option><option>testing</option><option>shipped</option></select>
-        <button class="btn primary" id="addBtn" type="submit">+ Add</button>
+        <button class="btn primary" id="addBtn" type="submit"><svg class="i" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>Add</button>
       </div>
       <div class="msg" id="addMsg"></div>
     </form>
 
     <div class="bar">
-      <div class="tabs" id="tabs"></div>
+      <div class="pills" id="tabs"></div>
       <div class="right">
-        <input class="search" id="q" placeholder="search…" spellcheck="false">
-        <button class="btn" id="checkBtn" type="button">&#8635; check files</button>
+        <input class="search" id="q" placeholder="search" spellcheck="false">
+        <select class="sort" id="sort" aria-label="Sort"><option value="new">newest</option><option value="name">name</option></select>
+        <button class="btn" id="checkBtn" type="button"><svg class="i" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.7-4"/><path d="M13.5 2.5V5H11"/></svg>check files</button>
       </div>
     </div>
     <div class="list" id="list"><div class="empty-state">loading…</div></div>
+    <div class="legend"><span><i class="dot f"></i>file opens</span><span><i class="dot m"></i>file missing</span><span><i class="dot"></i>not checked</span></div>
   </div>
 </div>
 
@@ -163,6 +188,8 @@ function log(level, text) {
 $("clr").onclick = () => $("log").innerHTML = "";
 
 function setMsg(el, cls, html) { el.className = "msg " + (cls || ""); el.innerHTML = html; }
+// "Dec 26" this year, "Dec 26, 2025" before
+const shortDate = d => { if (!d) return ""; const x = new Date(d); return x.toLocaleDateString("en-US", x.getFullYear() === new Date().getFullYear() ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "2-digit" }); };
 const fmtDate = d => d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
 
 // "/dev/Report-Center.html " -> "dev/Report-Center.html"; adds .html when there is no extension
@@ -208,30 +235,60 @@ async function load() {
   rows = data; render(); log("ok", `loaded ${rows.length} experiments`);
 }
 
+const ORDER = ["building", "testing", "idea", "shipped"];          // groups, most active first
+const LABEL = { building: "Building", testing: "Testing", idea: "Ideas", shipped: "Shipped" };
+let shut = new Set(["shipped"]);                                       // collapsed groups (remembered on this PC)
+try { const v = JSON.parse(localStorage.getItem("devlab-shut") || "null"); if (Array.isArray(v)) shut = new Set(v); } catch {}
+try { const v = localStorage.getItem("devlab-sort"); if (v) $("sort").value = v; } catch {}
+const ICON_OPEN = `<svg class="i ext" viewBox="0 0 16 16"><path d="M9 3h4v4M13 3 7.5 8.5M11 9.5V13H3V5h3.5"/></svg>`;
+const ICON_X = `<svg class="i" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>`;
+const ICON_CHEV = `<svg class="i chev" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg>`;
+
+function rowHtml(r, flashId) {
+  const path = r.file_path || r.file_name, f = found[r.id];
+  const dot = f === true ? "f" : f === false ? "m" : "", dotTip = f === true ? "file opens" : f === false ? "file missing" : "not checked";
+  const who = r.created_by_email ? " · " + esc(r.created_by_email.split("@")[0]) : "";
+  return `<div class="row${r.id === flashId ? " flash" : ""}" data-id="${r.id}">
+      <div class="name"><i class="dot ${dot}" title="${dotTip}"></i><a href="${esc(path)}" target="_blank" rel="noopener" title="${esc(path)}"><span class="t">${esc(r.title || r.file_name)}</span>${ICON_OPEN}</a></div>
+      <div class="desc${r.description ? "" : " empty"}" data-edit title="${r.description ? esc(r.description) + "\n\n" : ""}click to edit">${r.description ? esc(r.description) : "add a description"}</div>
+      <div class="when" title="created ${fmtDate(r.created_at)}${who}">${shortDate(r.created_at)}</div>
+      <select class="status ${r.status}" aria-label="status">${STATUSES.map(s => `<option${s === r.status ? " selected" : ""}>${s}</option>`).join("")}</select>
+      <button class="x" type="button" title="remove from list" aria-label="remove">${ICON_X}</button>
+    </div>`;
+}
+
 function render(flashId) {
   const counts = { all: rows.length }; STATUSES.forEach(s => counts[s] = rows.filter(r => r.status === s).length);
-  $("tabs").innerHTML = ["all", ...STATUSES].map(s => `<button type="button" data-s="${s}" class="${s === filter ? "on" : ""}">${s}<span>${counts[s]}</span></button>`).join("");
-  const q = $("q").value.trim().toLowerCase();
+  $("tabs").innerHTML = `<i class="slider"></i>` + ["all", ...ORDER].map(s => `<button type="button" data-s="${s}" class="${s === filter ? "on" : ""}">${s}<span>${counts[s]}</span></button>`).join("");
+  moveSlider();
+  const q = $("q").value.trim().toLowerCase(), sort = $("sort").value;
   const shown = rows.filter(r => (filter === "all" || r.status === filter) &&
     (!q || [r.file_name, r.title, r.description].some(v => (v || "").toLowerCase().includes(q))));
+  shown.sort(sort === "name"
+    ? (a, b) => (a.title || a.file_name).localeCompare(b.title || b.file_name, undefined, { numeric: true, sensitivity: "base" })
+    : (a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
   if (!shown.length) {
     $("list").innerHTML = `<div class="empty-state">${rows.length ? "Nothing matches." : "No experiments yet. Add your first file above."}</div>`; return;
   }
-  $("list").innerHTML = shown.map(r => {
-    const path = r.file_path || r.file_name, f = found[r.id];
-    const fTxt = f === true ? `<span class="f">&#9679; found</span>` : f === false ? `<span class="m">&#9679; missing</span>` : `<span class="u">&#9679; not checked</span>`;
-    const who = r.created_by_email ? " by " + esc(r.created_by_email.split("@")[0]) : "";
-    return `<div class="row${r.id === flashId ? " flash" : ""}" data-id="${r.id}">
-      <div class="main">
-        <div class="name">${esc(r.title || r.file_name)}<a href="${esc(path)}" target="_blank" rel="noopener">open &#8599;</a></div>
-        <div class="desc${r.description ? "" : " empty"}" data-edit title="click to edit">${r.description ? esc(r.description) : "add a description"}</div>
-        <div class="meta">${esc(path)} ${fTxt} · created ${fmtDate(r.created_at)}${who}</div>
-      </div>
-      <select class="status ${r.status}" aria-label="status">${STATUSES.map(s => `<option${s === r.status ? " selected" : ""}>${s}</option>`).join("")}</select>
-      <button class="x" type="button" title="remove from list" aria-label="remove">&times;</button>
-    </div>`;
+  // one status picked, or searching: a flat list. Otherwise grouped by status.
+  if (filter !== "all" || q) { $("list").innerHTML = shown.map(r => rowHtml(r, flashId)).join(""); return; }
+  const flashRow = rows.find(r => r.id === flashId);
+  if (flashRow) shut.delete(flashRow.status);                        // never hide the row we just pointed at
+  $("list").innerHTML = ORDER.map(s => {
+    const g = shown.filter(r => r.status === s); if (!g.length) return "";
+    const miss = g.filter(r => found[r.id] === false).length, closed = shut.has(s);
+    return `<button type="button" class="grp${closed ? " shut" : ""}" data-g="${s}" aria-expanded="${!closed}">${ICON_CHEV}${LABEL[s]}<span class="n">${g.length}</span>${miss ? `<span class="miss">${miss} missing</span>` : ""}</button>`
+      + (closed ? "" : g.map(r => rowHtml(r, flashId)).join(""));
   }).join("");
 }
+
+function moveSlider() {
+  const on = $("tabs").querySelector("button.on"), sl = $("tabs").querySelector(".slider");
+  if (!on || !sl) return;
+  sl.style.width = on.offsetWidth + "px"; sl.style.transform = `translateX(${on.offsetLeft}px)`;
+}
+window.addEventListener("resize", moveSlider);
+$("sort").onchange = () => { try { localStorage.setItem("devlab-sort", $("sort").value); } catch {} render(); };
 
 $("tabs").onclick = e => { const b = e.target.closest("button"); if (!b) return; filter = b.dataset.s; render(); };
 $("q").oninput = () => render();
@@ -274,16 +331,22 @@ $("fName").oninput = () => { delete $("addForm").dataset.force; setMsg($("addMsg
 $("list").addEventListener("change", async e => {
   if (!e.target.classList.contains("status")) return;
   const id = e.target.closest(".row").dataset.id, r = rows.find(x => x.id === id), prev = r.status, next = e.target.value;
-  r.status = next; render();
+  r.status = next; render(id);
   const { error } = await sb.from(TABLE).update({ status: next }).eq("id", id);
   if (error) { r.status = prev; render(); log("err", error.message); return; }
   log("ok", `${r.file_name} → ${next}`);
 });
 
 $("list").addEventListener("click", async e => {
+  const grp = e.target.closest(".grp");
+  if (grp) {
+    const g = grp.dataset.g; shut.has(g) ? shut.delete(g) : shut.add(g);
+    try { localStorage.setItem("devlab-shut", JSON.stringify([...shut])); } catch {}
+    render(); return;
+  }
   const row = e.target.closest(".row"); if (!row) return;
   const r = rows.find(x => x.id === row.dataset.id);
-  if (e.target.classList.contains("x")) {
+  if (e.target.closest(".x")) {
     if (!confirm(`Remove ${r.file_name} from the list?\n\nThe file itself stays on the site.`)) return;
     const { error } = await sb.from(TABLE).delete().eq("id", r.id);
     if (error) { log("err", error.message); return; }
