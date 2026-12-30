@@ -661,7 +661,20 @@ async function autoSplit(){
   const btn=$('aiSplitBtn'); btn.disabled=true; btn.textContent='Reading…';
   $('splitSub').textContent='The AI is reading the pages to find each document…';
   try{
-    const {data,error}=await dbClient.functions.invoke('doc-ai',{body:{action:'split',path:SPLIT_PATH,pages:SPLIT_PDF.numPages}});
+    // the pages as pictures too, for AI models that cannot open a PDF (scans included)
+    const images=[];
+    if(SPLIT_PDF.numPages<=40){
+      for(let n=1;n<=SPLIT_PDF.numPages;n++){
+        $('splitSub').textContent=`Preparing page ${n} of ${SPLIT_PDF.numPages}…`;
+        const page=await SPLIT_PDF.getPage(n), v0=page.getViewport({scale:1}), vp=page.getViewport({scale:Math.min(2,1100/v0.width)});
+        const c=document.createElement('canvas'); c.width=Math.round(vp.width); c.height=Math.round(vp.height);
+        const ctx=c.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,c.width,c.height);
+        await page.render({canvasContext:ctx,viewport:vp}).promise;
+        images.push(c.toDataURL('image/jpeg',0.6).split(',')[1]);
+      }
+    }
+    $('splitSub').textContent='The AI is reading the pages to find each document…';
+    const {data,error}=await dbClient.functions.invoke('doc-ai',{body:{action:'split',path:SPLIT_PATH,pages:SPLIT_PDF.numPages,images}});
     let msg=error&&error.message;
     if(error){ try{ const j=error.context&&await error.context.json(); if(j&&(j.error||j.message)) msg=j.error||j.message; }catch(e){} if(error.context&&error.context.status===404) msg='not found'; }
     if(error||!data||data.error) throw new Error(/not found|Failed to send|FunctionsFetchError/i.test(msg||'')?'AI document reading is not set up yet (the doc-ai function).':(msg||(data&&data.error)||'The AI could not read this file.'));
