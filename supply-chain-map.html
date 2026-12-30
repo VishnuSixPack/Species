@@ -419,6 +419,11 @@
   .tl-docs .dr.ok{color:#1f9d63}.tl-docs .dr.ok span{color:inherit}
   .tl-docs .dr.no svg{color:#c98a12}
   .tl-docs .dact{margin-top:8px}
+  .tl-docs .dr .up{display:inline-flex;align-items:center;gap:5px;border:1px solid #d8e2f8;background:#fff;color:#2f6fed;border-radius:999px;padding:2px 9px;font:inherit;font-size:11px;cursor:pointer;margin-left:6px;white-space:nowrap}
+  .tl-docs .dr .up:hover{border-color:#2f6fed;background:#f3f7ff}
+  .tl-docs .dr .up:disabled{opacity:.6;cursor:default}
+  .tl-docs .dr.no .up svg{color:currentColor}
+  .tl-docs .dr.drop{background:#f3f7ff;border-radius:6px;outline:1px dashed #2f6fed}
   .tl-docs .da{display:inline-flex;align-items:center;border:1px solid #2f6fed;color:#2f6fed;border-radius:999px;padding:5px 12px;font-size:12px;text-decoration:none}
   .tl-docs .da:hover{background:#2f6fed;color:#fff}
   .tl-docsum{position:relative;display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line,#e6e8ec);border-radius:14px;font-size:12.5px;overflow:hidden}
@@ -1826,6 +1831,47 @@ function renderSide(T){
    The exporter (or, without one, the shipment's own organisation) uploads them; everyone else sees who it is waiting on. */
 let DOCS = new Map(), DOCS_OFF = false, REQS = new Map(), REQ_OFF = false;
 const DOC_KINDS = [['bl', 'Bill of Lading'], ['inv', 'Invoice'], ['pl', 'Packing list']];
+const DOC_TYPE = { bl:'Bill of Lading', inv:'Invoice', pl:'Packing List' };      // the type names the Evidence pages use
+const IC_UP = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>';
+
+/* Upload one document straight from the Verification card. It goes into this shipment's bucket of the
+   responsible organisation: the linked one, else an open bucket with the same order number (it stays unlinked,
+   so other shipments of that order still see it), else a new bucket named after the order number, linked here. */
+async function uploadShipmentDoc(sh, d, kind, file){
+  const org = d.responsible_id;
+  if(!org) throw new Error('No organisation is responsible for this shipment.');
+  if(file.size > 50 * 1024 * 1024) throw new Error(file.name + ' is larger than 50 MB.');
+  const po = (sh.purchase_order_no || '').trim();
+  let bucket = d.my_buckets && d.my_buckets.length ? d.my_buckets[0].id : null;
+  if(!bucket){
+    const { data: linked } = await db.from('evidence_buckets').select('id').eq('organisation_id', org).eq('shipment_id', sh.id).limit(1);
+    bucket = linked && linked[0] && linked[0].id;
+  }
+  if(!bucket && po){
+    const { data: same } = await db.from('evidence_buckets').select('id').eq('organisation_id', org).is('shipment_id', null).ilike('purchase_order_no', po).limit(1);
+    if(same && same[0]) bucket = same[0].id;               // left unlinked: one order can cover several shipments
+  }
+  let created = false;
+  if(!bucket){
+    const { data, error } = await db.from('evidence_buckets').insert({ organisation_id: org, bucket_ref: po || sh.shipment_ref || 'Shipment documents',
+      purchase_order_no: po || null, shipment_id: sh.id, status: 'Linked' }).select('id').single();
+    if(error) throw error;
+    bucket = data.id; created = true;
+  }
+  const name = file.name.replace(/[^\w.\- ]+/g, '_');
+  const path = `${org}/${bucket}/${Date.now()}-${name}`;
+  const { error: ue } = await db.storage.from('evidence').upload(path, file, { contentType: file.type || undefined });
+  if(ue) throw new Error(/row-level security/i.test(ue.message || '') ? 'Storage refused the file: run smartuna_patch_evidence_storage.sql.' : ue.message);
+  const row = { bucket_id: bucket, organisation_id: org, file_name: file.name, mime_type: file.type || null, size_bytes: file.size, storage_path: path, doc_type: DOC_TYPE[kind] };
+  for(let k = 0; k < 5; k++){                              // leave out columns this database does not have
+    const { error } = await db.from('evidence_documents').insert(row);
+    if(!error) break;
+    const m = (error.message || '').match(/['"](\w+)['"]\s*column|column\s*['"]?(\w+)['"]?\s*(?:of relation|does not exist)/i), col = m && (m[1] || m[2]);
+    if(!col || !(col in row) || k === 4){ await db.storage.from('evidence').remove([path]); throw error; }
+    delete row[col];
+  }
+  return { bucket, created };
+}
 const IC_DOC = { ok:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>',
   part:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M12 8v5"/><path d="M12 16.5v.01"/></svg>',
   none:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>',
@@ -1872,7 +1918,7 @@ function paintDocs(){
       text:`Hello, could you upload the ${missing.join(', ').toLowerCase()} for shipment ${r.sh.shipment_ref || ''}${r.sh.purchase_order_no ? ' (order ' + r.sh.purchase_order_no + ')' : ''} to SmarTuna? Thank you.` }) : '';
     const lines = need.map(([k, l]) => d['has_' + k] > 0
       ? `<div class="dr ok">${IC_DOC.yes}<span>${l}</span><em>uploaded</em></div>`
-      : `<div class="dr no">${IC_DOC.no}<span>${l}</span><em>${d.mine ? 'missing · your action' : 'missing'}</em></div>`).join('');
+      : `<div class="dr no"${d.mine ? ` data-kind="${k}" title="Drop a file here, or press Upload"` : ''}>${IC_DOC.no}<span>${l}</span><em>missing</em>${d.mine ? `<button type="button" class="up" data-up="${k}">${IC_UP}Upload</button>` : ''}</div>`).join('');
     const reqs = REQS.get(r.sh.id) || [], DQ = window.DocReq;
     const msg = id => id ? 'messages.html?' + new URLSearchParams({ org:id }) : '';
     const dueTxt = q => { const n = DQ ? DQ.daysLeft(q.due_date) : 0; return `due ${DQ ? DQ.day(q.due_date) : q.due_date} · ${n < 0 ? `<b class="late">${-n} day${n === -1 ? '' : 's'} late</b>` : n === 0 ? 'today' : n + ' day' + (n === 1 ? '' : 's') + ' left'}`; };
@@ -1882,7 +1928,7 @@ function paintDocs(){
       reqHtml = reqs.filter(q => q.role === 'responsible' && q.status === 'open').map(q => `<div class="vreq in">
           <div><b>${esc(q.requester_name || 'A partner')}</b> requested ${q.kinds.map(k => DQ.KIND[k]).join(', ')}<small>${dueTxt(q)}${q.note ? ' · ' + esc(q.note) : ''}</small></div>
           <div class="vra"><button type="button" class="da" data-share="${q.id}">Share…</button><button type="button" class="da g" data-decline="${q.id}">Decline</button>${q.requester_id ? `<a class="da g" href="${msg(q.requester_id)}">Message</a>` : ''}</div></div>`).join('');
-      act = missing.length ? `<a class="da" href="${upload}">Upload to the Bucket</a>` : '';
+      act = d.my_buckets && d.my_buckets.length ? `<a class="da g" href="${upload}">Open the bucket</a>` : missing.length ? `<a class="da g" href="${upload}">Upload several in the Bucket</a>` : '';
     } else if(!REQ_OFF && DQ){
       const mineReqs = reqs.filter(q => q.role === 'requester'), open = mineReqs.find(q => q.status === 'open'), last = mineReqs[0];
       const shared = mineReqs.flatMap(q => q.shared || []).filter((x, i, a) => a.findIndex(y => y.id === x.id) === i);
@@ -1903,8 +1949,39 @@ function paintDocs(){
       <div class="vroute"><span>${esc(r.a.short || r.a.name || '—')}</span><i></i><span>${esc(r.b.short || r.b.name || '—')}</span></div>
       <div class="vwho">${d.mine ? 'Your organisation uploads these' : 'Uploaded by ' + esc(who)}${r.sh.purchase_order_no ? ' · order ' + esc(r.sh.purchase_order_no) : ''}</div>
       <div class="tl-docs"><div class="dl">${lines}${reqHtml}${act ? `<div class="dact">${act}</div>` : ''}</div></div></div>`; }).join('');
+  const startUpload = async (el, kind, file) => {
+    const st = STAGES.find(x => x.id === el.dataset.ship), sh = st && st.ship, d = sh && DOCS.get(sh.id);
+    if(!sh || !d || !file) return;
+    const line = el.querySelector(`.dr[data-kind="${kind}"]`), btn = line && line.querySelector('.up');
+    if(btn){ btn.disabled = true; btn.textContent = 'Uploading…'; }
+    try{
+      const r = await uploadShipmentDoc(sh, d, kind, file);
+      toast(`${DOC_TYPE[kind]} uploaded${r.created ? ' · bucket ' + (sh.purchase_order_no || sh.shipment_ref || '') + ' created' : ''}`);
+      DOCS.delete(sh.id); await loadDocs();
+    }catch(e){
+      toast('Upload failed: ' + (e.message || e), true);
+      if(btn){ btn.disabled = false; btn.innerHTML = IC_UP + 'Upload'; }
+    }
+  };
+  let picker = $('docPick');
+  if(!picker){ picker = document.createElement('input'); picker.type = 'file'; picker.id = 'docPick'; picker.accept = '.pdf,image/*'; picker.hidden = true; document.body.appendChild(picker); }
+  list.querySelectorAll('.vrow').forEach(el => {
+    // drag a file onto a missing line
+    el.querySelectorAll('.dr[data-kind]').forEach(line => {
+      line.addEventListener('dragover', e => { e.preventDefault(); line.classList.add('drop'); });
+      line.addEventListener('dragleave', () => line.classList.remove('drop'));
+      line.addEventListener('drop', e => { e.preventDefault(); line.classList.remove('drop'); const f = e.dataTransfer.files && e.dataTransfer.files[0]; if(f) startUpload(el, line.dataset.kind, f); });
+    });
+  });
   list.querySelectorAll('.vrow').forEach(el => el.addEventListener('click', async ev => {
     if(ev.target.closest('a')) return;
+    const up = ev.target.closest('button[data-up]');
+    if(up){
+      ev.stopPropagation();
+      picker.value = '';
+      picker.onchange = () => { const f = picker.files && picker.files[0]; if(f) startUpload(el, up.dataset.up, f); };
+      picker.click(); return;
+    }
     const b = ev.target.closest('button[data-ask],button[data-share],button[data-decline],button[data-remind],button[data-cancelreq],button[data-prev],button[data-dl]');
     const st = STAGES.find(x => x.id === el.dataset.ship);
     if(!b){ if(st) select(st, true); return; }
