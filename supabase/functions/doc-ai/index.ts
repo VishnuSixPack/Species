@@ -5,7 +5,7 @@
 //   split    { path, pages, images? }  one consolidated PDF in the Evidence storage → the documents inside it
 //                                      (images: the pages drawn by the browser, for models that cannot open PDFs)
 //                                      (type, first and last page, document number)
-//   extract  { bucket_id }            the documents of an Evidence bucket → shipment details for the shipment form
+//   extract  { bucket_id, doc_ids? }            the documents of an Evidence bucket → shipment details for the shipment form
 //   scan     { files:[{name, mime, data}] }   files picked in the shipment form (base64) → the same shipment details
 // The keys stay here, never in the browser. Files are read with the caller's own sign-in,
 // so a user can only send documents their organisation may already open.
@@ -226,8 +226,10 @@ export async function handle(req, env, userClient) {
       if (b.action === 'extract') {
         const { data: docs, error } = await sb.from('evidence_documents').select('id,doc_type,file_name,mime_type,storage_path').eq('bucket_id', b.bucket_id);
         if (error) return json({ error: 'The bucket could not be read.' }, 404);
-        const use = (docs || []).filter((d) => d.storage_path && !/^split-placeholder\//.test(d.storage_path) && d.doc_type !== 'Document set');
-        if (!use.length) return json({ error: 'This bucket has no documents to read yet.' }, 400);
+        // doc_ids: read only these (a combined "Document set" too, when picked on purpose)
+        const pick = Array.isArray(b.doc_ids) && b.doc_ids.length ? new Set(b.doc_ids.map(String)) : null;
+        const use = (docs || []).filter((d) => d.storage_path && !/^split-placeholder\//.test(d.storage_path) && (pick ? pick.has(String(d.id)) : d.doc_type !== 'Document set'));
+        if (!use.length) return json({ error: pick ? 'That document could not be found in this bucket.' : 'This bucket has no documents to read yet.' }, 400);
         for (const d of use) {
           const { data } = await sb.storage.from('evidence').download(d.storage_path);
           if (!data) continue;
