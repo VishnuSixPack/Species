@@ -449,6 +449,7 @@ function guessDocType(name){
 
 async function handleUpload(fileList){
   if(!dbClient||!EDIT_ID){toast('Not connected');return;}
+  if(!ORG_ID){toast('Upload failed: your account is not linked to an organisation');return;}
   for(const file of fileList){
     toast('Uploading '+file.name+'…');
     const path=`${ORG_ID}/${EDIT_ID}/${Date.now()}-${file.name}`;
@@ -465,7 +466,12 @@ async function handleUpload(fileList){
         if(colMatch){ delete docRow[colMatch[1]]; var r2=await dbClient.from('evidence_documents').insert(docRow); if(r2.error) throw r2.error; }
         else throw de;
       }
-    }catch(e){toast('Upload failed: '+e.message);continue;}
+    }catch(e){
+      const rls=/row-level security/i.test(e.message||'');
+      toast(rls?'Upload failed: you can only add files to buckets of your own organisation':'Upload failed: '+(e.message||e));
+      console.error('upload', path, e);
+      continue;
+    }
 
     /* If it's a multi-page PDF, offer the splitter */
     if(/\.pdf$/i.test(file.name)){
@@ -764,6 +770,8 @@ async function load(){
     const {data:b,error}=await dbClient.from('evidence_buckets').select('*').eq('id',EDIT_ID).single();
     if(error) throw error;
     BUCKET=b;
+    // files go in the bucket's own organisation folder (not the profile's company: a user can belong to several)
+    if(b.organisation_id) ORG_ID=b.organisation_id;
     await loadDocs();
     render();
   }catch(e){console.error(e); BUCKET={bucket_ref:'Error loading',status:'Open'}; DOCS=[]; render(); }
