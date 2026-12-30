@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New supplier · SmarTuna</title>
+<link rel="icon" type="image/png" href="sc-blue-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#16181d; --muted:#6b7280; --faint:#9aa1ad; --line:#e5e7eb; --soft:#f7f8fa;
+    --accent:#2f6fed; --warn:#a16207; --warn-bg:#fdf7e7; --warn-line:#e9d8a6; --bad:#b42318; --ok:#15803d;
+    --mono:Consolas,"SFMono-Regular",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Poppins,system-ui,sans-serif;font-weight:300;color:var(--ink);background:#fff;font-size:14px}
+  b,strong,h1,h2,h3{font-weight:400}
+  button,input,select,textarea{font:inherit;color:inherit}
+  svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+  .top{display:flex;align-items:center;gap:10px;padding:14px 24px;border-bottom:1px solid var(--line)}
+  .top a{display:inline-flex;align-items:center;gap:6px;color:var(--muted);text-decoration:none;font-size:13px}
+  .top a:hover{color:var(--accent)}
+  .wrap{max-width:720px;margin:0 auto;padding:26px 24px 60px}
+  .head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:20px}
+  h1{font-size:22px;margin:0}
+  .sub{color:var(--muted);margin:4px 0 0;font-size:13px}
+  .state{font-family:var(--mono);font-size:11.5px;color:var(--faint);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .state i{width:7px;height:7px;border-radius:50%;background:#d5d9e0}
+  .state.dirty{color:var(--warn)} .state.dirty i{background:var(--warn)}
+  .state.saved{color:var(--ok)} .state.saved i{background:var(--ok)}
+
+  .card{border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:14px}
+  .card h2{font-size:14px;margin:0 0 14px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .full{grid-column:1/-1}
+  label{display:block;font-family:var(--mono);font-size:11.5px;color:var(--muted);margin-bottom:6px}
+  input,select,textarea{width:100%;height:38px;border:1px solid var(--line);border-radius:8px;padding:0 11px;background:#fff;outline:none;font-weight:300}
+  textarea{height:84px;padding:9px 11px;resize:vertical}
+  input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,111,237,.12)}
+  .check{display:flex;align-items:center;gap:8px;font-family:inherit;font-size:13px;color:var(--ink);margin:0;cursor:pointer}
+  .check input{width:16px;height:16px;accent-color:var(--accent);margin:0}
+
+  .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+  .btn{height:38px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;display:inline-flex;align-items:center;gap:7px;font-size:13px}
+  .btn:hover{border-color:#cbd0d8}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{background:#2560d6}
+  .btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+  .btn.danger:hover{background:#9a1d14}
+
+  /* warning dialog */
+  .scrim{position:fixed;inset:0;background:rgba(17,19,24,.35);display:flex;align-items:center;justify-content:center;padding:20px;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s;z-index:50}
+  .scrim.show{opacity:1;visibility:visible}
+  .dlg{width:100%;max-width:400px;background:#fff;border-radius:14px;padding:22px 22px 18px;box-shadow:0 20px 50px rgba(0,0,0,.18);transform:translateY(8px) scale(.98);transition:transform .2s}
+  .scrim.show .dlg{transform:none}
+  .dlg .ic{width:36px;height:36px;border-radius:50%;background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn);display:flex;align-items:center;justify-content:center;margin-bottom:12px}
+  .dlg h3{font-size:16px;margin:0 0 6px}
+  .dlg p{margin:0 0 18px;color:var(--muted);font-size:13px;line-height:1.55}
+  .dlg .row{display:flex;justify-content:flex-end;gap:8px}
+
+  /* toast */
+  .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,12px);background:var(--ink);color:#fff;border-radius:10px;padding:10px 14px;font-size:13px;display:flex;align-items:center;gap:8px;opacity:0;visibility:hidden;transition:opacity .2s,transform .2s,visibility .2s;z-index:60}
+  .toast.show{opacity:1;visibility:visible;transform:translate(-50%,0)}
+
+  @media (max-width:600px){.grid{grid-template-columns:1fr}}
+  @media (prefers-reduced-motion:reduce){.scrim,.dlg,.toast{transition:none}}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <a href="index.html" data-guard><svg class="i" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg>Suppliers</a>
+</div>
+
+<div class="wrap">
+  <div class="head">
+    <div>
+      <h1>New supplier</h1>
+      <p class="sub">A sample form. Change anything, then try going back, clicking Suppliers, or closing the tab.</p>
+    </div>
+    <span class="state" id="state"><i></i>no changes</span>
+  </div>
+
+  <form id="form" autocomplete="off">
+    <div class="card">
+      <h2>Company</h2>
+      <div class="grid">
+        <div><label for="name">Company name</label><input id="name" name="name" placeholder="Coastal Tuna Co"></div>
+        <div><label for="type">Type</label>
+          <select id="type" name="type"><option value="">Choose…</option><option>Fishing vessel</option><option>Processing plant</option><option>Cold store</option><option>Exporter</option></select></div>
+        <div><label for="country">Country</label><input id="country" name="country" placeholder="India"></div>
+        <div><label for="since">Supplier since</label><input id="since" name="since" type="date"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Contact</h2>
+      <div class="grid">
+        <div><label for="person">Contact person</label><input id="person" name="person"></div>
+        <div><label for="email">Email</label><input id="email" name="email" type="email"></div>
+        <div class="full"><label for="notes">Notes</label><textarea id="notes" name="notes"></textarea></div>
+        <div class="full"><label class="check"><input type="checkbox" name="certified" id="certified">MSC certified</label></div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn" type="button" id="cancel">Cancel</button>
+      <button class="btn primary" type="submit"><svg class="i" viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4.5"/></svg>Save</button>
+    </div>
+  </form>
+</div>
+
+<!-- shown when leaving with unsaved changes -->
+<div class="scrim" id="scrim" role="dialog" aria-modal="true" aria-labelledby="dlgT" aria-describedby="dlgP">
+  <div class="dlg">
+    <div class="ic"><svg class="i" viewBox="0 0 16 16"><path d="M8 1.8 15 14H1z"/><path d="M8 6.5v3.5M8 12v.01"/></svg></div>
+    <h3 id="dlgT">Leave without saving?</h3>
+    <p id="dlgP">You have changes that haven't been saved. If you leave now, they will be lost.</p>
+    <div class="row">
+      <button class="btn" type="button" id="stay">Keep editing</button>
+      <button class="btn danger" type="button" id="leave">Leave and lose changes</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const form = $("form");
+let saved = snapshot();       // the form as last saved
+let dirty = false;
+let pending = null;           // what to do if the user chooses to leave
+
+function snapshot() { return JSON.stringify([...new FormData(form)].concat([["certified", $("certified").checked]])); }
+
+function setDirty(v) {
+  if (v === dirty) return;
+  dirty = v;
+  $("state").className = "state" + (v ? " dirty" : "");
+  $("state").lastChild.textContent = v ? "unsaved changes" : "no changes";
+  // Back button: while there are changes, keep one extra history entry on top,
+  // so pressing Back lands here first and we can ask.
+  if (v) history.pushState({ guard: true }, "");
+}
+
+form.addEventListener("input", () => setDirty(snapshot() !== saved));
+form.addEventListener("change", () => setDirty(snapshot() !== saved));
+
+/* ---------- 1. closing the tab, reloading, typing a new address ----------
+   Browsers only allow their own "Leave site?" box here; the text can't be changed. */
+window.addEventListener("beforeunload", e => {
+  if (!dirty) return;
+  e.preventDefault();
+  e.returnValue = "";
+});
+
+/* ---------- 2. Back button ---------- */
+window.addEventListener("popstate", () => {
+  if (!dirty) return;
+  history.pushState({ guard: true }, "");          // stay on the page for now
+  ask(() => { dirty = false; history.go(-2); });                       // leaving: skip our extra entry and go back for real
+});
+
+/* ---------- 3. links and Cancel ---------- */
+document.addEventListener("click", e => {
+  const a = e.target.closest("a[href]");
+  if (!a || !dirty || a.target === "_blank" || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  ask(() => { dirty = false; location.href = a.href; });
+});
+$("cancel").onclick = () => {
+  if (!dirty) { toast("Nothing to discard"); return; }
+  ask(() => { form.reset(); saved = snapshot(); dropGuard(); toast("Changes discarded"); }, "Discard changes?", "Your changes will be cleared and the form goes back to how it was.", "Discard changes");
+};
+
+/* ---------- save ---------- */
+form.onsubmit = e => {
+  e.preventDefault();
+  saved = snapshot(); dropGuard();
+  $("state").className = "state saved"; $("state").lastChild.textContent = "saved";
+  toast("Supplier saved");
+};
+
+function dropGuard() {
+  // remove our extra history entry without leaving the page
+  const wasDirty = dirty; dirty = false;
+  $("state").className = "state"; $("state").lastChild.textContent = "no changes";
+  if (wasDirty && history.state && history.state.guard) { ignoreNextPop = true; history.back(); }
+}
+let ignoreNextPop = false;
+window.addEventListener("popstate", e => { if (ignoreNextPop) { ignoreNextPop = false; e.stopImmediatePropagation(); } }, true);
+
+/* ---------- dialog ---------- */
+const DEF = { t: "Leave without saving?", p: "You have changes that haven't been saved. If you leave now, they will be lost.", b: "Leave and lose changes" };
+function ask(onLeave, title, text, button) {
+  pending = onLeave;
+  $("dlgT").textContent = title || DEF.t;
+  $("dlgP").textContent = text || DEF.p;
+  $("leave").textContent = button || DEF.b;
+  $("scrim").classList.add("show");
+  $("stay").focus();
+}
+function close() { $("scrim").classList.remove("show"); pending = null; }
+$("stay").onclick = () => { close(); toast("Your changes are still here"); };
+$("leave").onclick = () => { const go = pending; close(); if (go) go(); };
+$("scrim").addEventListener("click", e => { if (e.target === $("scrim")) $("stay").click(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("scrim").classList.contains("show")) $("stay").click(); });
+
+/* ---------- toast ---------- */
+let tt;
+function toast(msg) {
+  $("toast").textContent = msg; $("toast").classList.add("show");
+  clearTimeout(tt); tt = setTimeout(() => $("toast").classList.remove("show"), 2400);
+}
+</script>
+</body>
+</html>
