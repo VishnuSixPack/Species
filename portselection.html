@@ -1,0 +1,309 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Country-Based Location Selector</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 35px;
+    font-family: 'Poppins', sans-serif;
+    background: #f5f7fa;
+    color: #263445;
+}
+
+.container {
+    max-width: 650px;
+    margin: 20px auto;
+    padding: 30px;
+    background: #ffffff;
+    border: 1px solid #e9edf2;
+    border-radius: 14px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.04);
+}
+
+.heading {
+    font-size: 19px;
+    font-weight: 600;
+    margin-bottom: 5px;
+}
+
+.description {
+    font-size: 12px;
+    color: #8993a1;
+    margin-bottom: 28px;
+}
+
+.form-group {
+    margin-bottom: 22px;
+}
+
+label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 9px;
+    color: #485568;
+}
+
+select {
+    width: 100%;
+    padding: 13px 14px;
+    border: 1px solid #dfe4eb;
+    border-radius: 8px;
+    background: #fff;
+    font-family: 'Poppins', sans-serif;
+    font-size: 13px;
+    color: #263445;
+    outline: none;
+    cursor: pointer;
+}
+
+select:focus {
+    border-color: #64748b;
+    box-shadow: 0 0 0 3px rgba(100,116,139,0.10);
+}
+
+select:disabled {
+    background: #f4f6f8;
+    color: #a0a8b3;
+    cursor: not-allowed;
+}
+
+.info {
+    margin-top: 12px;
+    padding: 12px 14px;
+    background: #f7f9fc;
+    border-radius: 8px;
+    font-size: 11px;
+    color: #7c8797;
+}
+
+.location-type {
+    display: inline-block;
+    margin-left: 7px;
+    padding: 3px 7px;
+    background: #eef2f7;
+    color: #66758a;
+    border-radius: 4px;
+    font-size: 10px;
+}
+
+.result {
+    margin-top: 22px;
+    padding: 15px;
+    border-radius: 8px;
+    background: #f0f8f5;
+    border: 1px solid #dceee6;
+    display: none;
+    font-size: 12px;
+    line-height: 1.8;
+}
+
+.result strong {
+    color: #237653;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <div class="heading">Location Selection</div>
+    <div class="description">
+        Select a country to view its associated ports, airports and locations.
+    </div>
+
+    <div class="form-group">
+        <label for="shipment">Shipment Type</label>
+        <select id="shipment">
+            <option value="Sea">Sea</option>
+            <option value="Air">Air</option>
+            <option value="Other">Other</option>
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label for="country">Country</label>
+        <select id="country">
+            <option value="">Select Country</option>
+            <option value="Thailand">Thailand</option>
+            <option value="Indonesia">Indonesia</option>
+            <option value="Ecuador">Ecuador</option>
+            <option value="India">India</option>
+        </select>
+    </div>
+
+    <div class="form-group">
+        <label for="location">
+            Port / Airport / Location
+        </label>
+
+        <select id="location" disabled>
+            <option value="">Select a country first</option>
+        </select>
+
+        <div class="info" id="locationInfo">
+            Available locations will appear after selecting a country.
+        </div>
+    </div>
+
+    <div class="result" id="result"></div>
+
+</div>
+
+<script>
+
+// Location master data
+// Add more records here as required.
+
+const locationMaster = [
+
+    // THAILAND
+    { country: "Thailand", name: "Laem Chabang", type: "Port" },
+    { country: "Thailand", name: "Songkhla", type: "Port" },
+    { country: "Thailand", name: "Bangkok Port", type: "Port" },
+    { country: "Thailand", name: "Suvarnabhumi Airport", type: "Airport" },
+    { country: "Thailand", name: "NS Cold Storage", type: "Cold Storage" },
+    { country: "Thailand", name: "Bangkok Warehouse", type: "Warehouse" },
+
+    // INDONESIA
+    { country: "Indonesia", name: "Tanjung Priok", type: "Port" },
+    { country: "Indonesia", name: "Belawan", type: "Port" },
+    { country: "Indonesia", name: "Soekarno-Hatta Airport", type: "Airport" },
+    { country: "Indonesia", name: "Jakarta Cold Storage", type: "Cold Storage" },
+
+    // ECUADOR
+    { country: "Ecuador", name: "Guayaquil", type: "Port" },
+    { country: "Ecuador", name: "Manta", type: "Port" },
+    { country: "Ecuador", name: "Mariscal Sucre Airport", type: "Airport" },
+    { country: "Ecuador", name: "Guayaquil Warehouse", type: "Warehouse" },
+
+    // INDIA
+    { country: "India", name: "Chennai Port", type: "Port" },
+    { country: "India", name: "Cochin Port", type: "Port" },
+    { country: "India", name: "Mumbai Airport", type: "Airport" },
+    { country: "India", name: "Cochin Cold Storage", type: "Cold Storage" }
+
+];
+
+const countrySelect = document.getElementById("country");
+const shipmentSelect = document.getElementById("shipment");
+const locationSelect = document.getElementById("location");
+const locationInfo = document.getElementById("locationInfo");
+const result = document.getElementById("result");
+
+function updateLocations() {
+
+    const selectedCountry = countrySelect.value;
+    const selectedShipment = shipmentSelect.value;
+
+    // Reset location dropdown
+    locationSelect.innerHTML = "";
+
+    if (!selectedCountry) {
+        locationSelect.disabled = true;
+        locationSelect.innerHTML =
+            '<option value="">Select a country first</option>';
+
+        locationInfo.textContent =
+            "Available locations will appear after selecting a country.";
+
+        result.style.display = "none";
+        return;
+    }
+
+    // Filter by country
+    let filteredLocations = locationMaster.filter(item =>
+        item.country === selectedCountry
+    );
+
+    // Exclude airports for sea shipments
+    if (selectedShipment === "Sea") {
+        filteredLocations = filteredLocations.filter(item =>
+            item.type !== "Airport"
+        );
+    }
+
+    // Enable dropdown
+    locationSelect.disabled = false;
+
+    // Default option
+    const defaultOption = document.createElement("option");
+    defaultOption.value = "";
+    defaultOption.textContent = "Select Port / Airport / Location";
+    locationSelect.appendChild(defaultOption);
+
+    // Populate matching locations
+    filteredLocations.forEach(item => {
+
+        const option = document.createElement("option");
+
+        option.value = item.name;
+        option.textContent = item.name + " — " + item.type;
+
+        // Store additional information
+        option.dataset.country = item.country;
+        option.dataset.type = item.type;
+
+        locationSelect.appendChild(option);
+
+    });
+
+    locationInfo.textContent =
+        filteredLocations.length +
+        " matching locations found in " +
+        selectedCountry + ".";
+
+    if (filteredLocations.length === 0) {
+        locationSelect.innerHTML =
+            '<option value="">No matching locations found</option>';
+        locationSelect.disabled = true;
+    }
+
+    result.style.display = "none";
+}
+
+// Update when country changes
+countrySelect.addEventListener("change", updateLocations);
+
+// Update when shipment type changes
+shipmentSelect.addEventListener("change", updateLocations);
+
+// Show selected location details
+locationSelect.addEventListener("change", function() {
+
+    const selectedOption = this.options[this.selectedIndex];
+
+    if (!this.value) {
+        result.style.display = "none";
+        return;
+    }
+
+    result.innerHTML = `
+        <strong>Selected Location</strong><br>
+        Country: ${selectedOption.dataset.country}<br>
+        Location: ${selectedOption.value}<br>
+        Type: ${selectedOption.dataset.type}
+    `;
+
+    result.style.display = "block";
+
+});
+
+</script>
+
+</body>
+</html>
