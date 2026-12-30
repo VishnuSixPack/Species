@@ -419,6 +419,11 @@
   .tl-docs .dr.ok{color:#1f9d63}.tl-docs .dr.ok span{color:inherit}
   .tl-docs .dr.no svg{color:#c98a12}
   .tl-docs .dact{margin-top:8px}
+  .tl-docs .dr.bad svg{color:#b42318}
+  .tl-docs .dr.bad em{color:#b42318;opacity:1}
+  .tl-docs .dr.ok em.v{color:#15803d;opacity:1}
+  .tl-docs .dsub{font-family:Consolas,ui-monospace,monospace;font-size:10.5px;color:var(--muted,#7a8291);margin:-3px 0 5px 23px;line-height:1.45}
+  .tl-docs .dsub.bad{color:#b42318}
   .tl-docs .dr .up{display:inline-flex;align-items:center;gap:5px;border:1px solid #d8e2f8;background:#fff;color:#2f6fed;border-radius:999px;padding:2px 9px;font:inherit;font-size:11px;cursor:pointer;margin-left:6px;white-space:nowrap}
   .tl-docs .dr .up:hover{border-color:#2f6fed;background:#f3f7ff}
   .tl-docs .dr .up:disabled{opacity:.6;cursor:default}
@@ -642,6 +647,7 @@ const LIVE = {
   async shipments(ids){ if(!ids.length) return []; const { data } = await db.from('shipments').select('*').in('id', ids).is('deleted_at', null); return data || []; },
   async nextShipments(ids){ if(!ids.length) return []; const { data } = await db.from('shipments').select('*').in('previous_shipment_id', ids).is('deleted_at', null); return data || []; },
   /* which of B/L, invoice and packing list each shipment has in the Evidence buckets (status only, never the files) */
+  async vesselChecks(items){ if(!items.length) return []; const { data, error } = await db.rpc('smt_vessel_checks', { p_items: items }); if(error) throw error; return data || []; },
   async shipmentDocs(ids){ if(!ids.length) return []; const { data, error } = await db.rpc('smt_shipment_docs', { p_ids: ids }); if(error) throw error; return data || []; },
   async masters(ids){ if(!ids.length) return []; try{ const { data } = await db.schema('smartuna').from('master_orders').select('id,ref_id,master_no,external_reference').in('id', ids); return data || []; }catch(e){ return []; } },
   async legs(ids){ if(!ids.length) return []; const { data } = await db.from('shipment_legs').select('*').in('shipment_id', ids).order('leg_no'); return data || []; },
@@ -1807,7 +1813,7 @@ function renderSide(T){
       <div class="ends"><span>${esc(origin || '—')}</span><span>${esc(endName || '—')}</span></div></div>
     <div class="vbar"><div class="vseg" id="viewSeg"><span class="vp"></span><button type="button" data-v="chain"${VIEW === 'chain' ? ' class="on"' : ''}>Chain</button><button type="button" data-v="verify"${VIEW === 'verify' ? ' class="on"' : ''}>Verification<b class="vbadge" id="verBadge" hidden></b></button></div></div>
     <div id="vVerify"${VIEW === 'verify' ? '' : ' hidden'}>
-      <div class="sec"><h3>Verification<small>documents per shipment</small></h3></div>
+      <div class="sec"><h3>Verification<small>each card checked against records</small></h3></div>
       <div class="tl-docsum" id="docSum" hidden></div>
       <div id="verList"><div class="sk" style="height:70px"></div><div class="sk" style="height:70px"></div></div>
     </div>
@@ -1830,6 +1836,7 @@ function renderSide(T){
    Each shipment needs a Bill of Lading (sea only), an invoice and a packing list in the Evidence buckets.
    The exporter (or, without one, the shipment's own organisation) uploads them; everyone else sees who it is waiting on. */
 let DOCS = new Map(), DOCS_OFF = false, REQS = new Map(), REQ_OFF = false;
+let CHK = new Map(), CHK_OFF = false, CHK_KEY = '';                 // catch checks, by card id
 const DOC_KINDS = [['bl', 'Bill of Lading'], ['inv', 'Invoice'], ['pl', 'Packing list']];
 const DOC_TYPE = { bl:'Bill of Lading', inv:'Invoice', pl:'Packing List' };      // the type names the Evidence pages use
 const IC_UP = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>';
@@ -1904,13 +1911,55 @@ function chainShips(){
   });
   return out;
 }
+/* catch cards: vessel licence or authorisation over the catch days, and no IUU listing */
+function catchState(s){
+  const k = CHK.get(s.id); if(!k) return null;
+  const n = (k.licence_ok ? 1 : 0) + (k.iuu_ok ? 1 : 0);
+  return n === 2 ? 'ok' : n ? 'part' : 'none';
+}
+function catchCard(s){
+  const e = s.ev || {}, k = CHK.get(s.id), st = catchState(s) || 'none';
+  const day = v => { const d = v ? new Date(String(v).slice(0, 10) + 'T00:00:00') : null; return d && !isNaN(d) ? d.toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' }) : ''; };
+  let lines;
+  if(!k) lines = `<div class="dr">${IC_DOC.no}<span>${CHK_OFF ? 'Checks are off: run smartuna_patch_vessel_checks.sql' : 'Checking the vessel…'}</span></div>`;
+  else {
+    const ref = [k.licence_source, k.licence_ref, k.licence_from ? day(k.licence_from) + ' – ' + (k.licence_to ? day(k.licence_to) : 'open') : ''].filter(Boolean).join(' · ');
+    const lnote = k.licence_ok && k.licence_note === 'Valid for every catch day' ? ref : [k.licence_ok ? ref : '', k.licence_note, !k.licence_ok ? ref : ''].filter(Boolean).join(' · ');
+    lines = `<div class="dr ${k.licence_ok ? 'ok' : 'no bad'}">${k.licence_ok ? IC_DOC.yes : IC_DOC.no}<span>Licence or authorisation</span><em${k.licence_ok ? ' class="v"' : ''}>${k.licence_ok ? 'valid' : 'not proven'}</em></div>
+      <div class="dsub${k.licence_ok ? '' : ' bad'}">${esc(lnote)}</div>
+      <div class="dr ${k.iuu_ok ? 'ok' : 'no bad'}">${k.iuu_ok ? IC_DOC.yes : IC_DOC.no}<span>Not IUU-listed</span><em${k.iuu_ok ? ' class="v"' : ''}>${k.iuu_ok ? 'clear' : 'failed'}</em></div>
+      <div class="dsub${k.iuu_ok ? '' : ' bad'}">${esc(k.iuu_note || '')}</div>`;
+  }
+  const vid = k && k.vessel_id, act = k && st !== 'ok' ? (vid ? `<a class="da g" href="vessel-detail.html?id=${encodeURIComponent(vid)}">Open the vessel</a>` : `<a class="da g" href="vessel-list.html">Find the vessel</a>`) : '';
+  const lbl = !k ? '…' : st === 'ok' ? 'Verified' : st === 'part' ? '1 of 2' : 'Unverified';
+  return `<div class="vrow" data-st="${k ? st : 'none'}" data-ship="${esc(s.id)}">
+      <div class="vh"><span class="vic">${IC.catch}</span><div class="vt"><b>${esc(e.vessel_name || (k && k.vessel_name) || 'Catch')}</b><small>Catch · ${esc(dr(s.date, s.dateEnd) || 'no dates')}${e.fao_area ? ' · FAO ' + esc(e.fao_area) : ''}</small></div>
+        <span class="vst st-${k ? st : 'none'}">${IC_DOC[k ? st : 'none']}${lbl}</span></div>
+      ${(w => w ? `<div class="vwho">${w}</div>` : '')([e.flag_state, e.imo ? 'IMO ' + e.imo : '', e.license_no ? 'licence on catch ' + e.license_no : ''].filter(Boolean).map(esc).join(' · '))}
+      <div class="tl-docs"><div class="dl">${lines}${act ? `<div class="dact">${act}</div>` : ''}</div></div></div>`;
+}
+async function loadChecks(){
+  if(DEMO || CHK_OFF || !SRC.vesselChecks) return;
+  const cs = STAGES.filter(s => s.kind === 'catch'), key = cs.map(s => s.id).join('|');
+  if(!cs.length || key === CHK_KEY) return;
+  CHK_KEY = key;
+  try{
+    const rows = await SRC.vesselChecks(cs.map(s => { const e = s.ev || {}; return { key:s.id, vessel_id:e.vessel_id || null, imo:e.imo || null, vessel_name:e.vessel_name || null,
+      from:e.catch_date_from || e.departure_date || null, to:e.catch_date_to || e.landing_date || e.catch_date_from || null, licence_no:e.license_no || null }; }));
+    CHK = new Map(rows.map(r => [r.key, r]));
+  }catch(e){ CHK_OFF = true; console.warn('Vessel checks are off until smartuna_patch_vessel_checks.sql is run:', e.message || e); }
+  paintDocs();
+}
+
 function paintDocs(){
   const list = $('verList'), sum = $('docSum'), badge = $('verBadge'); if(!list) return;
   if(DEMO){ list.innerHTML = '<div class="note"><span>Document checks work on live shipments.</span></div>'; return; }
-  if(DOCS_OFF){ list.innerHTML = '<div class="note"><span>Document checks are off: run smartuna_patch_shipment_docs.sql in the Supabase SQL editor.</span></div>'; return; }
-  const rows = chainShips().filter(r => DOCS.has(r.sh.id));
-  if(!rows.length){ list.innerHTML = '<div class="note"><span>No shipments in this chain.</span></div>'; sum.hidden = true; return; }
-  list.innerHTML = rows.map((r, n) => { const d = DOCS.get(r.sh.id), { need, have, st } = docState(d);
+  const rows = DOCS_OFF ? [] : chainShips().filter(r => DOCS.has(r.sh.id));
+  const catches = STAGES.filter(x => x.kind === 'catch');
+  // every card that has checks, in chain order
+  const entries = [...rows.map(r => ({ i:STAGES.indexOf(r.stage), r })), ...catches.map(c => ({ i:STAGES.indexOf(c), c }))].sort((a, b) => a.i - b.i);
+  if(!entries.length){ list.innerHTML = '<div class="note"><span>Nothing in this chain to check yet.</span></div>'; sum.hidden = true; return; }
+  const shipCard = r => { const d = DOCS.get(r.sh.id), { need, have, st } = docState(d);
     const who = d.responsible_name || 'the exporter', missing = need.filter(([k]) => !(d['has_' + k] > 0)).map(([, l]) => l);
     const upload = (d.my_buckets && d.my_buckets.length) ? 'evidence-detail.html?id=' + encodeURIComponent(d.my_buckets[0].id)
       : 'evidence-list.html?' + new URLSearchParams({ new:'1', shipment:r.sh.id, ...(r.sh.purchase_order_no ? { po:r.sh.purchase_order_no } : {}) });
@@ -1948,7 +1997,9 @@ function paintDocs(){
         <span class="vst st-${st}">${IC_DOC[st]}${lbl}</span></div>
       <div class="vroute"><span>${esc(r.a.short || r.a.name || '—')}</span><i></i><span>${esc(r.b.short || r.b.name || '—')}</span></div>
       <div class="vwho">${d.mine ? 'Your organisation uploads these' : 'Uploaded by ' + esc(who)}${r.sh.purchase_order_no ? ' · order ' + esc(r.sh.purchase_order_no) : ''}</div>
-      <div class="tl-docs"><div class="dl">${lines}${reqHtml}${act ? `<div class="dact">${act}</div>` : ''}</div></div></div>`; }).join('');
+      <div class="tl-docs"><div class="dl">${lines}${reqHtml}${act ? `<div class="dact">${act}</div>` : ''}</div></div></div>`; };
+  list.innerHTML = (DOCS_OFF ? '<div class="note"><span>Document checks are off: run smartuna_patch_shipment_docs.sql in the Supabase SQL editor.</span></div>' : '')
+    + entries.map(e => e.c ? catchCard(e.c) : shipCard(e.r)).join('');
   const startUpload = async (el, kind, file) => {
     const st = STAGES.find(x => x.id === el.dataset.ship), sh = st && st.ship, d = sh && DOCS.get(sh.id);
     if(!sh || !d || !file) return;
@@ -1999,17 +2050,20 @@ function paintDocs(){
     else if(b.dataset.dl) return DQ.download(db, docOf(b.dataset.dl));
     if(changed){ DOCS.delete(sh.id); await loadDocs(); }
   }));
-  const states = rows.map(r => docState(DOCS.get(r.sh.id)).st), ok = states.filter(x => x === 'ok').length, open = rows.length - ok;
+  const states = [...rows.map(r => docState(DOCS.get(r.sh.id)).st), ...catches.map(catchState).filter(Boolean)];
+  if(!states.length){ sum.hidden = true; if(badge) badge.hidden = true; return; }
+  const ok = states.filter(x => x === 'ok').length, open = states.length - ok;
   const mine = rows.filter(r => { const d = DOCS.get(r.sh.id); return d.mine && docState(d).st !== 'ok'; }).length;
-  const top = ok === rows.length ? 'ok' : ok ? 'part' : 'none';
+  const top = ok === states.length ? 'ok' : ok ? 'part' : 'none';
   sum.hidden = false;
   sum.innerHTML = `<span class="ds st-${top}">${IC_DOC[top]}</span>
-    <span><b>${ok} of ${rows.length}</b> shipment${rows.length === 1 ? '' : 's'} verified by documents${mine ? ` · <em>${mine} need${mine === 1 ? 's' : ''} your upload</em>` : ''}</span>
-    <i style="--w:${Math.round(ok / rows.length * 100)}%"></i>`;
+    <span><b>${ok} of ${states.length}</b> card${states.length === 1 ? '' : 's'} verified${mine ? ` · <em>${mine} need${mine === 1 ? 's' : ''} your upload</em>` : ''}</span>
+    <i style="--w:${Math.round(ok / states.length * 100)}%"></i>`;
   if(badge){ badge.hidden = !open; badge.textContent = open; requestAnimationFrame(glideView); }
 }
 async function loadDocs(){
-  if(DEMO || DOCS_OFF || !SRC.shipmentDocs) return;
+  loadChecks();
+  if(DEMO || DOCS_OFF || !SRC.shipmentDocs){ paintDocs(); return; }
   const ids = [...new Set((CUR && CUR.ships || []).map(s => s.id))].filter(id => !DOCS.has(id));
   if(ids.length){
     try{ (await SRC.shipmentDocs(ids)).forEach(d => DOCS.set(d.shipment_id, d)); }
