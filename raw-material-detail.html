@@ -531,6 +531,12 @@
     <div id="evTally"></div>
   </div>
 
+  <div class="card" data-section="events" id="trackMapCard" style="display:none;">
+    <div class="card-head"><div><div class="card-title" data-section="events">Track map</div>
+      <div class="card-sub" id="trackMapSub">Where this raw material has been, event by event</div></div></div>
+    <div id="trackMapHost"></div>
+  </div>
+
   <div class="card" id="matrixCard" style="display:none;">
     <div class="card-head"><div><div class="card-title" data-section="events" id="vsTitle">Catch by Vessel and Species</div>
       <div class="card-sub">What each vessel contributed — Section 2 of a catch certificate</div></div></div>
@@ -695,7 +701,7 @@ function hideEmptySections(){
   document.querySelectorAll('.main-pane .card').forEach(function(card){
     var id=card.id;
     // Skip cards we explicitly control
-    if(id==='farmCard'||id==='notesCard') return;
+    if(id==='farmCard'||id==='notesCard'||id==='trackMapCard') return;
     // Check inner content areas
     var grids=card.querySelectorAll('.grid, table, .ev, .tally, .flow-wrap, #docHost, #usedHost, #certGrid');
     var hasContent=false;
@@ -817,6 +823,7 @@ function render(){
   wild?renderEvents():($('eventsCard').style.display='none');
   renderMatrix();
   renderFlow();
+  renderTrackMap();
 
   if(r.source_type!=='Aquaculture'){
     $('farmCard').style.display='none';
@@ -993,6 +1000,20 @@ function renderEvents(){
         <div class="ev-qty">${fmtQty(e.quantity_kg)||''}</div></div>
       <div class="ev-in">${body}${trackLine(e,i)}</div></div>`;
   }).join('');
+}
+
+/* the whole journey on one map (rm-track-map.js) */
+let TRACK_MAP_KEY='';
+async function renderTrackMap(){
+  const card=$('trackMapCard'); if(!card) return;
+  if(!window.RMTrackMap||!EVENTS.length){ card.style.display='none'; return; }
+  const key=JSON.stringify(EVENTS.map(e=>[e.id,e.updated_at,e.line_no]));
+  if(key===TRACK_MAP_KEY) return; TRACK_MAP_KEY=key;
+  card.style.display='';
+  const res=await RMTrackMap.render($('trackMapHost'),EVENTS,{db:dbClient||null});
+  if(res&&res.stops!=null) $('trackMapSub').textContent=res.located===res.stops
+    ? `${res.stops} place${res.stops===1?'':'s'} on the map${res.lines?' · '+res.lines+' track'+(res.lines===1?'':'s')+' and legs':''}`
+    : `${res.located||0} of ${res.stops} places on the map · the rest have no location yet`;
 }
 
 /* the event's track (drawn, imported or from Global Fishing Watch), opened on a map */
@@ -1327,6 +1348,7 @@ load(); loadProfile();
 <script src="storage-stays.js"></script>
 <script src="rm-journey.js"></script>
 <script src="track-editor.js"></script>
+<script src="rm-track-map.js"></script>
 <script src="module-loader.js"></script>
 <script>
 if (typeof window.launchModule !== 'function') { window.launchModule = function(url){ window.location.href = url; }; }
