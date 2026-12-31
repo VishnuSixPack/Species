@@ -1,18 +1,26 @@
 // SmarTuna · doc-ai
-// A free AI reads shipping documents for SmarTuna: OpenRouter (secret OPENROUTER_API_KEY) and/or
-// Google Gemini (secret GEMINI_API_KEY). With both keys set, Gemini answers first and OpenRouter takes over
-// when Gemini's free allowance is used up.
+// A free AI reads shipping documents for SmarTuna. Any of these keys can be set as Supabase secrets:
+//   GEMINI_API_KEY      Google Gemini: opens PDFs itself
+//   GROQ_API_KEY        Groq (qwen/qwen3.8-27b): reads page pictures only, 3 per request, so longer
+//                       documents are read 3 pages at a time and the answers joined
+//   OPENROUTER_API_KEY  OpenRouter free models
+// They are tried in that order; when one is out of free allowance (or can't take the file), the next answers.
 //   split    { path, pages, images? }  one consolidated PDF in the Evidence storage → the documents inside it
 //                                      (images: the pages drawn by the browser, for models that cannot open PDFs)
 //                                      (type, first and last page, document number)
 //   extract  { bucket_id, doc_ids? }            the documents of an Evidence bucket → shipment details for the shipment form
 //   scan     { files:[{name, mime, data}] }   files picked in the shipment form (base64) → the same shipment details
+//   read     { bucket_id, doc_id, images? }    one Evidence document → what is printed on it, as printed
+//                                      (labelled values, tables, stamps), no shipment template
 // The keys stay here, never in the browser. Files are read with the caller's own sign-in,
 // so a user can only send documents their organisation may already open.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const GEMINI_API = (model) => `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 const OPENROUTER_API = 'https://openrouter.ai/api/v1/chat/completions';
+const GROQ_API = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_MODELS = () => list(env('GROQ_MODEL') || 'qwen/qwen3.8-27b');
+const GROQ_MAX_IMAGES = 3;
 // tried in order: when one model's free allowance is used up (or the name is retired), the next one answers
 const DEFAULT_MODELS = 'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite';
 const env = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : (globalThis.process && process.env[k])) || '';
@@ -86,6 +94,40 @@ const EXTRACT_TOOL = {
     },
   },
 };
+/* read: a plain transcription of one document, for testing what the AI can see */
+const READ_TOOL = {
+  name: 'report_document',
+  description: 'Everything printed on the document, copied as printed.',
+  input_schema: {
+    type: 'object', required: ['document_type', 'fields'],
+    properties: {
+      document_type: { type: 'string', description: 'The title printed on the document, e.g. "Commercial Invoice", "Bill of Lading", "Health Certificate".' },
+      document_number: STR,
+      document_date: STR,
+      issued_by: { type: 'string', description: 'Company or authority that issued it, with address if printed.' },
+      issued_to: { type: 'string', description: 'Consignee, buyer or addressee, with address if printed.' },
+      fields: {
+        type: 'array', description: 'Every labelled value on the document, in reading order.',
+        items: { type: 'object', required: ['label', 'value'], properties: { label: STR, value: STR } },
+      },
+      tables: {
+        type: 'array', description: 'Every table: item lines, packing details, containers, totals.',
+        items: { type: 'object', required: ['columns', 'rows'], properties: {
+          title: STR, columns: { type: 'array', items: STR }, rows: { type: 'array', items: { type: 'array', items: STR } } } },
+      },
+      notes: { type: 'string', description: 'Stamps, seals, signatures, handwriting, and anything unreadable.' },
+    },
+  },
+};
+const READ_PROMPT = (name, type) => `Read this document${name ? ` ("${name}"` + (type ? `, filed as ${type}` : '') + ')' : ''} and copy what is printed on it.
+Rules:
+- Copy labels and values exactly as printed: same words, same language, same number and date format. Do not translate, convert, round or reformat.
+- Include every labelled value: reference numbers, dates, parties and addresses, ports and places, vessel and voyage, containers and seals, marks and numbers, weights, quantities, amounts and totals, terms, certificate statements.
+- Put item lines and any other grid into tables: one row per printed line, columns as printed.
+- Do not guess and do not invent. Leave out anything you cannot read, and say so in notes.
+- Cover every page.
+Answer only with JSON in the given shape.`;
+
 const EXTRACT_PROMPT = `These are the shipping documents of one shipment (invoice, packing list, bill of lading or air waybill, health certificate…).
 Read them together and answer only with JSON in the given shape. Use "" for anything not found.
 Rules: dates as YYYY-MM-DD; weights in kg (convert when needed); "" for anything you cannot find, never a guess.
@@ -165,12 +207,91 @@ async function viaOpenRouter(key, parts, tool, maxTokens) {
   return busy ? { busy: true } : { skip: 'No OpenRouter model answered' + (last ? ': ' + last : '.') };
 }
 
+/* ---------- Groq: pictures only, a few per request ---------- */
+// join answers read in batches: strings keep the first answer that has one, lists are put together
+function joinAnswers(a, b) {
+  if (Array.isArray(a) || Array.isArray(b)) return [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])];
+  if (a && typeof a === 'object' && b && typeof b === 'object') {
+    const out = { ...a };
+    for (const k of Object.keys(b)) out[k] = !(k in a) ? b[k]
+      : /^(notes?|conflicts)$/.test(k) && typeof a[k] === 'string' && typeof b[k] === 'string' && a[k] && b[k] && a[k] !== b[k] ? a[k] + ' ' + b[k]
+      : joinAnswers(a[k], b[k]);
+    return out;
+  }
+  return (a === '' || a == null) ? b : a;
+}
+// split answers read in batches: a document that runs over a batch edge comes back twice; join those
+function joinSplit(docs) {
+  const out = [];
+  for (const d of [...docs].sort((x, y) => (x.first_page || 0) - (y.first_page || 0))) {
+    const prev = out[out.length - 1];
+    if (prev && prev.type === d.type && (d.first_page || 0) <= (prev.last_page || 0) + 1 && (!d.number || !prev.number || d.number === prev.number)) {
+      prev.last_page = Math.max(prev.last_page || 0, d.last_page || 0); prev.number = prev.number || d.number;
+    } else out.push({ ...d });
+  }
+  return out;
+}
+async function groqCall(model, key, content, tool, maxTokens, hide) {
+  const body = { model, max_tokens: maxTokens, temperature: 0.2, response_format: { type: 'json_object' },
+    messages: [{ role: 'user', content: [...content, { type: 'text', text: 'Answer only with JSON that follows this JSON schema:\n' + JSON.stringify(tool.input_schema) }] }] };
+  if (hide) body.reasoning_format = 'hidden';
+  for (let tries = 0; ; tries++) {
+    const r = await fetch(GROQ_API, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    // tokens-per-minute limit: a short wait beats giving up (the free plan allows about one 3-page request a minute)
+    if (r.status === 429 && tries < 2) {
+      const ra = Number(r.headers.get('retry-after')) || Number((/try again in ([\d.]+)s/i.exec((j.error && j.error.message) || '') || [])[1]) || 0;
+      if (ra > 0 && ra <= 45 && !/per day|TPD|RPD/i.test((j.error && j.error.message) || '')) { await new Promise((res) => setTimeout(res, ra * 1000 + 400)); continue; }
+    }
+    return { r, body: j };
+  }
+}
+async function viaGroq(key, parts, tool, maxTokens) {
+  if (parts.some((p) => p.file && /pdf/.test(p.file.mime))) return { skip: 'Groq reads pictures, not PDFs.' };
+  // units: a label followed by its picture ("Page 4" + image); the last text is the instruction
+  const units = [], lead = []; let pending = null;
+  const prompt = [...parts].reverse().find((p) => p.text != null);
+  for (const p of parts) {
+    if (p === prompt) continue;
+    if (p.text != null) { if (pending) lead.push(pending); pending = p; continue; }
+    units.push(pending ? [pending, p] : [p]); pending = null;
+  }
+  const batches = [];
+  for (let i = 0; i < units.length; i += GROQ_MAX_IMAGES) batches.push(units.slice(i, i + GROQ_MAX_IMAGES));
+  if (!batches.length) batches.push([]);
+  let busy = false, last = '';
+  for (const model of GROQ_MODELS()) {
+    let joined = null, usage = null, failed = null;
+    for (const [n, batch] of batches.entries()) {
+      const note = batches.length > 1 ? `\n(You are seeing part ${n + 1} of ${batches.length} of the pages. Use the page numbers as labelled. A document may have started before these pages or go on after them: report only what you see here.)` : '';
+      const content = [...lead, ...batch.flat(), text(prompt.text + note)].map((p) => p.text != null ? { type: 'text', text: p.text } : { type: 'image_url', image_url: { url: `data:${p.file.mime};base64,${p.file.data}` } });
+      let { r, body } = await groqCall(model, key, content, tool, maxTokens, true);
+      if (r.status === 400 && /reasoning_format/i.test((body.error && body.error.message) || '')) ({ r, body } = await groqCall(model, key, content, tool, maxTokens, false));
+      const msg = (body.error && body.error.message) || '';
+      if (r.status === 429) { busy = true; last = msg; failed = 'busy'; break; }
+      if (r.status === 404 || (r.status === 400 && /model/i.test(msg) && /not found|decommissioned|does not exist/i.test(msg))) { last = msg; failed = 'skip'; break; }
+      if (r.status === 401) return { error: 'The Groq API key is not valid. Check the GROQ_API_KEY secret.' };
+      if (!r.ok) return { error: 'The AI could not read the documents: ' + (msg || ('HTTP ' + r.status)) };
+      const out = String((((body.choices || [])[0] || {}).message || {}).content || '').replace(/<think>[\s\S]*?<\/think>/g, '');
+      let part;
+      try { part = parseJson(out); } catch (_) { return { error: 'The AI answer could not be read. Try again.' }; }
+      joined = joined == null ? part : joinAnswers(joined, part);
+      usage = body.usage || usage;
+    }
+    if (failed) continue;
+    if (tool === SPLIT_TOOL && joined && Array.isArray(joined.documents)) joined.documents = joinSplit(joined.documents);
+    return { result: joined || {}, usage, model: 'groq/' + model + (batches.length > 1 ? ` (${batches.length} batches)` : '') };
+  }
+  return busy ? { busy: true } : { skip: 'No Groq model answered' + (last ? ': ' + last : '.') };
+}
+
 /* parts: what every provider gets; imageParts: the same pages as pictures, for providers that cannot open PDFs */
 export async function ask(parts, tool, maxTokens, imageParts) {
   const providers = [];
   if (env('GEMINI_API_KEY')) providers.push(() => viaGemini(env('GEMINI_API_KEY'), parts, tool, maxTokens));
+  if (env('GROQ_API_KEY')) providers.push(() => viaGroq(env('GROQ_API_KEY'), imageParts || parts, tool, maxTokens));
   if (env('OPENROUTER_API_KEY')) providers.push(() => viaOpenRouter(env('OPENROUTER_API_KEY'), imageParts || parts, tool, maxTokens));
-  if (!providers.length) throw fail('The AI key is not set (secret OPENROUTER_API_KEY or GEMINI_API_KEY).', 500);
+  if (!providers.length) throw fail('The AI key is not set (secret GROQ_API_KEY, OPENROUTER_API_KEY or GEMINI_API_KEY).', 500);
   let busy = false, skip = '', error = '';
   for (const p of providers) {
     const res = await p();
@@ -178,8 +299,24 @@ export async function ask(parts, tool, maxTokens, imageParts) {
     if (res.busy) busy = true; else if (res.skip) skip = res.skip; else if (res.error && !error) error = res.error;
   }
   if (error) throw fail(error, /key is not valid/.test(error) ? 500 : 502);
-  if (busy) throw fail('The free AI allowance is used up for now. Try again later (Gemini resets at 1:30 pm India time; OpenRouter allows more requests a day once the account has credits).', 429);
+  if (busy) throw fail('The free AI allowance is used up for now. Try again later (Gemini resets at 1:30 pm India time; Groq and OpenRouter limit requests per minute and per day).', 429);
+  if (/pictures, not PDFs/.test(skip)) throw fail('Groq reads page pictures, not PDFs. Use the AI button on a document (it sends the pages as pictures), or add a Gemini or OpenRouter key for this step.', 400);
   throw fail(skip + ' Check the model secrets.');
+}
+
+/* read: drop empty or junk values (a stray "]}}," is not a value) */
+const junk = (v) => v == null || /^[\s\[\]{}(),.:;"'`|\\/-]*$/.test(String(v));
+export function cleanRead(r) {
+  r = r && typeof r === 'object' ? r : {};
+  const str = (v) => (junk(v) ? '' : String(v).trim());
+  const fields = (Array.isArray(r.fields) ? r.fields : []).map((f) => ({ label: str(f && f.label), value: str(f && f.value) })).filter((f) => f.value);
+  const tables = (Array.isArray(r.tables) ? r.tables : []).map((t) => {
+    const columns = (Array.isArray(t && t.columns) ? t.columns : []).map(str);
+    const rows = (Array.isArray(t && t.rows) ? t.rows : []).map((row) => (Array.isArray(row) ? row : row && typeof row === 'object' ? Object.values(row) : [row]).map(str)).filter((row) => row.some(Boolean));
+    return { title: str(t && t.title), columns, rows };
+  }).filter((t) => t.rows.length);
+  return { document_type: str(r.document_type), document_number: str(r.document_number), document_date: str(r.document_date),
+    issued_by: str(r.issued_by), issued_to: str(r.issued_to), fields, tables, notes: str(r.notes) };
 }
 
 /* split: make the answer a clean cover of pages 1..N */
@@ -250,6 +387,21 @@ export async function handle(req, env, userClient) {
       parts.push(text(EXTRACT_PROMPT));
       const { result, usage, model } = await ask(parts, EXTRACT_TOOL, 16000);
       return json({ shipment: result, read, usage, model });
+    }
+    if (b.action === 'read') {
+      const { data: d, error } = await sb.from('evidence_documents').select('id,doc_type,file_name,mime_type,storage_path').eq('id', b.doc_id).eq('bucket_id', b.bucket_id).maybeSingle();
+      if (error || !d || !d.storage_path) return json({ error: 'That document could not be found in this bucket.' }, 404);
+      const { data: f } = await sb.storage.from('evidence').download(d.storage_path);
+      if (!f) return json({ error: 'The file could not be opened.' }, 404);
+      const buf = await f.arrayBuffer();
+      if (buf.byteLength > MAX_BYTES) return json({ error: 'The file is larger than 14 MB.' }, 413);
+      const mime = d.mime_type || (/\.pdf$/i.test(d.file_name || '') ? 'application/pdf' : 'image/jpeg');
+      const prompt = text(READ_PROMPT(d.file_name, d.doc_type));
+      // the pages as pictures, for models that cannot open a PDF (scans included)
+      const imgs = Array.isArray(b.images) ? b.images.slice(0, 15) : [];
+      const pageParts = imgs.length ? [...imgs.flatMap((x, i) => [text(`Page ${i + 1}`), block('image/jpeg', String(x).replace(/^data:[^,]*,/, ''))]), prompt] : null;
+      const { result, usage, model } = await ask([block(mime, b64(buf), d.file_name), prompt], READ_TOOL, 12000, pageParts);
+      return json({ document: cleanRead(result), usage, model, pages: imgs.length || null });
     }
     return json({ error: 'Unknown action.' }, 400);
   } catch (e) {

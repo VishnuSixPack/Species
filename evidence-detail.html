@@ -447,14 +447,14 @@
     <div class="xm-h">
       <div class="xm-t"><b><span style="color:var(--accent)">AI extraction</span> · <span id="aiTitle">—</span></b><small id="aiMeta"></small></div>
       <div class="ai-tools">
-        <label><input type="checkbox" id="aiEmpty" onchange="paintAI()">Show empty fields</label>
+        <label id="aiEmptyL"><input type="checkbox" id="aiEmpty" onchange="paintAI()">Show empty fields</label>
         <label><input type="checkbox" id="aiRaw" onchange="paintAI()">JSON</label>
       </div>
       <button class="xm-ib" type="button" onclick="closeAI()" title="Close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div class="ai-b" id="aiBody"></div>
-    <div class="ai-f"><small>Test result only: nothing is saved to the bucket.</small>
-      <div style="display:flex;gap:8px"><button class="btn btn-sm" type="button" onclick="aiCopy()">Copy JSON</button><button class="btn btn-sm btn-primary" type="button" onclick="aiToShipment()">Create shipment from this</button></div></div>
+    <div class="ai-f"><small>What the AI read, as printed. Nothing is saved to the bucket.</small>
+      <div style="display:flex;gap:8px"><button class="btn btn-sm" type="button" onclick="aiCopy()">Copy JSON</button><button class="btn btn-sm btn-primary" type="button" onclick="aiToShipment()">Create shipment…</button></div></div>
   </div>
 </div>
 
@@ -724,21 +724,44 @@ function renameDoc(docId,btn){
 const AI_KEY=id=>'smt-ai-x:'+(id||'bucket:'+EDIT_ID);
 function aiSaved(id){ try{ return localStorage.getItem(AI_KEY(id)); }catch(e){ return null; } }
 let AI=null;                                   // {shipment, docs, model, ms, at}
+/* the pages of a PDF as JPEG pictures (base64), so any AI model can read them, scans included */
+async function pageImages(d,max=15){
+  if(!window.pdfjsLib||!/pdf/i.test(d.mime_type||d.file_name||'')) return [];
+  const {data:v,error}=await dbClient.storage.from('evidence').createSignedUrl(d.storage_path,300); if(error) throw error;
+  const pdf=await pdfjsLib.getDocument({url:v.signedUrl}).promise, out=[];
+  for(let n=1;n<=Math.min(pdf.numPages,max);n++){
+    const page=await pdf.getPage(n), v0=page.getViewport({scale:1}), vp=page.getViewport({scale:Math.min(2.2,1400/v0.width)});
+    const c=document.createElement('canvas'); c.width=Math.round(vp.width); c.height=Math.round(vp.height);
+    const ctx=c.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,c.width,c.height);
+    await page.render({canvasContext:ctx,viewport:vp}).promise;
+    out.push(c.toDataURL('image/jpeg',0.72).split(',')[1]);
+  }
+  return out;
+}
+async function readOne(d){
+  const t0=performance.now(); let images=[];
+  try{ images=await pageImages(d); }catch(e){ images=[]; }          // the function can still send the file itself
+  const {data,error}=await dbClient.functions.invoke('doc-ai',{body:{action:'read',bucket_id:EDIT_ID,doc_id:d.id,images}});
+  let msg=error&&error.message;
+  if(error){ try{ const j=error.context&&await error.context.json(); if(j&&(j.error||j.message)) msg=j.error||j.message; }catch(e){} if(error.context&&error.context.status===404&&!/document|file/i.test(msg||'')) msg='AI document reading is not set up yet (the doc-ai function).'; }
+  if(error||!data||data.error) throw new Error(msg||(data&&data.error)||'The AI could not read this document.');
+  return {doc:{id:d.id,name:d.file_name,type:d.doc_type}, result:data.document||{}, model:data.model||'', pages:data.pages||images.length||null, ms:Math.round(performance.now()-t0)};
+}
 async function aiExtract(docId){
   if(!dbClient||!EDIT_ID) return;
   const btn=docId?$('ai_'+docId):$('aiAllBtn'); if(btn&&btn.classList.contains('busy')) return;
   const docs=docId?DOCS.filter(d=>d.id===docId):DOCS.filter(d=>d.storage_path&&!/^split-placeholder\//.test(d.storage_path)&&d.doc_type!=='Document set');
   if(!docs.length){ toast('No documents to read yet'); return; }
   if(btn) btn.classList.add('busy');
-  toast(`The AI is reading ${docId?esc(docs[0].file_name):docs.length+' document'+(docs.length===1?'':'s')}…`);
-  const t0=performance.now();
+  const items=[];
   try{
-    const {data,error}=await dbClient.functions.invoke('doc-ai',{body:{action:'extract',bucket_id:EDIT_ID,...(docId?{doc_ids:[docId]}:{})}});
-    let msg=error&&error.message;
-    if(error){ try{ const j=error.context&&await error.context.json(); if(j&&(j.error||j.message)) msg=j.error||j.message; }catch(e){} if(error.context&&error.context.status===404) msg='AI document reading is not set up yet (the doc-ai function).'; }
-    if(error||!data||data.error) throw new Error(msg||(data&&data.error)||'The AI could not read this.');
-    AI={shipment:data.shipment||{}, docs:docs.map(d=>({id:d.id,name:d.file_name,type:d.doc_type})), model:data.model||'', ms:Math.round(performance.now()-t0), at:new Date().toISOString(), docId:docId||null};
-    try{ localStorage.setItem(AI_KEY(docId),JSON.stringify(AI)); }catch(e){}
+    for(const [n,d] of docs.entries()){
+      toast(docs.length>1?`The AI is reading ${n+1} of ${docs.length}: ${d.file_name}…`:`The AI is reading ${d.file_name}…`);
+      try{ items.push(await readOne(d)); }
+      catch(e){ if(docs.length===1) throw e; items.push({doc:{id:d.id,name:d.file_name,type:d.doc_type}, error:e.message||String(e)}); }
+    }
+    AI={mode:'read', items, at:new Date().toISOString(), docId:docId||null};
+    try{ localStorage.setItem(AI_KEY(docId),JSON.stringify(AI)); items.forEach(it=>{ if(!it.error) localStorage.setItem(AI_KEY(it.doc.id),JSON.stringify({mode:'read',items:[it],at:AI.at,docId:it.doc.id})); }); }catch(e){}
     showAI(); renderDocs();
   }catch(e){ toast(e.message||String(e)); }
   finally{ if(btn) btn.classList.remove('busy'); }
@@ -764,8 +787,36 @@ function tblHTML(rows,showEmpty){
   const cell=v=>v&&typeof v==='object'?(Array.isArray(v)?(v.length?`<div class="ai-chips">${v.map(x=>`<span>${esc(typeof x==='object'?JSON.stringify(x):x)}</span>`).join('')}</div>`:'—'):`<span class="mono" style="font-size:11px">${esc(JSON.stringify(v))}</span>`):isNil(v)?'<span style="color:#c3cad6">—</span>':esc(v);
   return `<div style="overflow:auto"><table class="ai-tbl"><thead><tr>${cols.map(c=>`<th>${esc(LABEL(c))}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${cols.map(c=>`<td>${cell(r&&r[c])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
+function readCard(it,showEmpty){
+  if(it.error) return `<div class="ai-sec"><h4>${esc(it.doc.name||'Document')}<small style="color:var(--crit)">not read</small></h4><div style="padding:10px 14px;font-size:12.5px;color:var(--crit)">${esc(it.error)}</div></div>`;
+  const r=it.result||{}, rows=(r.tables||[]).reduce((a,t)=>a+t.rows.length,0);
+  const head=[['Document',r.document_type],['Number',r.document_number],['Date',r.document_date],['Issued by',r.issued_by],['Issued to',r.issued_to]].filter(([,v])=>showEmpty||v);
+  const kv=list=>`<div class="ai-kv">${list.map(([k,v])=>`<div>${esc(k)}</div><div>${v?esc(v):'<span class="nil">not found</span>'}</div>`).join('')}</div>`;
+  let h=`<div class="ai-sec"><h4>${esc(it.doc.name||'Document')}<small>${(r.fields||[]).length} value${(r.fields||[]).length===1?'':'s'} · ${rows} table row${rows===1?'':'s'}${it.pages?' · '+it.pages+' page'+(it.pages===1?'':'s'):''}${it.ms?' · '+(it.ms/1000).toFixed(1)+' s':''}</small></h4>`;
+  if(head.length) h+=kv(head);
+  if((r.fields||[]).length) h+=`<div style="padding:8px 14px 2px;font-family:var(--mono);font-size:11px;color:var(--accent)">AS PRINTED</div>`+kv(r.fields.map(f=>[f.label||'(no label)',f.value]));
+  (r.tables||[]).forEach(t=>{
+    const cols=t.columns&&t.columns.some(Boolean)?t.columns:t.rows[0].map((_,i)=>'Column '+(i+1));
+    h+=`<div style="padding:10px 14px 4px;font-family:var(--mono);font-size:11px;color:var(--accent)">${esc((t.title||'Table').toUpperCase())}</div>
+      <div style="overflow:auto"><table class="ai-tbl"><thead><tr>${cols.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(row=>`<tr>${cols.map((_,i)=>`<td>${row[i]?esc(row[i]):'<span style="color:#c3cad6">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  });
+  if(r.notes) h+=`<div style="padding:10px 14px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line2)"><span style="font-family:var(--mono);font-size:11px;color:var(--accent)">NOTES</span> ${esc(r.notes)}</div>`;
+  if(!(r.fields||[]).length&&!(r.tables||[]).length&&!r.notes) h+=`<div style="padding:10px 14px;font-size:12.5px;color:var(--muted)">The AI found nothing it could read on this document.</div>`;
+  return h+'</div>';
+}
 function paintAI(){
   if(!AI) return;
+  if(AI.mode==='read'){
+    const showEmpty=$('aiEmpty').checked, raw=$('aiRaw').checked, ok=AI.items.filter(i=>!i.error);
+    const vals=ok.reduce((a,i)=>a+((i.result||{}).fields||[]).length,0), rows=ok.reduce((a,i)=>a+((i.result||{}).tables||[]).reduce((b,t)=>b+t.rows.length,0),0);
+    const models=[...new Set(ok.map(i=>i.model).filter(Boolean))].join(', ');
+    $('aiTitle').textContent=AI.docId?(AI.items[0]&&AI.items[0].doc.name)||'Document':'Whole bucket · '+AI.items.length+' document'+(AI.items.length===1?'':'s');
+    $('aiMeta').textContent=[models, new Date(AI.at).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})].filter(Boolean).join(' · ');
+    $('aiEmptyL').style.display=''; 
+    $('aiBody').innerHTML=`<div class="ai-sum"><div class="ai-meter"><b>${vals}</b><small>value${vals===1?'':'s'} and ${rows} table row${rows===1?'':'s'} read${AI.items.length>1?` from ${ok.length} of ${AI.items.length} documents`:''}</small></div></div>`
+      +(raw?`<pre class="ai-raw">${esc(JSON.stringify(AI.items.map(i=>i.error?{file:i.doc.name,error:i.error}:{file:i.doc.name,model:i.model,...i.result}),null,2))}</pre>`:AI.items.map(i=>readCard(i,showEmpty)).join(''));
+    return;
+  }
   const sh=AI.shipment||{}, showEmpty=$('aiEmpty').checked, raw=$('aiRaw').checked;
   const conflicts=(sh.conflicts||[]).filter(Boolean), skip=new Set(['conflicts','documents_read']);
   const [found,total]=countFields(Object.fromEntries(Object.entries(sh).filter(([k])=>!skip.has(k))));
@@ -786,9 +837,10 @@ function paintAI(){
 }
 function showAI(){ paintAI(); $('aiModal').classList.add('open'); document.body.style.overflow='hidden'; }
 function closeAI(){ $('aiModal').classList.remove('open'); document.body.style.overflow=''; }
-function aiCopy(){ if(!AI) return; navigator.clipboard.writeText(JSON.stringify(AI.shipment,null,2)).then(()=>toast('JSON copied'),()=>toast('Copy failed')); }
+function aiCopy(){ if(!AI) return; navigator.clipboard.writeText(JSON.stringify(AI.mode==='read'?AI.items.map(i=>i.error?{file:i.doc.name,error:i.error}:{file:i.doc.name,model:i.model,...i.result}):AI.shipment,null,2)).then(()=>toast('JSON copied'),()=>toast('Copy failed')); }
 function aiToShipment(){
   if(!AI) return;
+  if(AI.mode==='read'){ closeAI(); createShipment(); return; }      // the shipment form needs the shipment reading
   sessionStorage.setItem('smt-ai-shipment',JSON.stringify({evidence:EDIT_ID, at:Date.now(), shipment:AI.shipment, read:AI.docs.length}));
   const p=new URLSearchParams(); if(BUCKET&&BUCKET.purchase_order_no) p.set('po',BUCKET.purchase_order_no); p.set('evidence',EDIT_ID); p.set('ai','1');
   location.href='shipment-form.html?'+p.toString();
