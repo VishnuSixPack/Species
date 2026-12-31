@@ -218,16 +218,19 @@ function pwCheck() {
 async function changePassword() {
   const cur = $('currentPassword').value, next = $('newPassword').value;
   if (cur === next) { toast('The new password is the same as the current one', true); return; }
-  const btn = $('pwBtn'); btn.disabled = true; btn.textContent = 'Checking…';
-  // prove it's you: the current password must be right
-  const { error: e1 } = await dbClient.auth.signInWithPassword({ email: USER.email, password: cur });
-  if (e1) { btn.textContent = 'Update password'; pwCheck(); toast('The current password is not right', true); $('currentPassword').focus(); return; }
-  btn.textContent = 'Updating…';
-  const { error } = await dbClient.auth.updateUser({ password: next });
+  const btn = $('pwBtn'); btn.disabled = true; btn.textContent = 'Updating…';
+  // Supabase checks the current password itself, as part of the change (Auth setting "Require current password")
+  const { error } = await dbClient.auth.updateUser({ password: next, current_password: cur });
   btn.textContent = 'Update password';
   if (error) {
-    const m = error.message || '';
-    toast(/weak|pwned|leaked/i.test(m) ? 'That password is too easy to guess. Try a longer one.' : /reauth|nonce/i.test(m) ? 'Your project asks for a code by email to change the password. Contact support.' : 'Could not update: ' + m, true);
+    const m = error.message || '', code = error.code || '';
+    const msg = /required/i.test(m) && /current password/i.test(m) ? 'This page is using an old copy of the sign-in library. Reload the page (Ctrl+F5) and try again.'
+      : /current.?password|invalid.*credential|incorrect/i.test(m + ' ' + code) ? 'The current password is not right'
+      : /weak|pwned|leaked/i.test(m + ' ' + code) ? 'That password is too easy to guess. Try a longer one.'
+      : /same.?password|different from the old/i.test(m + ' ' + code) ? 'The new password is the same as the current one'
+      : /reauth|nonce/i.test(m + ' ' + code) ? 'Your project asks for a code by email to change the password. Contact support.'
+      : 'Could not update: ' + m;
+    toast(msg, true); if (/current password is not right/.test(msg)) $('currentPassword').focus();
     pwCheck(); return;
   }
   ['currentPassword', 'newPassword', 'confirmPassword'].forEach(id => $(id).value = ''); pwCheck();
