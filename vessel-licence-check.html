@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vessel licence check</title>
+<meta name="claude:search" content="A live SmarTuna concept demo with two windows side by side: a vessel entry with Active and History tabs, and a catch certificate form. Picking the vessel makes the system check the Active tab, then History, and raise an alert for non-compliant days in the catch period. Light interface with blue pills. Also called a compliance check mock-up.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400&display=swap">
+<style>
+:root{--accent:#2f6fed;--ink:#14161a;--muted:#5b6371;--line:#e2e6ec;--tint:#eaf1fe;--bad:#c02a31;--badbg:#fdecec;--ok:#17734a;--okbg:#e4f5ec}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:light;background:#dbe7fd;color:var(--ink);font:300 16px/1.5 Poppins,"Segoe UI",sans-serif;overflow-x:clip;padding:24px max(16px,2.5vw) 32px}
+main,.head{max-width:1240px;margin:auto}
+h1,h2,h3{font-weight:400;margin:0}h1{font-size:32px;line-height:1.1;letter-spacing:-.02em}h2{font-size:22px;line-height:1.25}h3{font-size:16px}
+p{margin:0}.s{font-size:14px;color:var(--muted)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:999px;border:0;padding:8px 20px;font-size:15px;background:none}
+:focus-visible{outline:3px solid #7ba5f8;outline-offset:2px}
+.head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:20px}
+#play{background:var(--accent);color:#fff}#play:hover{background:#1f5ad0}
+main{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.win{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 18px 40px rgba(22,50,110,.16);display:flex;flex-direction:column}
+.bar{background:var(--ink);color:#fff;padding:11px 20px;font-size:14px}
+.in{padding:20px;display:grid;gap:16px;align-content:start}
+.tabs{display:flex;padding:4px;border:1px solid var(--line);border-radius:999px;width:max-content;max-width:100%}
+.tabs button{color:var(--muted)}.tabs button[aria-pressed=true]{background:var(--accent);color:#fff}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;align-items:center;padding:10px 12px;border-top:1px solid var(--line);transition:background .2s}
+li.now{background:var(--tint)}li.hit{background:#f2fbf6}li.bad{background:var(--badbg)}
+.chip{border-radius:99px;padding:3px 12px;font-size:13px;background:#eef0f4;color:var(--muted)}
+.chip.ok{background:var(--okbg);color:var(--ok)}.chip.bad{background:var(--bad);color:#fff}
+.sub{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;font-size:14px;border-left:2px solid var(--line);padding-left:12px;margin-top:4px}
+label{display:grid;gap:4px;font-size:14px;color:var(--muted)}
+input,select{width:100%;min-height:46px;border:1px solid #c3cbd7;border-radius:12px;background:#fff;padding:8px 10px;font-size:16px;color:var(--ink)}
+.sub select{width:auto;min-height:44px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#msg{border-radius:14px;padding:16px 18px;background:var(--tint);display:grid;gap:4px}
+#msg.bad{background:var(--bad);color:#fff}#msg.ok{background:var(--okbg);color:var(--ok)}
+@media(max-width:660px){main{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}.in{padding:16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="head">
+  <div><h1>Vessel licence check</h1><p class="s">SmarTuna concept with sample data</p></div>
+  <button id="play">Play demo</button>
+</div>
+<main>
+  <section class="win" aria-label="Vessel window">
+    <div class="bar">Vessel</div>
+    <div class="in">
+      <div><h2>Pacific Dawn 8</h2><p class="s">Purse seine, Philippines</p></div>
+      <div class="tabs" role="group" aria-label="Authorisations"><button id="tabA">Active</button><button id="tabH">History</button></div>
+      <ul id="papers"></ul>
+    </div>
+  </section>
+  <section class="win" aria-label="Catch certificate window">
+    <div class="bar">Catch certificate</div>
+    <div class="in">
+      <label>Vessel<select id="vessel"><option value="">Select a vessel</option><option value="1">Pacific Dawn 8</option></select></label>
+      <div class="two"><label>Catch date from<input type="date" id="from" value="2025-11-09"></label><label>Catch date to<input type="date" id="to" value="2025-12-25"></label></div>
+      <div id="msg" role="status"></div>
+      <ul id="res"></ul>
+    </div>
+  </section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+const D=s=>{const[y,m,d]=s.split('-').map(Number);return Date.UTC(y,m-1,d)/864e5};
+const fmt=n=>new Date(n*864e5).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+const span=(a,b)=>a===b?fmt(a):fmt(a)+' to '+fmt(b);
+const days=n=>n+(n===1?' day':' days');
+const NAMES=['Flag State fishing licence','WCPFC','PNA VDS','ISSF PVR','FFA Good Standing','Non-IUU'];
+const PVR=3;
+const Y={A:[D('2026-01-01'),D('2026-12-31')],H:[D('2025-01-01'),D('2025-12-31')]};
+const SHARK=[D('2025-11-18'),D('2025-11-20')]; // days the best practice was not met
+let tab='A',shark='Non-compliant',mark={},run=0;
+
+const over=([a,b],[c,d])=>Math.max(0,Math.min(b,d)-Math.max(a,c)+1);
+function check(){
+ if(!$('vessel').value)return{wait:'Select a vessel',sub:'The check starts by itself.'};
+ if(!$('from').value||!$('to').value)return{wait:'Enter both catch dates',sub:''};
+ const p=[D($('from').value),D($('to').value)],n=p[1]-p[0]+1;
+ if(n<1)return{wait:'The end date is before the start date',sub:''};
+ const a=over(p,Y.A),h=over(p,Y.H),s=shark==='Compliant'?0:over(p,SHARK);
+ return{p,n,a,h,miss:n-a-h,s,sd:[Math.max(p[0],SHARK[0]),Math.min(p[1],SHARK[1])]};
+}
+function left(){
+ $('tabA').setAttribute('aria-pressed',tab==='A');$('tabH').setAttribute('aria-pressed',tab==='H');
+ $('papers').innerHTML=NAMES.map((x,i)=>{
+  const m=mark[tab+i]||'',chip={hit:'<span class="chip ok">Covers catch dates</span>',no:'<span class="chip">Not these dates</span>',bad:'<span class="chip bad">Alert</span>',now:'<span class="chip">Checking</span>'}[m]||'';
+  const sub=i!==PVR?'':tab==='A'?'<div class="sub"><span>Shark finning best practice</span><span>Compliant</span></div>'
+   :`<div class="sub"><label for="shark">Shark finning best practice,<br>${span(...SHARK)}</label><select id="shark">${['Non-compliant','Missing','Compliant'].map(o=>`<option${o===shark?' selected':''}>${o}</option>`).join('')}</select></div>`;
+  return`<li class="${m}"><div><h3>${x}</h3><span class="s">${span(...Y[tab])}</span></div>${chip}${sub}</li>`}).join('');
+}
+const say=(c,h,p)=>{$('msg').className=c;$('msg').innerHTML=`<h2>${h}</h2>${p?`<p>${p}</p>`:''}`};
+function right(c){
+ if(c.wait){say('',c.wait,c.sub);$('res').innerHTML='';return}
+ const src=c.a&&c.h?'Active and History':c.h?'History':'Active';
+ if(c.miss)say('bad','Alert: no valid authorisation for '+days(c.miss),'Nothing in Active or History covers the full catch period. Record flagged for review.');
+ else if(c.s)say('bad',`Alert: ISSF PVR shark finning ${shark.toLowerCase()} for ${days(c.s)}`,`${span(...c.sd)}, inside the catch period. Record flagged for review.`);
+ else say('ok','All clear',`Every authorisation was valid for the catch dates, found in ${src}.`);
+ $('res').innerHTML=NAMES.map((x,i)=>{const b=c.miss||(i===PVR&&c.s);
+  return`<li class="${b?'bad':''}"><div><h3>${x}</h3><span class="s">${c.miss?(c.a+c.h?'Valid for '+(c.a+c.h)+' of '+days(c.n):'Nothing found for these dates'):b?`Valid in ${src}, but shark finning ${shark.toLowerCase()} for ${days(c.s)}`:'Valid in '+src}</span></div><span class="chip ${b?'bad':'ok'}">${b?'Alert':'Valid'}</span></li>`}).join('');
+}
+const markOf=(t,c)=>i=>{const o=t==='A'?c.a:c.h;return!o?'no':t==='H'&&i===PVR&&c.s?'bad':'hit'};
+function finish(c){
+ mark={};
+ if(!c.wait){for(const t of c.a<c.n?['A','H']:['A'])NAMES.forEach((_,i)=>mark[t+i]=markOf(t,c)(i));tab=c.h||c.a<c.n?'H':'A'}
+ left();right(c);
+}
+const nap=ms=>new Promise(r=>setTimeout(r,ms));
+async function start(){
+ const id=++run,c=check();
+ if(c.wait||matchMedia('(prefers-reduced-motion:reduce)').matches){finish(c);return}
+ mark={};$('res').innerHTML='';
+ for(const t of['A','H']){
+  if(t==='H'){
+   if(c.a===c.n)break;
+   say('',c.a?'Active covers only some of the dates':'Active covers 2026 only','Not enough for this catch. Looking in History next.');
+   await nap(1700);if(id!==run)return;
+  }
+  tab=t;say('',t==='A'?'Checking the Active tab':'Checking the History tab',span(...c.p));
+  for(let i=0;i<NAMES.length;i++){
+   mark[t+i]='now';left();await nap(260);if(id!==run)return;
+   mark[t+i]=markOf(t,c)(i);left();
+  }
+  await nap(400);if(id!==run)return;
+ }
+ finish(c);
+}
+$('tabA').onclick=()=>{run++;tab='A';left();if(!check().wait)right(check())};
+$('tabH').onclick=()=>{run++;tab='H';left();if(!check().wait)right(check())};
+for(const k of['vessel','from','to'])$(k).addEventListener('change',start);
+$('papers').addEventListener('change',e=>{shark=e.target.value;run++;const t=tab;finish(check());tab=t;left()});
+$('play').onclick=async()=>{
+ const id=++run;$('vessel').value='';$('from').value='2025-11-09';$('to').value='2025-12-25';shark='Non-compliant';tab='A';mark={};left();right(check());
+ $('play').textContent='Replay demo';await nap(900);if(id!==run)return;$('vessel').value='1';start()};
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({v:$('vessel').value,f:$('from').value,t:$('to').value,shark}));
+const boot=d=>{if(d?.f!==undefined){$('vessel').value=d.v;$('from').value=d.f;$('to').value=d.t;shark=d.shark}finish(check())};
+if(hot?.ready)hot.ready(boot);else boot(hot?.data);
+}
+</script>
+</body>
+</html>
