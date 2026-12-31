@@ -744,6 +744,7 @@ async function readOne(d){
   const {data,error}=await dbClient.functions.invoke('doc-ai',{body:{action:'read',bucket_id:EDIT_ID,doc_id:d.id,images}});
   let msg=error&&error.message;
   if(error){ try{ const j=error.context&&await error.context.json(); if(j&&(j.error||j.message)) msg=j.error||j.message; }catch(e){} if(error.context&&error.context.status===404&&!/document|file/i.test(msg||'')) msg='AI document reading is not set up yet (the doc-ai function).'; }
+  if(/unknown action/i.test(msg||(data&&data.error)||'')) msg='The doc-ai function on Supabase is an older version. Redeploy it with the new index.ts.';
   if(error||!data||data.error) throw new Error(msg||(data&&data.error)||'The AI could not read this document.');
   return {doc:{id:d.id,name:d.file_name,type:d.doc_type}, result:data.document||{}, model:data.model||'', pages:data.pages||images.length||null, ms:Math.round(performance.now()-t0)};
 }
